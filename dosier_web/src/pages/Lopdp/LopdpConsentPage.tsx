@@ -126,8 +126,8 @@ const LopdpConsentPage: React.FC = () => {
     };
 
     return (
-        <div className="fixed inset-0 overflow-hidden bg-slate-100 dark:bg-[#090b0e] flex items-center justify-center p-3 sm:p-5 z-50">
-            <div className="w-full max-w-4xl h-[calc(100dvh-2.5rem)] max-h-[760px] bg-white dark:bg-[#12161f] p-5 sm:p-7 md:p-8 border border-slate-200 dark:border-zinc-800 rounded-xl shadow-sm flex flex-col animate-scale-up">
+        <div className="fixed inset-0 overflow-hidden bg-slate-100 dark:bg-[#090b0e] flex items-center justify-center p-2.5 sm:p-4 z-50">
+            <div className="w-full max-w-4xl h-[calc(100dvh-1.25rem)] sm:h-[calc(100dvh-2rem)] bg-white dark:bg-[#12161f] p-5 sm:p-6 md:p-7 border border-slate-200 dark:border-zinc-800 rounded-xl shadow-sm flex flex-col animate-scale-up">
                 
                 {/* Header */}
                 <div className="shrink-0 flex flex-col items-center text-center space-y-1.5 border-b border-slate-100 dark:border-zinc-800/80 pb-4 mb-3">

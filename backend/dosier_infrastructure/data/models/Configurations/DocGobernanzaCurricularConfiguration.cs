@@ -67,27 +67,6 @@ namespace dosier_infrastructure.data.models.Configurations
         }
     }
 
-    public class DocProyectoCurricularConfiguration : IEntityTypeConfiguration<DocProyectoCurricular>
-    {
-        public void Configure(EntityTypeBuilder<DocProyectoCurricular> builder)
-        {
-            builder.ToTable("doc_proyectos_curriculares");
-            builder.HasKey(e => e.IdProyectoCurricular);
-
-            builder.Property(e => e.Uuid).IsRequired().HasMaxLength(36);
-            builder.Property(e => e.CodigoResolucionCes).HasMaxLength(100);
-            builder.Property(e => e.NombreProyecto).IsRequired().HasMaxLength(255);
-            builder.Property(e => e.Version).IsRequired().HasMaxLength(20);
-
-            builder.HasIndex(e => new { e.IdCarrera, e.IdMalla });
-
-            builder.HasMany(e => e.Expedientes)
-                   .WithOne(exp => exp.ProyectoCurricular)
-                   .HasForeignKey(exp => exp.IdProyectoCurricular)
-                   .OnDelete(DeleteBehavior.SetNull);
-        }
-    }
-
     public class DocPerfilEgresoConfiguration : IEntityTypeConfiguration<DocPerfilEgreso>
     {
         public void Configure(EntityTypeBuilder<DocPerfilEgreso> builder)
@@ -166,7 +145,6 @@ namespace dosier_infrastructure.data.models.Configurations
             builder.Property(e => e.IdSeccion).HasColumnName("idSeccion");
             builder.Property(e => e.Paralelo).HasColumnName("paralelo").HasMaxLength(20);
             builder.Property(e => e.IdDocenteResponsable).HasColumnName("idDocenteResponsable").HasMaxLength(20);
-            builder.Property(e => e.IdProyectoCurricular).HasColumnName("idProyectoCurricular");
             builder.Property(e => e.IdPerfilEgreso).HasColumnName("idPerfilEgreso");
             builder.Property(e => e.IdModeloEducativo).HasColumnName("idModeloEducativo");
             builder.Property(e => e.EstadoGeneral).HasColumnName("estadoGeneral").IsRequired().HasMaxLength(20);
@@ -179,11 +157,6 @@ namespace dosier_infrastructure.data.models.Configurations
 
             builder.HasIndex(e => new { e.IdPeriodo, e.IdAsignatura });
             builder.HasIndex(e => e.IdAsignacion);
-
-            builder.HasOne(e => e.ProyectoCurricular)
-                   .WithMany(p => p.Expedientes)
-                   .HasForeignKey(e => e.IdProyectoCurricular)
-                   .OnDelete(DeleteBehavior.SetNull);
 
             builder.HasOne(e => e.PerfilEgreso)
                    .WithMany(p => p.Expedientes)

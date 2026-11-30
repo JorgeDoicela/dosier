@@ -41,7 +41,6 @@ namespace dosier_infrastructure.Curriculum
             var exp = await _context.DocExpedientesCurriculares
                 .AsNoTracking()
                 .Include(e => e.ModeloEducativo)
-                .Include(e => e.ProyectoCurricular)
                 .Include(e => e.Peas.Where(p => p.Activo))
                 .FirstOrDefaultAsync(e => e.IdExpediente == idExpediente);
 
@@ -55,7 +54,6 @@ namespace dosier_infrastructure.Curriculum
             var exp = await _context.DocExpedientesCurriculares
                 .AsNoTracking()
                 .Include(e => e.ModeloEducativo)
-                .Include(e => e.ProyectoCurricular)
                 .Include(e => e.PerfilEgreso)
                 .Include(e => e.Peas.Where(p => p.Activo))
                 .FirstOrDefaultAsync(e => e.IdExpediente == idExpediente);
@@ -84,8 +82,6 @@ namespace dosier_infrastructure.Curriculum
                 Paralelo = baseDto.Paralelo,
                 IdDocenteResponsable = baseDto.IdDocenteResponsable,
                 NombreDocenteResponsable = baseDto.NombreDocenteResponsable,
-                IdProyectoCurricular = baseDto.IdProyectoCurricular,
-                ResolucionCesCarrera = baseDto.ResolucionCesCarrera,
                 IdPerfilEgreso = baseDto.IdPerfilEgreso,
                 IdModeloEducativo = baseDto.IdModeloEducativo,
                 NombreModeloEducativo = baseDto.NombreModeloEducativo,
@@ -98,10 +94,8 @@ namespace dosier_infrastructure.Curriculum
                 VersionPea = baseDto.VersionPea
             };
 
-            // Proyecto de carrera CES
             if (exp.IdMalla.HasValue)
             {
-                detalle.ProyectoCurricular = await _perfilEgresoService.GetProyectoCurricularAsync(exp.IdCarrera, exp.IdMalla.Value);
                 detalle.PerfilEgreso = await _perfilEgresoService.GetPerfilByCarreraMallaAsync(exp.IdCarrera, exp.IdMalla.Value);
                 detalle.TributacionPerfil = await _perfilEgresoService.GetTributacionAsignaturaAsync(exp.IdAsignatura, exp.IdMalla.Value);
             }
@@ -120,7 +114,6 @@ namespace dosier_infrastructure.Curriculum
             var exp = await _context.DocExpedientesCurriculares
                 .AsNoTracking()
                 .Include(e => e.ModeloEducativo)
-                .Include(e => e.ProyectoCurricular)
                 .Include(e => e.Peas.Where(p => p.Activo))
                 .FirstOrDefaultAsync(e => e.IdAsignacion == idAsignacion && e.Activo);
 
@@ -133,7 +126,6 @@ namespace dosier_infrastructure.Curriculum
             var exp = await _context.DocExpedientesCurriculares
                 .AsNoTracking()
                 .Include(e => e.ModeloEducativo)
-                .Include(e => e.ProyectoCurricular)
                 .Include(e => e.Peas.Where(p => p.Activo))
                 .FirstOrDefaultAsync(e => e.IdAsignatura == idAsignatura && e.IdPeriodo == idPeriodo && e.Activo);
 
@@ -145,7 +137,6 @@ namespace dosier_infrastructure.Curriculum
         {
             var existente = await _context.DocExpedientesCurriculares
                 .Include(e => e.ModeloEducativo)
-                .Include(e => e.ProyectoCurricular)
                 .Include(e => e.Peas.Where(p => p.Activo))
                 .FirstOrDefaultAsync(e => e.IdAsignacion == idAsignacion && e.Activo);
 
@@ -170,13 +161,6 @@ namespace dosier_infrastructure.Curriculum
                 .AsNoTracking()
                 .Where(m => m.Activo)
                 .OrderByDescending(m => m.FechaVigenciaDesde)
-                .FirstOrDefaultAsync();
-
-            // Consultar Proyecto Curricular de Carrera
-            var proyectoCurricular = await _context.DocProyectosCurriculares
-                .AsNoTracking()
-                .Where(p => p.IdCarrera == idCarrera && p.Activo)
-                .OrderByDescending(p => p.Version)
                 .FirstOrDefaultAsync();
 
             // Consultar Perfil de Egreso
@@ -204,7 +188,6 @@ namespace dosier_infrastructure.Curriculum
                 IdSeccion = academicContext.IdSeccion,
                 Paralelo = academicContext.Paralelo,
                 IdDocenteResponsable = idDocente,
-                IdProyectoCurricular = proyectoCurricular?.IdProyectoCurricular,
                 IdPerfilEgreso = perfilEgreso?.IdPerfilEgreso,
                 IdModeloEducativo = modeloEducativo?.IdModelo,
                 EstadoGeneral = "Abierto",
@@ -223,7 +206,6 @@ namespace dosier_infrastructure.Curriculum
             var query = _context.DocExpedientesCurriculares
                 .AsNoTracking()
                 .Include(e => e.ModeloEducativo)
-                .Include(e => e.ProyectoCurricular)
                 .Include(e => e.Peas.Where(p => p.Activo))
                 .Where(e => e.IdPeriodo == idPeriodo && e.Activo);
 
@@ -280,8 +262,6 @@ namespace dosier_infrastructure.Curriculum
                 Paralelo = exp.Paralelo,
                 IdDocenteResponsable = exp.IdDocenteResponsable,
                 NombreDocenteResponsable = nombreDocente,
-                IdProyectoCurricular = exp.IdProyectoCurricular,
-                ResolucionCesCarrera = exp.ProyectoCurricular?.CodigoResolucionCes,
                 IdPerfilEgreso = exp.IdPerfilEgreso,
                 IdModeloEducativo = exp.IdModeloEducativo,
                 NombreModeloEducativo = exp.ModeloEducativo?.Nombre,

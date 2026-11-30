@@ -3,10 +3,9 @@
 -- 1. Normativas Externas (CES, CACES, SENESCYT) - Consulta inalterable
 -- 2. Artículos y Lineamientos para Checklist Activo
 -- 3. Modelo Educativo Institucional (Versiones y Vigencia)
--- 4. Proyectos de Carrera Aprobados por CES
--- 5. Perfiles de Egreso y Resultados de Aprendizaje del Perfil (RDA Carrera)
--- 6. Matriz de Tributación Curricular (Asignatura -> Resultados del Perfil)
--- 7. Expedientes Curriculares Oficiales (Contenedor Maestro por Asignación)
+-- 4. Perfiles de Egreso y Resultados de Aprendizaje del Perfil (RDA Carrera)
+-- 5. Matriz de Tributación Curricular (Asignatura -> Resultados del Perfil)
+-- 6. Expedientes Curriculares Oficiales (Contenedor Maestro por Asignación)
 -- Base de datos: sigafi_es | Motor: MySQL 8.0+ / MariaDB 10.5+ | Prefijo: 'doc_'
 -- =============================================================================
 
@@ -21,7 +20,6 @@ SET SQL_SAFE_UPDATES = 0;
 DROP TRIGGER IF EXISTS trg_doc_normativas_uuid;
 DROP TRIGGER IF EXISTS trg_doc_normativa_articulos_uuid;
 DROP TRIGGER IF EXISTS trg_doc_modelos_educativos_uuid;
-DROP TRIGGER IF EXISTS trg_doc_proyectos_curriculares_uuid;
 DROP TRIGGER IF EXISTS trg_doc_perfiles_egreso_uuid;
 DROP TRIGGER IF EXISTS trg_doc_perfil_egreso_res_uuid;
 DROP TRIGGER IF EXISTS trg_doc_expedientes_curriculares_uuid;
@@ -34,7 +32,6 @@ DROP TABLE IF EXISTS
     doc_perfil_egreso_resultados,
     doc_perfiles_egreso,
     doc_expedientes_curriculares,
-    doc_proyectos_curriculares,
     doc_modelos_educativos,
     doc_normativa_articulos,
     doc_normativas;
@@ -108,27 +105,6 @@ SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
 -- 3. CAPA DE DISEÑO CURRICULAR DE CARRERAS Y PERFILES DE EGRESO
 -- =============================================================================
 
--- Proyecto curricular aprobado de carrera (Resolución CES / Rediseño)
-CREATE TABLE doc_proyectos_curriculares (
-    idProyectoCurricular    INT             AUTO_INCREMENT PRIMARY KEY,
-    uuid                    VARCHAR(36)     NOT NULL UNIQUE,
-    idCarrera               INT(11)         NOT NULL,
-    idMalla                 INT(11)         NOT NULL,
-    codigoResolucionCes     VARCHAR(100)    NULL COMMENT 'Resolución de aprobación o rediseño CES',
-    nombreProyecto          VARCHAR(255)    NOT NULL,
-    version                 VARCHAR(20)     NOT NULL DEFAULT '1.0',
-    fechaAprobacion         DATE            NULL,
-    activo                  TINYINT(1)      NOT NULL DEFAULT 1,
-    fechaRegistro           TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    
-    INDEX idx_proy_carrera_malla (idCarrera, idMalla),
-    FOREIGN KEY (idCarrera) REFERENCES carreras(idCarrera) ON DELETE RESTRICT,
-    FOREIGN KEY (idMalla) REFERENCES mallas(idMalla) ON DELETE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Proyectos y resoluciones CES de aprobación y rediseño de carreras';
-
-CREATE TRIGGER trg_doc_proyectos_curriculares_uuid BEFORE INSERT ON doc_proyectos_curriculares FOR EACH ROW
-SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
-
 -- Perfil de egreso oficial de la carrera
 CREATE TABLE doc_perfiles_egreso (
     idPerfilEgreso          INT             AUTO_INCREMENT PRIMARY KEY,
@@ -197,7 +173,6 @@ CREATE TABLE doc_expedientes_curriculares (
     idSeccion               INT(11)         NULL,
     paralelo                VARCHAR(20)     NULL,
     idDocenteResponsable    VARCHAR(20)     NULL,
-    idProyectoCurricular    INT             NULL COMMENT 'Vínculo al proyecto de carrera aprobado por CES',
     idPerfilEgreso          INT             NULL,
     idModeloEducativo       INT             NULL,
     estadoGeneral           ENUM('Abierto', 'EnRevision', 'Aprobado', 'Cerrado') NOT NULL DEFAULT 'Abierto',
@@ -213,7 +188,6 @@ CREATE TABLE doc_expedientes_curriculares (
     FOREIGN KEY (idCarrera) REFERENCES carreras(idCarrera) ON DELETE RESTRICT,
     FOREIGN KEY (idAsignatura) REFERENCES asignaturas(idAsignatura) ON DELETE RESTRICT,
     FOREIGN KEY (idPeriodo) REFERENCES periodos(idPeriodo) ON DELETE RESTRICT,
-    FOREIGN KEY (idProyectoCurricular) REFERENCES doc_proyectos_curriculares(idProyectoCurricular) ON DELETE SET NULL,
     FOREIGN KEY (idPerfilEgreso) REFERENCES doc_perfiles_egreso(idPerfilEgreso) ON DELETE SET NULL,
     FOREIGN KEY (idModeloEducativo) REFERENCES doc_modelos_educativos(idModelo) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Expediente Curricular Maestro: Agrupador oficial de PEA, Sílabo y Guías';

@@ -223,7 +223,10 @@ public class DosierInternalSignerSubservice : IDosierInternalSignerSubservice
 
         var firmaImagenB64 = await GetFirmaBase64Async(perfil?.FirmaImagenB64);
 
-        var estiloSello = perfil?.TipoSello ?? "completo";
+        var estiloSello = SignatureStamper.ResolveEffectiveStampStyle(
+            perfil?.TipoSello,
+            dto.RolFirmante,
+            !string.IsNullOrWhiteSpace(firmaImagenB64));
 
         // 9. Estampar el bloque visual en el PDF
         var verificationUrl = _appUrlService.BuildFrontendUrl($"/verificacion/{firmaCode}");

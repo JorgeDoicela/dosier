@@ -22,7 +22,6 @@ namespace dosier_domain.Curriculum.Entities
         public int? IdSeccion { get; set; }
         public string? Paralelo { get; set; }
         public string? IdDocenteResponsable { get; set; }
-        public int? IdProyectoCurricular { get; set; }
         public int? IdPerfilEgreso { get; set; }
         public int? IdModeloEducativo { get; set; }
         public string EstadoGeneral { get; set; } = "Abierto"; // 'Abierto', 'EnRevision', 'Aprobado', 'Cerrado'
@@ -34,7 +33,6 @@ namespace dosier_domain.Curriculum.Entities
         public bool Activo { get; set; } = true;
 
         // Navegación
-        public virtual DocProyectoCurricular? ProyectoCurricular { get; set; }
         public virtual DocPerfilEgreso? PerfilEgreso { get; set; }
         public virtual DocModeloEducativo? ModeloEducativo { get; set; }
         public virtual ICollection<DocPea> Peas { get; set; } = new List<DocPea>();

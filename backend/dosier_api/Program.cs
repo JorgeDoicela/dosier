@@ -296,6 +296,7 @@ builder.Services.AddScoped<dosier_application.Common.Interfaces.IReportsService,
 // Gobernanza Curricular y Antecedentes Institucionales (CES / CACES / ISTPET)
 builder.Services.AddScoped<dosier_application.Curriculum.Interfaces.INormativaService, dosier_infrastructure.Curriculum.NormativaService>();
 builder.Services.AddScoped<dosier_application.Curriculum.Interfaces.IPerfilEgresoService, dosier_infrastructure.Curriculum.PerfilEgresoService>();
+builder.Services.AddScoped<dosier_application.Curriculum.Interfaces.IGestionCarreraService, dosier_infrastructure.Curriculum.GestionCarreraService>();
 builder.Services.AddScoped<dosier_application.Curriculum.Interfaces.IExpedienteCurricularService, dosier_infrastructure.Curriculum.ExpedienteCurricularService>();
 
 // Servicios Curriculares Oficiales ISTPET (Programa de Estudio de la Asignatura - PEA)

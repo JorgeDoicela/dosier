@@ -52,12 +52,11 @@ backend/
 
 El sistema opera sobre una base de datos institucional en MySQL 8.0 / MariaDB denominada `sigafi_es` (puerto estándar 3306), consumida con `Pomelo.EntityFrameworkCore.MySql` y resiliencia transitoria (`EnableRetryOnFailure`).
 
-### 2.1. Frontera SIGAFI (Estrictamente Solo Lectura)
-* **Tablas Heredadas Institucionales:** `carreras`, `periodos`, `mallas`, `mallas_periodos`, `detallemallas`, `profesores`, `asignacion_materias`.
-* **Regla Inviolable:** Queda terminantemente prohibido ejecutar inserciones, actualizaciones o eliminaciones sobre tablas de SIGAFI.
-* **Consumo sin Tracking:** Toda consulta linq a entidades mapeadas de SIGAFI debe incluir obligatoriamente `.AsNoTracking()`.
+### 2.1. Frontera SIGAFI (`sigafi_es`)
+* **Tablas Institucionales:** `carreras`, `modalidades`, `modalidades_carreras`, `periodos`, `mallas`, `mallas_periodos`, `detallemallas`, `profesores`, `asignacion_materias`.
+* **Operación Controlada y Auditada:** Se permite lectura (`.AsNoTracking()` en consultas) y escritura controlada sobre tablas maestras de SIGAFI cuando los roles curriculares autorizados lo requieran (ej. actualización de `carreras` y `modalidades_carreras` desde Gestión de Carrera), registrando siempre trazabilidad en `doc_audit_admin` e invalidando cachés en memoria afectados.
 * **Filtro Institucional de Carreras:** En todas las consultas a `carreras` debe aplicarse el filtro `c.esInstituto == 1` para ignorar programas ajenos al instituto.
-* **Capa Anticorrupción (ACL):** Queda prohibido inyectar consultas crudas a SIGAFI en los controladores. El acceso a asignaciones docentes y distributivo debe resolverse a través de `IAcademicContextResolver` y `AsignaturasDocenteService`.
+* **Capa Anticorrupción (ACL):** Queda prohibido inyectar consultas crudas a SIGAFI en los controladores. El acceso a asignaciones docentes y distributivo debe resolverse a través de servicios especializados (`IAcademicContextResolver`, `AsignaturasDocenteService`, `IGestionCarreraService`).
 
 ### 2.2. Esquema Propio DOSIER (Lectura y Escritura)
 Todas las tablas creadas y administradas por el ecosistema DOSIER utilizan de forma obligatoria el prefijo `doc_*`, gestionadas por los 4 scripts oficiales en `scripts/base_datos/`:

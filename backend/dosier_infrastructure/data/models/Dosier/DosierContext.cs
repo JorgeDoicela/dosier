@@ -58,7 +58,6 @@ public partial class DosierContext : DbContext
     public virtual DbSet<dosier_domain.Curriculum.Entities.DocNormativa> DocNormativas { get; set; }
     public virtual DbSet<dosier_domain.Curriculum.Entities.DocNormativaArticulo> DocNormativaArticulos { get; set; }
     public virtual DbSet<dosier_domain.Curriculum.Entities.DocModeloEducativo> DocModelosEducativos { get; set; }
-    public virtual DbSet<dosier_domain.Curriculum.Entities.DocProyectoCurricular> DocProyectosCurriculares { get; set; }
     public virtual DbSet<dosier_domain.Curriculum.Entities.DocPerfilEgreso> DocPerfilesEgreso { get; set; }
     public virtual DbSet<dosier_domain.Curriculum.Entities.DocPerfilEgresoResultado> DocPerfilEgresoResultados { get; set; }
     public virtual DbSet<dosier_domain.Curriculum.Entities.DocAsignaturaResultadoPerfil> DocAsignaturasResultadosPerfil { get; set; }

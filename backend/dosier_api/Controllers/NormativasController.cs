@@ -57,13 +57,5 @@ namespace dosier_api.Controllers
             var list = await _perfilEgresoService.GetTributacionAsignaturaAsync(idAsignatura, idMalla);
             return Ok(list);
         }
-
-        [HttpGet("proyecto-curricular")]
-        public async Task<IActionResult> GetProyectoCurricular([FromQuery] int idCarrera, [FromQuery] int idMalla)
-        {
-            var proy = await _perfilEgresoService.GetProyectoCurricularAsync(idCarrera, idMalla);
-            if (proy == null) return NotFound("No se encontró resolución de carrera CES registrada.");
-            return Ok(proy);
-        }
     }
 }

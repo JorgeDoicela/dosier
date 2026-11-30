@@ -92,41 +92,5 @@ namespace dosier_infrastructure.Curriculum
                 NivelAporte = t.NivelAporte
             }).ToList();
         }
-
-        public async Task<ProyectoCurricularDto?> GetProyectoCurricularAsync(int idCarrera, int idMalla)
-        {
-            var proyecto = await _context.DocProyectosCurriculares
-                .AsNoTracking()
-                .Where(p => p.IdCarrera == idCarrera && p.IdMalla == idMalla && p.Activo)
-                .OrderByDescending(p => p.Version)
-                .FirstOrDefaultAsync();
-
-            if (proyecto == null)
-            {
-                proyecto = await _context.DocProyectosCurriculares
-                    .AsNoTracking()
-                    .Where(p => p.IdCarrera == idCarrera && p.Activo)
-                    .OrderByDescending(p => p.Version)
-                    .FirstOrDefaultAsync();
-            }
-
-            if (proyecto == null) return null;
-
-            var carrera = await _context.Carreras.AsNoTracking().FirstOrDefaultAsync(c => c.IdCarrera == proyecto.IdCarrera);
-
-            return new ProyectoCurricularDto
-            {
-                IdProyectoCurricular = proyecto.IdProyectoCurricular,
-                Uuid = proyecto.Uuid,
-                IdCarrera = proyecto.IdCarrera,
-                NombreCarrera = carrera?.Carrera1 ?? "Carrera",
-                IdMalla = proyecto.IdMalla,
-                CodigoResolucionCes = proyecto.CodigoResolucionCes,
-                NombreProyecto = proyecto.NombreProyecto,
-                Version = proyecto.Version,
-                FechaAprobacion = proyecto.FechaAprobacion,
-                Activo = proyecto.Activo
-            };
-        }
     }
 }

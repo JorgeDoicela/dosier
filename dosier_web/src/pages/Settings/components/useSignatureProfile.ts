@@ -42,7 +42,8 @@ export interface SignatureProfileState {
 }
 
 export function useSignatureProfile(): SignatureProfileState {
-    const { user } = useAuth();
+    const { user, isAdmin, isVicerrector, isCoordAcad, isCoordCarrera } = useAuth();
+    const canUseOfficialStamp = isAdmin || isVicerrector || isCoordAcad || isCoordCarrera;
     const [searchParams] = useSearchParams();
 
     const [profile, setProfile] = useState<UserSignatureProfileDto | null>(null);
@@ -52,7 +53,9 @@ export function useSignatureProfile(): SignatureProfileState {
     const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
     const [cargo, setCargo] = useState('');
     const [departamento, setDepartamento] = useState('');
-    const [tipoSello, setTipoSello] = useState<'solo_firma' | 'solo_sello' | 'sello_y_firma' | 'completo'>('sello_y_firma');
+    const [tipoSello, setTipoSello] = useState<'solo_firma' | 'solo_sello' | 'sello_y_firma' | 'completo'>(
+        canUseOfficialStamp ? 'sello_y_firma' : 'solo_firma'
+    );
     const [firmaImagenB64, setFirmaImagenB64] = useState<string | undefined>(undefined);
     const [firmaAutoB64, setFirmaAutoB64] = useState<string | undefined>(undefined);
     const [firmaUploadB64, setFirmaUploadB64] = useState<string | undefined>(undefined);
@@ -62,8 +65,12 @@ export function useSignatureProfile(): SignatureProfileState {
     const [selectedFont, setSelectedFont] = useState('Caveat');
 
     const resolveTipoSello = (raw?: string): 'solo_firma' | 'solo_sello' | 'sello_y_firma' | 'completo' => {
-        if (raw === 'solo_sello' || raw === 'sello_sin_firma') return 'solo_sello';
-        if (raw === 'sello_y_firma' || raw === 'sello_institucional' || raw === 'sello_vectorial' || raw === 'sello_oficial') return 'sello_y_firma';
+        if (raw === 'solo_sello' || raw === 'sello_sin_firma') {
+            return canUseOfficialStamp ? 'solo_sello' : 'solo_firma';
+        }
+        if (raw === 'sello_y_firma' || raw === 'sello_institucional' || raw === 'sello_vectorial' || raw === 'sello_oficial') {
+            return canUseOfficialStamp ? 'sello_y_firma' : 'solo_firma';
+        }
         if (raw === 'solo_firma') return 'solo_firma';
         return 'completo';
     };

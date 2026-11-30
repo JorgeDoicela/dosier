@@ -418,6 +418,25 @@ Comprobación de estado y disponibilidad del servicio API.
 
 ---
 
+### 3.22. `CarreraCurricularController` (`/api/carrera-curricular`)
+Gobernanza curricular propia de cada carrera y malla (Perfil de Egreso, Resultados de Aprendizaje de la Carrera, Matriz de Tributación Curricular y Proyecto Curricular CES). Aplica aislamiento por carrera validando la designación activa en `doc_autoridades_curriculares` para `DOSIER_COORD_CARRERA`, y alcance institucional para `DOSIER_ADMIN`, `DOSIER_COORD_ACAD` y `DOSIER_VICERRECTOR`.
+
+| Método | Ruta | Autorización | Descripción |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/mis-carreras` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Lista las carreras gestionables por el usuario autenticado junto con sus mallas SIGAFI y conteo de RDAs. |
+| `GET` | `/{idCarrera:int}/resumen` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Retorna el resumen consolidado de la carrera y malla (`idMalla` opcional): proyecto CES, perfil de egreso, RDAs, asignaturas de la malla y matriz de tributación. |
+| `PUT` | `/perfil-egreso` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Crea o actualiza el perfil de egreso oficial (`doc_perfiles_egreso`) de la carrera y malla. |
+| `POST` | `/{idCarrera:int}/mallas/{idMalla:int}/rdas` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Crea o actualiza un resultado de aprendizaje oficial de carrera (`doc_perfil_egreso_resultados`). |
+| `DELETE` | `/rdas/{idResultadoPerfil:int}` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Elimina un resultado de aprendizaje de carrera y sus vínculos en la matriz de tributación. |
+| `PUT` | `/{idCarrera:int}/mallas/{idMalla:int}/rdas/reordenar` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Actualiza el orden secuencial de los RDAs del perfil de egreso. |
+| `PUT` | `/datos-sigafi` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Actualiza directamente en SIGAFI (`carreras` y `modalidades_carreras`) el código CACES, sigla/alias, créditos, director de carrera y modalidades activas, registrando auditoría en `doc_audit_admin` e invalidando el caché de carreras. |
+| `PUT` | `/materia-sigafi` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Actualiza directamente en SIGAFI (`asignaturas`, `detallemallas` y `prerequisitos`) el código de asignatura, unidad de organización curricular, horas base (CD/APE) y prerrequisitos oficiales, validando consistencia horaria y registrando auditoría en `doc_audit_admin`. |
+| `PUT` | `/tributacion/celda` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Asigna, actualiza (`Introductorio`, `Medio`, `Avanzado`) o elimina (`null`) una relación asignatura-RDA en `doc_asignatura_resultado_perfil`. |
+| `PUT` | `/tributacion/asignatura` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Reemplaza en bloque los RDAs tributados por una asignatura de la malla. |
+| `GET` | `/pea-rdas` | Autenticado | Consulta de referencia para el editor PEA (Sección D): retorna los RDAs oficiales de la carrera indicando cuáles tributan a la asignatura indicada (`idCarrera`, `idMalla`, `idAsignatura`). |
+
+---
+
 ## 4. Endpoints de WebSockets SignalR
 
 El backend expone 2 hubs de SignalR configurados en `Program.cs`:

@@ -177,3 +177,9 @@ Accesible en `/analiticas` para roles de dirección y supervisión:
   * Catálogo Bento de trámites docentes y solicitudes de soporte institucional.
 * **`src/pages/Feedback/UserFeedbackPage.tsx` (`/mis-incidencias` e `/incidencias`):**
   * Portal del docente para la radicación y seguimiento interactivo de requerimientos técnicos.
+* **`src/pages/Curriculum/GestionCarrera/GestionCarreraPage.tsx` (`/gestion-carrera`):**
+  * Panel dedicado a Coordinadores de Carrera (`DOSIER_COORD_CARRERA`) y autoridades curriculares superiores (`DOSIER_ADMIN`, `DOSIER_COORD_ACAD`, `DOSIER_VICERRECTOR`) para administrar los elementos propios de cada carrera y malla mediante `carreraCurricularService.ts`:
+    * **Resultados de la carrera (`PerfilYRdasTab.tsx`):** Edición del perfil de egreso oficial y CRUD con reordenamiento de los Resultados de Aprendizaje de la Carrera (RDAs).
+    * **Materias y RDAs (`MateriasYRdasTab.tsx` y `EditarMateriaSigafiModal.tsx`):** Vista unificada de la malla SIGAFI (con semestres reales resueltos desde `cursos`, horas, créditos y unidad curricular), modal directo por materia para asignar su nivel de aporte a los RDAs (`No aplica`, `Introductorio`, `Medio`, `Avanzado`) y modal **Editar malla** para actualizar directamente en SIGAFI el código de asignatura, unidad curricular, horas base (CD/APE) y prerrequisitos.
+    * **Datos de la carrera (`ProyectoCesTab.tsx`):** Edición directa y auditada de los datos maestros de la carrera en SIGAFI (`carreras.codigo_cases`, `aliasCarrera`, `numero_creditos`, `directorCarrera` y modalidades activas en `modalidades_carreras`).
+  * Los RDAs y la matriz configurada se integran directamente como referencia oficial e inserción rápida en la Sección D del editor del PEA (`PeaCareerOutcomesSection.tsx`).

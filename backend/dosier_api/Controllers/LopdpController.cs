@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -21,7 +21,14 @@ public class LopdpController : ControllerBase
 
     private async Task<int?> GetUserIdAsync()
     {
-        var idReferencia = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        var idUsuarioStr = User.FindFirst("id_usuario")?.Value;
+        if (int.TryParse(idUsuarioStr, out var idUsuario) && idUsuario > 0)
+        {
+            return idUsuario;
+        }
+
+        var idReferencia = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+            ?? User.FindFirst("sub")?.Value;
         if (string.IsNullOrEmpty(idReferencia)) return null;
         return await _lopdpService.ResolveUserIdBySigafiAsync(idReferencia);
     }

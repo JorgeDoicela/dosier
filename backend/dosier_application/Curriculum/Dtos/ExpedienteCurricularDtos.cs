@@ -53,22 +53,8 @@ namespace dosier_application.Curriculum.Dtos
     }
 
     // =========================================================================
-    // DTOs DE PROYECTO CES, PERFILES DE EGRESO Y TRIBUTACIÓN
+    // DTOs DE PERFILES DE EGRESO Y TRIBUTACIÓN
     // =========================================================================
-
-    public class ProyectoCurricularDto
-    {
-        public int IdProyectoCurricular { get; set; }
-        public string Uuid { get; set; } = string.Empty;
-        public int IdCarrera { get; set; }
-        public string? NombreCarrera { get; set; }
-        public int IdMalla { get; set; }
-        public string? CodigoResolucionCes { get; set; }
-        public string NombreProyecto { get; set; } = string.Empty;
-        public string Version { get; set; } = "1.0";
-        public DateTime? FechaAprobacion { get; set; }
-        public bool Activo { get; set; } = true;
-    }
 
     public class PerfilEgresoDto
     {
@@ -130,8 +116,6 @@ namespace dosier_application.Curriculum.Dtos
         public string? Paralelo { get; set; }
         public string? IdDocenteResponsable { get; set; }
         public string? NombreDocenteResponsable { get; set; }
-        public int? IdProyectoCurricular { get; set; }
-        public string? ResolucionCesCarrera { get; set; }
         public int? IdPerfilEgreso { get; set; }
         public int? IdModeloEducativo { get; set; }
         public string? NombreModeloEducativo { get; set; }
@@ -150,7 +134,6 @@ namespace dosier_application.Curriculum.Dtos
 
     public class ExpedienteCurricularDetalleDto : ExpedienteCurricularDto
     {
-        public ProyectoCurricularDto? ProyectoCurricular { get; set; }
         public PerfilEgresoDto? PerfilEgreso { get; set; }
         public ModeloEducativoDto? ModeloEducativo { get; set; }
         public List<NormativaArticuloDto> ChecklistNormativo { get; set; } = new List<NormativaArticuloDto>();

@@ -33,6 +33,42 @@ public class SignatureStamper
     private static readonly Color TextGray      = new DeviceRgb(100, 116, 139);  // Slate-500 (#64748B)
 
     /// <summary>
+    /// Determina si un estilo corresponde a un sello circular oficial del ISTPET.
+    /// </summary>
+    public static bool IsOfficialStampStyle(string? estiloSello)
+    {
+        if (string.IsNullOrWhiteSpace(estiloSello)) return false;
+        var s = estiloSello.Trim().ToLowerInvariant();
+        return s is "solo_sello" or "sello_sin_firma"
+            or "sello_y_firma" or "sello_institucional" or "sello_vectorial" or "sello_oficial";
+    }
+
+    /// <summary>
+    /// Determina si el rol con el que se firma el documento corresponde a docencia (elaboración docente).
+    /// </summary>
+    public static bool IsDocenteRole(string? rolEnDocumento)
+    {
+        if (string.IsNullOrWhiteSpace(rolEnDocumento)) return false;
+        var r = rolEnDocumento.Trim().ToLowerInvariant();
+        return r is "docente" or "dosier_docente" or "docente elaborador" or "elaborado" or "elaboradodocente";
+    }
+
+    /// <summary>
+    /// Resuelve el estilo efectivo de estampado según el rol en el documento.
+    /// Si una autoridad o coordinador firma en calidad de Docente, se omite el sello circular oficial
+    /// y se degrada a firma personal o bloque QR.
+    /// </summary>
+    public static string ResolveEffectiveStampStyle(string? estiloSello, string? rolEnDocumento, bool hasSignatureImage)
+    {
+        var baseStyle = string.IsNullOrWhiteSpace(estiloSello) ? "completo" : estiloSello.Trim();
+        if (IsDocenteRole(rolEnDocumento) && IsOfficialStampStyle(baseStyle))
+        {
+            return hasSignatureImage ? "solo_firma" : "completo";
+        }
+        return baseStyle;
+    }
+
+    /// <summary>
     /// Añade el bloque de firma al PDF y retorna el nuevo PDF con el sello oficial.
     /// </summary>
     public byte[] StampSignatureBlock(
@@ -69,25 +105,27 @@ public class SignatureStamper
             catch { }
 
             bool isPeaMatrix = layoutLocator.HasPeaMatrix;
-            bool esSoloSello = !string.IsNullOrWhiteSpace(estiloSello) &&
-                               (estiloSello.Equals("solo_sello", StringComparison.OrdinalIgnoreCase) ||
-                                estiloSello.Equals("sello_sin_firma", StringComparison.OrdinalIgnoreCase));
+            string estiloEfectivo = ResolveEffectiveStampStyle(estiloSello, rolEnDocumento, !string.IsNullOrWhiteSpace(firmaImagenB64));
 
-            bool esSelloYFirma = !string.IsNullOrWhiteSpace(estiloSello) &&
-                               (estiloSello.Equals("sello_y_firma", StringComparison.OrdinalIgnoreCase) ||
-                                estiloSello.Equals("sello_institucional", StringComparison.OrdinalIgnoreCase) ||
-                                estiloSello.Equals("sello_vectorial", StringComparison.OrdinalIgnoreCase) ||
-                                estiloSello.Equals("sello_oficial", StringComparison.OrdinalIgnoreCase));
+            bool esSoloSello = !string.IsNullOrWhiteSpace(estiloEfectivo) &&
+                               (estiloEfectivo.Equals("solo_sello", StringComparison.OrdinalIgnoreCase) ||
+                                estiloEfectivo.Equals("sello_sin_firma", StringComparison.OrdinalIgnoreCase));
+
+            bool esSelloYFirma = !string.IsNullOrWhiteSpace(estiloEfectivo) &&
+                               (estiloEfectivo.Equals("sello_y_firma", StringComparison.OrdinalIgnoreCase) ||
+                                estiloEfectivo.Equals("sello_institucional", StringComparison.OrdinalIgnoreCase) ||
+                                estiloEfectivo.Equals("sello_vectorial", StringComparison.OrdinalIgnoreCase) ||
+                                estiloEfectivo.Equals("sello_oficial", StringComparison.OrdinalIgnoreCase));
 
             bool esSelloInstitucional = esSoloSello || esSelloYFirma;
 
-            bool esSoloFirma = esSelloInstitucional || (!string.IsNullOrWhiteSpace(estiloSello) &&
-                               (estiloSello.Equals("solo_firma", StringComparison.OrdinalIgnoreCase) ||
-                                estiloSello.Equals("firma", StringComparison.OrdinalIgnoreCase) ||
-                                estiloSello.Equals("trazo", StringComparison.OrdinalIgnoreCase) ||
-                                estiloSello.Equals("sello_personal", StringComparison.OrdinalIgnoreCase) ||
-                                estiloSello.Equals("sello", StringComparison.OrdinalIgnoreCase) ||
-                                estiloSello.Equals("sello_redondo", StringComparison.OrdinalIgnoreCase)));
+            bool esSoloFirma = esSelloInstitucional || (!string.IsNullOrWhiteSpace(estiloEfectivo) &&
+                               (estiloEfectivo.Equals("solo_firma", StringComparison.OrdinalIgnoreCase) ||
+                                estiloEfectivo.Equals("firma", StringComparison.OrdinalIgnoreCase) ||
+                                estiloEfectivo.Equals("trazo", StringComparison.OrdinalIgnoreCase) ||
+                                estiloEfectivo.Equals("sello_personal", StringComparison.OrdinalIgnoreCase) ||
+                                estiloEfectivo.Equals("sello", StringComparison.OrdinalIgnoreCase) ||
+                                estiloEfectivo.Equals("sello_redondo", StringComparison.OrdinalIgnoreCase)));
 
             // Precarga e inspección geométrica de la imagen de firma
             var imgBytes = ResolveImageBytes(firmaImagenB64);

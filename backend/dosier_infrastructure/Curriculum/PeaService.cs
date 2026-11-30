@@ -584,7 +584,7 @@ namespace dosier_infrastructure.Curriculum
             {
                 if (nuevoEstado == "EnRevision" || nuevoEstado == "Corregido")
                 {
-                    bool esDocenteTitular = !string.IsNullOrEmpty(entity.IdDocenteElaborador) && 
+                    bool esDocenteTitular = !string.IsNullOrEmpty(entity.IdDocenteElaborador) &&
                                            string.Equals(entity.IdDocenteElaborador.Trim(), userActuante.IdSigafi?.Trim(), StringComparison.OrdinalIgnoreCase);
                     if (!esDocenteTitular && !userRoles.Contains("DOSIER_DOCENTE"))
                     {
@@ -748,7 +748,7 @@ namespace dosier_infrastructure.Curriculum
 
         public async Task<PeaDto> ClonarPeaPeriodoAsync(int idPeaOrigen, string nuevoPeriodo, string? idUsuario)
         {
-            var origen = await GetByIdAsync(idPeaOrigen) 
+            var origen = await GetByIdAsync(idPeaOrigen)
                 ?? throw new KeyNotFoundException("No se encontró el PEA original para clonar.");
 
             origen.IdPea = 0;
@@ -855,14 +855,14 @@ namespace dosier_infrastructure.Curriculum
                 rol = "Docente";
             }
 
-            if (rol.Equals("Docente", StringComparison.OrdinalIgnoreCase) || 
+            if (rol.Equals("Docente", StringComparison.OrdinalIgnoreCase) ||
                 rol.Equals("Elaborador", StringComparison.OrdinalIgnoreCase) ||
                 string.IsNullOrEmpty(rol))
             {
-                bool tienePermisoDocente = isAdmin || 
-                    userRoles.Contains("DOSIER_DOCENTE") || 
-                    userRoles.Contains("DOSIER_COORD_CARRERA") || 
-                    userRoles.Contains("DOSIER_COORD_ACAD") || 
+                bool tienePermisoDocente = isAdmin ||
+                    userRoles.Contains("DOSIER_DOCENTE") ||
+                    userRoles.Contains("DOSIER_COORD_CARRERA") ||
+                    userRoles.Contains("DOSIER_COORD_ACAD") ||
                     userRoles.Contains("DOSIER_VICERRECTOR");
 
                 if (!tienePermisoDocente)
@@ -918,8 +918,8 @@ namespace dosier_infrastructure.Curriculum
                     await _context.Entry(pea).Collection(p => p.Evaluaciones).LoadAsync();
                 }
             }
-            else if (rol.Equals("Coordinador", StringComparison.OrdinalIgnoreCase) || 
-                     rol.Equals("Revisor", StringComparison.OrdinalIgnoreCase) || 
+            else if (rol.Equals("Coordinador", StringComparison.OrdinalIgnoreCase) ||
+                     rol.Equals("Revisor", StringComparison.OrdinalIgnoreCase) ||
                      rol.Equals("CoordinadorCarrera", StringComparison.OrdinalIgnoreCase))
             {
                 if (!isAdmin && !userRoles.Contains("DOSIER_COORD_CARRERA"))
@@ -931,7 +931,7 @@ namespace dosier_infrastructure.Curriculum
                 estadoNuevo = "RevisadoCoord";
                 rol = "CoordinadorCarrera";
             }
-            else if (rol.Equals("CoordinadorAcademico", StringComparison.OrdinalIgnoreCase) || 
+            else if (rol.Equals("CoordinadorAcademico", StringComparison.OrdinalIgnoreCase) ||
                      rol.Equals("ComisionAcademica", StringComparison.OrdinalIgnoreCase))
             {
                 if (!isAdmin && !userRoles.Contains("DOSIER_COORD_ACAD"))
@@ -943,8 +943,8 @@ namespace dosier_infrastructure.Curriculum
                 estadoNuevo = "RevisadoAcad";
                 rol = "CoordinadorAcademico";
             }
-            else if (rol.Equals("Vicerrector", StringComparison.OrdinalIgnoreCase) || 
-                     rol.Equals("Aprobador", StringComparison.OrdinalIgnoreCase) || 
+            else if (rol.Equals("Vicerrector", StringComparison.OrdinalIgnoreCase) ||
+                     rol.Equals("Aprobador", StringComparison.OrdinalIgnoreCase) ||
                      rol.Equals("VicerrectorAcademico", StringComparison.OrdinalIgnoreCase))
             {
                 if (!isAdmin && !userRoles.Contains("DOSIER_VICERRECTOR"))
@@ -985,13 +985,22 @@ namespace dosier_infrastructure.Curriculum
                 .AsNoTracking()
                 .FirstOrDefaultAsync(p => p.IdUsuario == idUsuario);
 
+            string estiloSelloEfectivo = Signatures.SignatureStamper.ResolveEffectiveStampStyle(
+                perfil?.TipoSello,
+                rol,
+                !string.IsNullOrWhiteSpace(perfil?.FirmaImagenB64));
+
+            string cargoEfectivo = Signatures.SignatureStamper.IsDocenteRole(rol)
+                ? "Docente"
+                : (perfil?.Cargo ?? rol);
+
             var metadataJson = JsonSerializer.Serialize(new
             {
                 nombre = user.Nombre ?? user.IdSigafi ?? "Usuario DOSIER",
                 cedula = user.IdSigafi,
-                cargo = perfil?.Cargo ?? rol,
+                cargo = cargoEfectivo,
                 departamento = perfil?.Departamento ?? "ISTPET",
-                tipo_sello = perfil?.TipoSello ?? "completo",
+                tipo_sello = estiloSelloEfectivo,
                 // NOTA TÉCNICA LEY 67: La firma PAdES completa con estampado en PDF se ejecuta en exportación documental.
                 // A nivel transaccional se valida la vigencia del certificado P12 del docente y se genera el sello HMAC institucional.
                 metodo = tipoFirmaNormalizado.Equals("FirmaEC", StringComparison.OrdinalIgnoreCase) ? "CERT_VALIDADO_HMAC_SRV" : "DOSIER_HMAC_SHA256",
@@ -1527,9 +1536,9 @@ namespace dosier_infrastructure.Curriculum
         }
 
         private async Task NotificarHitoWorkflowPeaAsync(
-            DocPea pea, 
-            string estadoAnterior, 
-            string estadoNuevo, 
+            DocPea pea,
+            string estadoAnterior,
+            string estadoNuevo,
             string? motivo = null,
             int? idUsuarioActor = null,
             CancellationToken cancellationToken = default)
@@ -1580,8 +1589,8 @@ namespace dosier_infrastructure.Curriculum
 
                 // 4. Resolver autoridades académicas institucionales (Vicerrectorado y Coordinación Académica)
                 var autoridadesAcad = (await _context.Users.AsNoTracking()
-                    .Where(u => u.Activo && u.UserRoles.Any(ur => 
-                        (ur.Role.CodigoRol == "DOSIER_VICERRECTOR" || ur.Role.CodigoRol == "DOSIER_COORD_ACAD") && 
+                    .Where(u => u.Activo && u.UserRoles.Any(ur =>
+                        (ur.Role.CodigoRol == "DOSIER_VICERRECTOR" || ur.Role.CodigoRol == "DOSIER_COORD_ACAD") &&
                         (ur.EsActivo ?? true)))
                     .ToListAsync(cancellationToken))
                     .DistinctBy(u => u.IdUsuario)
@@ -1908,7 +1917,7 @@ namespace dosier_infrastructure.Curriculum
         {
             var carrera = await _context.Carreras.AsNoTracking().FirstOrDefaultAsync(c => c.IdCarrera == pea.IdCarrera);
             var asignatura = await _context.Asignaturas.AsNoTracking().FirstOrDefaultAsync(a => a.IdAsignatura == pea.IdAsignatura);
-            var docente = !string.IsNullOrEmpty(pea.IdDocenteElaborador) 
+            var docente = !string.IsNullOrEmpty(pea.IdDocenteElaborador)
                 ? await _context.Profesores.AsNoTracking().FirstOrDefaultAsync(p => p.IdProfesor == pea.IdDocenteElaborador)
                 : null;
             var periodo = !string.IsNullOrEmpty(pea.IdPeriodo)
@@ -3356,8 +3365,8 @@ namespace dosier_infrastructure.Curriculum
             // Obtener datos del profesor solicitante
             var profSolicitante = await _context.Profesores.AsNoTracking()
                 .FirstOrDefaultAsync(p => p.IdProfesor == sigafiSolicitante, cancellationToken);
-            string nombreSolicitante = profSolicitante != null 
-                ? $"{profSolicitante.Nombres} {profSolicitante.Apellidos}".Trim() 
+            string nombreSolicitante = profSolicitante != null
+                ? $"{profSolicitante.Nombres} {profSolicitante.Apellidos}".Trim()
                 : userSolicitante?.Nombre ?? sigafiSolicitante;
 
             // Obtener asignación institucional de SIGAFI

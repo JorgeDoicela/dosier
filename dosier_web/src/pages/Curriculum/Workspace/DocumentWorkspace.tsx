@@ -175,6 +175,10 @@ export const DocumentWorkspace: React.FC = () => {
             }
             base.IdCarrera = pea.id_carrera || pea.idCarrera || (currentProject as any)?.id_carrera;
             base.id_carrera = base.IdCarrera;
+            base.IdMalla = pea.id_malla || pea.idMalla || (currentProject as any)?.id_malla;
+            base.id_malla = base.IdMalla;
+            base.IdAsignatura = pea.id_asignatura || pea.idAsignatura || (currentProject as any)?.id_asignatura;
+            base.id_asignatura = base.IdAsignatura;
 
             const coordCarreraNombre = pea.nombre_coordinador_carrera || pea.nombreCoordinadorCarrera || '';
             const coordAcadNombre = pea.nombre_coordinador_academico || pea.nombreCoordinadorAcademico || '';

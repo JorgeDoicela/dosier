@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Home, ClipboardList, BarChart3, ShieldCheck, Users, Activity, Mail, Bell, Calendar, FileCode2, BookOpen, MessageSquarePlus, Send, FileText } from 'lucide-react';
+import { Home, ClipboardList, BarChart3, ShieldCheck, Users, Activity, Mail, Bell, Calendar, FileCode2, BookOpen, MessageSquarePlus, Send, FileText, Layers } from 'lucide-react';
 import { useAuth } from '../../../../api/AuthContext';
 import { useNotifications } from '../../../../api/NotificationsContext';
 import { curriculumProjectService } from '../../../../services/curriculumProjectService';
@@ -346,6 +346,7 @@ export const useSidebar = ({ isCollapsed, onCollapse, onExpand }: UseSidebarProp
         { name: 'Notificaciones', icon: Bell, path: '/notificaciones', roles: ['DOSIER_ADMIN'], group: 1 },
         { name: 'Calendario', icon: Calendar, path: '/calendario', roles: ['ANY'], group: 1 },
         { name: 'Salas Curriculares', icon: Users, path: '/salas-curriculares', roles: ['DOSIER_DOCENTE', 'DOSIER_COORD_CARRERA', 'DOSIER_ADMIN'], group: 1 },
+        { name: 'Gestión de Carrera', icon: Layers, path: '/gestion-carrera', roles: ['DOSIER_COORD_CARRERA', 'DOSIER_COORD_ACAD', 'DOSIER_VICERRECTOR', 'DOSIER_ADMIN'], group: 1 },
         // ── Ciclo documental y gestión curricular (inicio → formulación → revisión → aprobación) ──
         { name: 'Revisión Curricular', icon: ClipboardList, path: '/documentacion', roles: ['DOSIER_ADMIN', 'DOSIER_COORD_CARRERA', 'DOSIER_COORD_ACAD', 'DOSIER_VICERRECTOR'], group: 1, hasChevron: true },
         { name: 'Mis Instrumentos PEA', icon: BookOpen, path: '/documentacion/mis-proyectos', roles: ['DOSIER_DOCENTE', 'DOSIER_ADMIN'], group: 1, hasChevron: true },

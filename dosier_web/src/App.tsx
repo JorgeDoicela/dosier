@@ -24,6 +24,7 @@ const DocumentWorkspace         = lazy(() => import('./pages/Curriculum/Workspac
 const RevisionCurricularPage    = lazy(() => import('./pages/Curriculum/RevisionCurricularPage'));
 const MonitoreoCurricularPage   = lazy(() => import('./pages/Curriculum/MonitoreoCurricularPage'));
 const SalaCarreraPage           = lazy(() => import('./pages/Curriculum/SalaCarrera/SalaCarreraPage'));
+const GestionCarreraPage        = lazy(() => import('./pages/Curriculum/GestionCarrera/GestionCarreraPage'));
 const AuditPage              = lazy(() => import('./pages/Admin/AuditPage'));
 const VerifyDocument         = lazy(() => import('./pages/Public/VerifyDocument'));
 const AnalyticsPage          = lazy(() => import('./pages/Analytics/AnalyticsPage'));
@@ -291,6 +292,9 @@ function App() {
                             <Route path="/salas-curriculares" element={<RoleRoute allowedRoles={['DOSIER_DOCENTE', 'DOSIER_COORD_CARRERA', 'DOSIER_ADMIN']}><SalaCarreraPage /></RoleRoute>} />
                             <Route path="/salas-curriculares/:idCarrera" element={<RoleRoute allowedRoles={['DOSIER_DOCENTE', 'DOSIER_COORD_CARRERA', 'DOSIER_ADMIN']}><SalaCarreraPage /></RoleRoute>} />
                             <Route path="/documentacion/carrera/:idCarrera/sala-curricular" element={<RoleRoute allowedRoles={['DOSIER_DOCENTE', 'DOSIER_COORD_CARRERA', 'DOSIER_ADMIN']}><SalaCarreraPage /></RoleRoute>} />
+
+                            {/* Gestión Curricular de Carrera (Perfil de Egreso, RDAs, Matriz de Tributación y Resolución CES) */}
+                            <Route path="/gestion-carrera" element={<RoleRoute allowedRoles={['DOSIER_ADMIN', 'DOSIER_COORD_CARRERA', 'DOSIER_COORD_ACAD', 'DOSIER_VICERRECTOR']}><GestionCarreraPage /></RoleRoute>} />
                             
                             {/* Supervision Context (Admin, Coordinadores, Vicerrector) */}
                             <Route path="/documentacion" element={<RoleRoute allowedRoles={['DOSIER_ADMIN', 'DOSIER_COORD_CARRERA', 'DOSIER_COORD_ACAD', 'DOSIER_VICERRECTOR']}><SupervisionCurricularPage /></RoleRoute>} />

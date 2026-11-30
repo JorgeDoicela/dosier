@@ -11,13 +11,15 @@ import { DocumentStampPreview } from './DocumentStampPreview';
 import './SignatureProfileCard.css';
 
 export const SignatureProfileCard: React.FC = () => {
-    const { user } = useAuth();
+    const { user, isAdmin, isVicerrector, isCoordAcad, isCoordCarrera, isDocente } = useAuth();
+    const canUseOfficialStamp = isAdmin || isVicerrector || isCoordAcad || isCoordCarrera;
     const sig = useSignatureProfile();
     const cropper = useImageCropper();
     const [showConfirmModal, setShowConfirmModal] = useState(false);
 
     const userName = user?.nombre_completo || sig.autoText || 'Docente Institucional';
     const userCi = user?.id_referencia || '17XXXXXXXX';
+    const requiresPersonalSignature = sig.tipoSello !== 'solo_sello' || isDocente;
 
     const handleSaveProfile = (e: React.FormEvent) => {
         e.preventDefault();
@@ -29,8 +31,13 @@ export const SignatureProfileCard: React.FC = () => {
             sig.setMessage({ text: 'Por favor, ingrese su Departamento o Unidad Académica.', type: 'error' });
             return;
         }
-        if (!sig.firmaImagenB64 && sig.tipoSello !== 'solo_sello') {
-            sig.setMessage({ text: 'Por favor, establezca su firma digital.', type: 'error' });
+        if (!sig.firmaImagenB64 && requiresPersonalSignature) {
+            sig.setMessage({
+                text: sig.tipoSello === 'solo_sello' && isDocente
+                    ? 'Como también posee rol Docente, debe establecer su firma personal para sus asignaturas.'
+                    : 'Por favor, establezca su firma digital.',
+                type: 'error'
+            });
             return;
         }
         setShowConfirmModal(true);
@@ -257,34 +264,36 @@ export const SignatureProfileCard: React.FC = () => {
                         </label>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            {/* Opción 1: Firma y Sello Oficial (Los 2 Combinados) */}
-                            <div
-                                role="button"
-                                tabIndex={0}
-                                onClick={() => sig.setTipoSello('sello_y_firma')}
-                                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sig.setTipoSello('sello_y_firma'); } }}
-                                className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${sig.tipoSello === 'sello_y_firma'
-                                    ? 'bg-blue-50/60 dark:bg-blue-950/30 border-[#0070f3] ring-1 ring-[#0070f3] shadow-xs'
-                                    : 'bg-bg-deep border-border-thin hover:border-slate-300 dark:hover:border-zinc-700'
-                                    }`}
-                            >
-                                <div className="space-y-1">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <span className="text-xs sm:text-sm font-bold text-text-main block">
-                                            Firma y Sello Oficial (Los dos)
-                                        </span>
-                                        <div className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 border ${sig.tipoSello === 'sello_y_firma'
-                                            ? 'bg-[#0070f3] border-[#0070f3] text-white'
-                                            : 'border-border-thin bg-surface text-transparent'
-                                            }`}>
-                                            <Check size={10} strokeWidth={3} />
+                            {/* Opción 1: Firma y Sello Oficial (Los 2 Combinados) - Solo autoridades/coordinaciones */}
+                            {canUseOfficialStamp && (
+                                <div
+                                    role="button"
+                                    tabIndex={0}
+                                    onClick={() => sig.setTipoSello('sello_y_firma')}
+                                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sig.setTipoSello('sello_y_firma'); } }}
+                                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${sig.tipoSello === 'sello_y_firma'
+                                        ? 'bg-blue-50/60 dark:bg-blue-950/30 border-[#0070f3] ring-1 ring-[#0070f3] shadow-xs'
+                                        : 'bg-bg-deep border-border-thin hover:border-slate-300 dark:hover:border-zinc-700'
+                                        }`}
+                                >
+                                    <div className="space-y-1">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="text-xs sm:text-sm font-bold text-text-main block">
+                                                Firma y Sello Oficial (Los dos)
+                                            </span>
+                                            <div className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 border ${sig.tipoSello === 'sello_y_firma'
+                                                ? 'bg-[#0070f3] border-[#0070f3] text-white'
+                                                : 'border-border-thin bg-surface text-transparent'
+                                                }`}>
+                                                <Check size={10} strokeWidth={3} />
+                                            </div>
                                         </div>
+                                        <span className="text-xs text-text-dim block leading-relaxed">
+                                            Sello circular oficial del ISTPET con su rúbrica manuscrita superpuesta en el centro.
+                                        </span>
                                     </div>
-                                    <span className="text-xs text-text-dim block leading-relaxed">
-                                        Sello circular oficial del ISTPET con su rúbrica manuscrita superpuesta en el centro.
-                                    </span>
                                 </div>
-                            </div>
+                            )}
 
                             {/* Opción 2: Solo Firma Personal */}
                             <div
@@ -315,34 +324,36 @@ export const SignatureProfileCard: React.FC = () => {
                                 </div>
                             </div>
 
-                            {/* Opción 3: Solo Sello Oficial Departamental */}
-                            <div
-                                role="button"
-                                tabIndex={0}
-                                onClick={() => sig.setTipoSello('solo_sello')}
-                                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sig.setTipoSello('solo_sello'); } }}
-                                className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${sig.tipoSello === 'solo_sello'
-                                    ? 'bg-blue-50/60 dark:bg-blue-950/30 border-[#0070f3] ring-1 ring-[#0070f3] shadow-xs'
-                                    : 'bg-bg-deep border-border-thin hover:border-slate-300 dark:hover:border-zinc-700'
-                                    }`}
-                            >
-                                <div className="space-y-1">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <span className="text-xs sm:text-sm font-bold text-text-main block">
-                                            Solo Sello Oficial
-                                        </span>
-                                        <div className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 border ${sig.tipoSello === 'solo_sello'
-                                            ? 'bg-[#0070f3] border-[#0070f3] text-white'
-                                            : 'border-border-thin bg-surface text-transparent'
-                                            }`}>
-                                            <Check size={10} strokeWidth={3} />
+                            {/* Opción 3: Solo Sello Oficial Departamental - Solo autoridades/coordinaciones */}
+                            {canUseOfficialStamp && (
+                                <div
+                                    role="button"
+                                    tabIndex={0}
+                                    onClick={() => sig.setTipoSello('solo_sello')}
+                                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sig.setTipoSello('solo_sello'); } }}
+                                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${sig.tipoSello === 'solo_sello'
+                                        ? 'bg-blue-50/60 dark:bg-blue-950/30 border-[#0070f3] ring-1 ring-[#0070f3] shadow-xs'
+                                        : 'bg-bg-deep border-border-thin hover:border-slate-300 dark:hover:border-zinc-700'
+                                        }`}
+                                >
+                                    <div className="space-y-1">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="text-xs sm:text-sm font-bold text-text-main block">
+                                                Solo Sello Oficial
+                                            </span>
+                                            <div className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 border ${sig.tipoSello === 'solo_sello'
+                                                ? 'bg-[#0070f3] border-[#0070f3] text-white'
+                                                : 'border-border-thin bg-surface text-transparent'
+                                                }`}>
+                                                <Check size={10} strokeWidth={3} />
+                                            </div>
                                         </div>
+                                        <span className="text-xs text-text-dim block leading-relaxed">
+                                            Únicamente el sello circular oficial vectorial del ISTPET (sin rúbrica personal).
+                                        </span>
                                     </div>
-                                    <span className="text-xs text-text-dim block leading-relaxed">
-                                        Únicamente el sello circular oficial vectorial del ISTPET (sin rúbrica personal).
-                                    </span>
                                 </div>
-                            </div>
+                            )}
 
                             {/* Opción 4: Sello Criptográfico Completo QR */}
                             <div
@@ -373,6 +384,16 @@ export const SignatureProfileCard: React.FC = () => {
                                 </div>
                             </div>
                         </div>
+                        {!canUseOfficialStamp && (
+                            <p className="text-xs text-text-dim pt-1">
+                                El sello circular oficial institucional está habilitado únicamente para autoridades y coordinaciones.
+                            </p>
+                        )}
+                        {canUseOfficialStamp && isDocente && (
+                            <p className="text-xs text-text-dim pt-1">
+                                El sello circular oficial se aplicará únicamente en avales de coordinación o aprobación; al firmar sus asignaturas como docente se estampará su firma personal.
+                            </p>
+                        )}
                     </div>
 
                     {/* Previsualización en Tiempo Real del Sello Institucional */}
@@ -397,7 +418,7 @@ export const SignatureProfileCard: React.FC = () => {
                         </button>
                         <button
                             type="submit"
-                            disabled={sig.saving || !sig.firmaImagenB64}
+                            disabled={sig.saving || (requiresPersonalSignature && !sig.firmaImagenB64)}
                             className="btn-vercel-primary text-xs"
                         >
                             {sig.saving ? 'Guardando...' : 'Guardar y Activar Firma'}

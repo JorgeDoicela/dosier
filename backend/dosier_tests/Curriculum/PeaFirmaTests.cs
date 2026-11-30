@@ -940,5 +940,101 @@ namespace dosier_tests.Curriculum
             Assert.NotNull(stampImage);
             Assert.True(stampImage.GetXObject() is iText.Kernel.Pdf.Xobject.PdfFormXObject);
         }
+
+        [Fact]
+        [Trait("Category", "Unit")]
+        [Trait("Feature", "FirmaCurricular")]
+        public void SignatureStamper_ResolveEffectiveStampStyle_BloqueaSelloOficialEnRolDocente()
+        {
+            // Coordinador con sello_y_firma firmando su propio PEA como Docente -> se degrada a solo_firma si tiene imagen
+            Assert.Equal("solo_firma", SignatureStamper.ResolveEffectiveStampStyle("sello_y_firma", "Docente", true));
+            Assert.Equal("solo_firma", SignatureStamper.ResolveEffectiveStampStyle("solo_sello", "Docente Elaborador", true));
+            // Si no tiene imagen de firma, se degrada a bloque QR completo
+            Assert.Equal("completo", SignatureStamper.ResolveEffectiveStampStyle("solo_sello", "DOSIER_DOCENTE", false));
+
+            // Cuando ese mismo coordinador firma como autoridad/coordinador, mantiene su sello oficial
+            Assert.Equal("sello_y_firma", SignatureStamper.ResolveEffectiveStampStyle("sello_y_firma", "CoordinadorCarrera", true));
+            Assert.Equal("solo_sello", SignatureStamper.ResolveEffectiveStampStyle("solo_sello", "CoordinadorAcademico", false));
+            Assert.Equal("sello_y_firma", SignatureStamper.ResolveEffectiveStampStyle("sello_y_firma", "Vicerrector", true));
+        }
+
+        [Fact]
+        [Trait("Category", "Unit")]
+        [Trait("Feature", "FirmaCurricular")]
+        public async Task SignatureProfileSubservice_RechazaSelloOficialParaDocentePuro_YPermiteParaCoordinadorConDocencia()
+        {
+            var dbName = nameof(SignatureProfileSubservice_RechazaSelloOficialParaDocentePuro_YPermiteParaCoordinadorConDocencia);
+            await using var context = CreateInMemoryContext(dbName);
+
+            var docentePuro = new User
+            {
+                IdUsuario = 501,
+                Nombre = "Docente Puro",
+                IdSigafi = "1700000501",
+                TablaSigafi = "profesor",
+                Activo = true
+            };
+            var coordDocente = new User
+            {
+                IdUsuario = 502,
+                Nombre = "Coord Docente",
+                IdSigafi = "1700000502",
+                TablaSigafi = "profesor",
+                Activo = true
+            };
+            context.Users.AddRange(docentePuro, coordDocente);
+            AssignRole(context, 501, "DOSIER_DOCENTE");
+            AssignRole(context, 502, "DOSIER_DOCENTE");
+            AssignRole(context, 502, "DOSIER_COORD_CARRERA");
+            await context.SaveChangesAsync();
+
+            var mockStorage = new Mock<Dosier.Infrastructure.Common.Storage.IFileStorageService>();
+            mockStorage.Setup(s => s.SaveFileAsync(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<string>()))
+                       .ReturnsAsync("signatures/firma_test.png");
+            var mockLogger = new Mock<Microsoft.Extensions.Logging.ILogger<dosier_infrastructure.Signatures.Subservices.SignatureProfileSubservice>>();
+
+            var subservice = new dosier_infrastructure.Signatures.Subservices.SignatureProfileSubservice(
+                context, mockStorage.Object, mockLogger.Object);
+
+            string png1x1B64 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+
+            // 1. Docente puro intentando guardar sello_y_firma -> debe fallar
+            await Assert.ThrowsAsync<ArgumentException>(() => subservice.UpsertProfileAsync(501, new dosier_application.Signatures.UpdateSignatureProfileDto
+            {
+                Cargo = "Docente Titular",
+                Departamento = "Desarrollo de Software",
+                TipoSello = "sello_y_firma",
+                FirmaImagenB64 = png1x1B64
+            }));
+
+            // 2. Docente puro guardando solo_firma -> debe funcionar
+            var okDocente = await subservice.UpsertProfileAsync(501, new dosier_application.Signatures.UpdateSignatureProfileDto
+            {
+                Cargo = "Docente Titular",
+                Departamento = "Desarrollo de Software",
+                TipoSello = "solo_firma",
+                FirmaImagenB64 = png1x1B64
+            });
+            Assert.Equal("solo_firma", okDocente.TipoSello);
+
+            // 3. Coordinador que también es docente intentando guardar solo_sello SIN firma personal -> debe fallar
+            await Assert.ThrowsAsync<ArgumentException>(() => subservice.UpsertProfileAsync(502, new dosier_application.Signatures.UpdateSignatureProfileDto
+            {
+                Cargo = "Coordinador de Carrera",
+                Departamento = "Desarrollo de Software",
+                TipoSello = "solo_sello",
+                FirmaImagenB64 = null
+            }));
+
+            // 4. Coordinador que también es docente guardando sello_y_firma CON firma personal -> debe funcionar
+            var okCoord = await subservice.UpsertProfileAsync(502, new dosier_application.Signatures.UpdateSignatureProfileDto
+            {
+                Cargo = "Coordinador de Carrera",
+                Departamento = "Desarrollo de Software",
+                TipoSello = "sello_y_firma",
+                FirmaImagenB64 = png1x1B64
+            });
+            Assert.Equal("sello_y_firma", okCoord.TipoSello);
+        }
     }
 }

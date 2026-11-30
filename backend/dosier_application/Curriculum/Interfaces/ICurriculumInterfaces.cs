@@ -23,7 +23,21 @@ namespace dosier_application.Curriculum.Interfaces
         Task<PerfilEgresoDto?> GetPerfilByCarreraMallaAsync(int idCarrera, int idMalla);
         Task<List<PerfilEgresoResultadoDto>> GetResultadosAprendizajeCarreraAsync(int idCarrera, int idMalla);
         Task<List<AsignaturaResultadoPerfilDto>> GetTributacionAsignaturaAsync(int idAsignatura, int idMalla);
-        Task<ProyectoCurricularDto?> GetProyectoCurricularAsync(int idCarrera, int idMalla);
+    }
+
+    public interface IGestionCarreraService
+    {
+        Task<List<CarreraGestionableDto>> GetCarrerasGestionablesAsync(int idUsuario, bool esSuperAutoridad);
+        Task<GobernanzaCarreraResumenDto?> GetGobernanzaCarreraAsync(int idCarrera, int? idMalla, int idUsuario, bool esSuperAutoridad);
+        Task<PerfilEgresoDto> GuardarPerfilEgresoAsync(GuardarPerfilEgresoRequest request, int idUsuario, bool esSuperAutoridad);
+        Task<PerfilEgresoResultadoDto> GuardarResultadoPerfilAsync(int idCarrera, int idMalla, GuardarResultadoPerfilRequest request, int idUsuario, bool esSuperAutoridad);
+        Task<bool> EliminarResultadoPerfilAsync(int idResultadoPerfil, int idUsuario, bool esSuperAutoridad);
+        Task<List<PerfilEgresoResultadoDto>> ReordenarResultadosPerfilAsync(int idCarrera, int idMalla, List<int> idsOrdenados, int idUsuario, bool esSuperAutoridad);
+        Task<DatosSigafiCarreraDto> ActualizarDatosSigafiCarreraAsync(ActualizarDatosSigafiCarreraRequest request, int idUsuario, bool esSuperAutoridad);
+        Task<AsignaturaMallaCurricularDto> ActualizarMateriaMallaSigafiAsync(ActualizarMateriaMallaSigafiRequest request, int idUsuario, bool esSuperAutoridad);
+        Task<AsignaturaResultadoPerfilDto?> ToggleTributacionAsync(ToggleTributacionCellRequest request, int idUsuario, bool esSuperAutoridad);
+        Task<List<AsignaturaResultadoPerfilDto>> GuardarTributacionAsignaturaAsync(GuardarTributacionAsignaturaRequest request, int idUsuario, bool esSuperAutoridad);
+        Task<RdasOficialesPeaResponseDto?> GetRdasOficialesParaPeaAsync(int idCarrera, int? idMalla, int? idAsignatura);
     }
 
     public interface IExpedienteCurricularService

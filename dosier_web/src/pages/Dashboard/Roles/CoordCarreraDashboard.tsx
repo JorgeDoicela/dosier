@@ -267,23 +267,33 @@ export const CoordCarreraDashboard: React.FC = () => {
                     </p>
                 </div>
 
-                {carreras.length > 1 && (
-                    <div className="w-56">
-                        <GeistSelect
-                            value={selectedCarreraId}
-                            onChange={val => setSelectedCarreraId(val === 'todas' ? 'todas' : Number(val))}
-                            options={[
-                                ...(esSuperAutoridad ? [{ value: 'todas', label: 'Todas las Carreras' }] : []),
-                                ...carreras.map(c => {
-                                    const id = c.id_carrera ?? c.idCarrera ?? 0;
-                                    const nombre = c.carrera1 || c.nombre_carrera || c.carrera || `Carrera ${id}`;
-                                    return { value: id, label: nombre };
-                                })
-                            ]}
-                            placeholder="Carrera..."
-                        />
-                    </div>
-                )}
+                <div className="flex flex-wrap items-center gap-3">
+                    <button
+                        type="button"
+                        onClick={() => navigate('/gestion-carrera')}
+                        className="px-3.5 py-1.5 text-xs font-medium rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                    >
+                        Configurar carrera
+                    </button>
+
+                    {carreras.length > 1 && (
+                        <div className="w-56">
+                            <GeistSelect
+                                value={selectedCarreraId}
+                                onChange={val => setSelectedCarreraId(val === 'todas' ? 'todas' : Number(val))}
+                                options={[
+                                    ...(esSuperAutoridad ? [{ value: 'todas', label: 'Todas las Carreras' }] : []),
+                                    ...carreras.map(c => {
+                                        const id = c.id_carrera ?? c.idCarrera ?? 0;
+                                        const nombre = c.carrera1 || c.nombre_carrera || c.carrera || `Carrera ${id}`;
+                                        return { value: id, label: nombre };
+                                    })
+                                ]}
+                                placeholder="Carrera..."
+                            />
+                        </div>
+                    )}
+                </div>
             </div>
 
             {/* Layout de 2 Columnas (Estilo Docente) */}

@@ -10,6 +10,14 @@ namespace dosier_infrastructure.Signatures.Subservices;
 
 public class SignatureProfileSubservice : ISignatureProfileSubservice
 {
+    private static readonly string[] OfficialStampRoleCodes =
+    {
+        "DOSIER_ADMIN",
+        "DOSIER_VICERRECTOR",
+        "DOSIER_COORD_ACAD",
+        "DOSIER_COORD_CARRERA"
+    };
+
     private readonly DosierContext _context;
     private readonly IFileStorageService _storageService;
     private readonly ILogger<SignatureProfileSubservice> _logger;
@@ -31,9 +39,11 @@ public class SignatureProfileSubservice : ISignatureProfileSubservice
             .FirstOrDefaultAsync(p => p.IdUsuario == idUsuario);
 
         UserSignatureProfileDto? dto = null;
+        bool canUseOfficialStamp = await UserCanUseOfficialStampAsync(idUsuario);
+
         if (perfil != null)
         {
-            dto = await MapToProfileDtoAsync(perfil);
+            dto = await MapToProfileDtoAsync(perfil, canUseOfficialStamp);
             if (!string.IsNullOrWhiteSpace(dto.Cargo) && !string.IsNullOrWhiteSpace(dto.Departamento))
             {
                 return dto;
@@ -152,7 +162,7 @@ public class SignatureProfileSubservice : ISignatureProfileSubservice
             Iniciales = iniciales,
             Cargo = cargoAuto,
             Departamento = deptoAuto,
-            TipoSello = dto?.TipoSello ?? "completo",
+            TipoSello = NormalizeTipoSelloForEligibility(dto?.TipoSello, canUseOfficialStamp, !string.IsNullOrWhiteSpace(dto?.FirmaImagenB64)),
             ActualizadoEn = dto?.ActualizadoEn ?? DateTime.UtcNow
         };
     }
@@ -182,6 +192,29 @@ public class SignatureProfileSubservice : ISignatureProfileSubservice
             {
                 _logger.LogError(ex, "[DOSIER Firma] Error al guardar archivo de firma de usuario {IdUsuario}", idUsuario);
                 throw new InvalidOperationException("No se pudo almacenar la imagen de la firma. Intente nuevamente.");
+            }
+        }
+
+        bool canUseOfficialStamp = await UserCanUseOfficialStampAsync(idUsuario);
+        bool hasDocenteRole = await UserHasDocenteRoleAsync(idUsuario);
+
+        string? requestedTipoSello = null;
+        if (!string.IsNullOrWhiteSpace(dto.TipoSello))
+        {
+            var cleanTipo = dto.TipoSello.Trim().ToLowerInvariant();
+            requestedTipoSello = cleanTipo switch
+            {
+                "solo_sello" or "sello_sin_firma" => "solo_sello",
+                "sello_y_firma" or "sello_institucional" or "sello_vectorial" or "sello_oficial" => "sello_y_firma",
+                "solo_firma" or "firma" or "trazo" => "solo_firma",
+                _ => "completo"
+            };
+
+            if (!canUseOfficialStamp && SignatureStamper.IsOfficialStampStyle(requestedTipoSello))
+            {
+                throw new ArgumentException(
+                    "El sello oficial institucional está habilitado únicamente para Coordinadores de Carrera, " +
+                    "Coordinación Académica, Vicerrectorado o Administración.");
             }
         }
 
@@ -219,20 +252,25 @@ public class SignatureProfileSubservice : ISignatureProfileSubservice
         perfil.Iniciales = dto.Iniciales?.Trim().ToUpper();
         perfil.Cargo = dto.Cargo?.Trim();
         perfil.Departamento = dto.Departamento?.Trim();
-        if (!string.IsNullOrWhiteSpace(dto.TipoSello))
+        if (requestedTipoSello != null)
         {
-            var cleanTipo = dto.TipoSello.Trim().ToLowerInvariant();
-            perfil.TipoSello = cleanTipo switch
-            {
-                "solo_sello" or "sello_sin_firma" => "solo_sello",
-                "sello_y_firma" or "sello_institucional" or "sello_vectorial" or "sello_oficial" => "sello_y_firma",
-                "solo_firma" or "firma" or "trazo" => "solo_firma",
-                _ => "completo"
-            };
+            perfil.TipoSello = requestedTipoSello;
         }
+        else if (!canUseOfficialStamp && SignatureStamper.IsOfficialStampStyle(perfil.TipoSello))
+        {
+            perfil.TipoSello = "solo_firma";
+        }
+
         var finalFirmaPath = firmaPath ?? perfil.FirmaImagenB64;
         perfil.FirmaImagenB64 = finalFirmaPath;
-        bool firmaRequerida = perfil.TipoSello != "solo_sello";
+
+        if (perfil.TipoSello == "solo_sello" && hasDocenteRole && string.IsNullOrWhiteSpace(finalFirmaPath))
+        {
+            throw new ArgumentException(
+                "Como también posee rol Docente, debe registrar su firma personal para poder firmar sus propios PEAs.");
+        }
+
+        bool firmaRequerida = perfil.TipoSello != "solo_sello" || hasDocenteRole;
         perfil.EsConfigurado = !string.IsNullOrWhiteSpace(dto.Cargo)
                               && !string.IsNullOrWhiteSpace(dto.Departamento)
                               && (!firmaRequerida || !string.IsNullOrWhiteSpace(finalFirmaPath));
@@ -254,20 +292,70 @@ public class SignatureProfileSubservice : ISignatureProfileSubservice
         await _context.SaveChangesAsync();
 
         _logger.LogInformation("[DOSIER Firma] Perfil de firma actualizado para usuario {Id}", idUsuario);
-        return await MapToProfileDtoAsync(perfil);
+        return await MapToProfileDtoAsync(perfil, canUseOfficialStamp);
     }
 
-    private async Task<UserSignatureProfileDto> MapToProfileDtoAsync(DocUserSignaturePerfil p) => new()
+    private async Task<bool> UserCanUseOfficialStampAsync(int idUsuario)
     {
-        IdUsuario = p.IdUsuario,
-        EsConfigurado = p.EsConfigurado,
-        FirmaImagenB64 = await GetFirmaBase64Async(p.FirmaImagenB64),
-        Iniciales = p.Iniciales,
-        Cargo = p.Cargo,
-        Departamento = p.Departamento,
-        TipoSello = string.IsNullOrWhiteSpace(p.TipoSello) ? "completo" : p.TipoSello,
-        ActualizadoEn = p.ActualizadoEn,
-    };
+        bool hasAuthorityRole = await _context.Users
+            .AsNoTracking()
+            .Where(u => u.IdUsuario == idUsuario)
+            .AnyAsync(u => u.UserRoles.Any(ur =>
+                (ur.EsActivo ?? true) &&
+                ur.Role != null &&
+                OfficialStampRoleCodes.Contains(ur.Role.CodigoRol)));
+
+        if (hasAuthorityRole) return true;
+
+        var idSigafi = await _context.Users
+            .AsNoTracking()
+            .Where(u => u.IdUsuario == idUsuario)
+            .Select(u => u.IdSigafi)
+            .FirstOrDefaultAsync();
+
+        if (string.IsNullOrWhiteSpace(idSigafi)) return false;
+
+        return await _context.DocAutoridadesCurriculares
+            .AsNoTracking()
+            .AnyAsync(a => a.IdSigafi == idSigafi && a.EsActivo);
+    }
+
+    private async Task<bool> UserHasDocenteRoleAsync(int idUsuario)
+    {
+        return await _context.Users
+            .AsNoTracking()
+            .Where(u => u.IdUsuario == idUsuario)
+            .AnyAsync(u => u.UserRoles.Any(ur =>
+                (ur.EsActivo ?? true) &&
+                ur.Role != null &&
+                ur.Role.CodigoRol == "DOSIER_DOCENTE"));
+    }
+
+    private static string NormalizeTipoSelloForEligibility(string? rawTipo, bool canUseOfficialStamp, bool hasFirma)
+    {
+        var tipo = string.IsNullOrWhiteSpace(rawTipo) ? "completo" : rawTipo.Trim();
+        if (!canUseOfficialStamp && SignatureStamper.IsOfficialStampStyle(tipo))
+        {
+            return hasFirma ? "solo_firma" : "completo";
+        }
+        return tipo;
+    }
+
+    private async Task<UserSignatureProfileDto> MapToProfileDtoAsync(DocUserSignaturePerfil p, bool canUseOfficialStamp)
+    {
+        var firmaB64 = await GetFirmaBase64Async(p.FirmaImagenB64);
+        return new UserSignatureProfileDto
+        {
+            IdUsuario = p.IdUsuario,
+            EsConfigurado = p.EsConfigurado,
+            FirmaImagenB64 = firmaB64,
+            Iniciales = p.Iniciales,
+            Cargo = p.Cargo,
+            Departamento = p.Departamento,
+            TipoSello = NormalizeTipoSelloForEligibility(p.TipoSello, canUseOfficialStamp, !string.IsNullOrWhiteSpace(firmaB64)),
+            ActualizadoEn = p.ActualizadoEn,
+        };
+    }
 
     private async Task<string?> GetFirmaBase64Async(string? path)
     {
