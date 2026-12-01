@@ -39,6 +39,7 @@ const getPageTitle = (pathname: string): string => {
     if (pathname === '/parametros-normativos') return 'Parámetros';
     if (pathname === '/documentacion') return 'Portafolio y Documentación';
     if (pathname === '/documentacion/mis-proyectos') return 'Mis Proyectos y Documentos';
+    if (pathname === '/gestion-carrera') return 'Gestión de Carrera';
     if (pathname.startsWith('/documentacion/monitoreo/')) return 'Monitoreo de Expediente';
     if (pathname === '/convocatorias') return 'Convocatorias';
     if (pathname === '/verificacion' || pathname.startsWith('/verificacion/')) return 'Verificación Documental';

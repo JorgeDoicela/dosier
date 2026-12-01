@@ -17,6 +17,5 @@ namespace dosier_domain.Curriculum.Entities
 
         // Navegación
         public virtual DocPerfilEgreso? PerfilEgreso { get; set; }
-        public virtual ICollection<DocAsignaturaResultadoPerfil> AsignaturasRelacionadas { get; set; } = new List<DocAsignaturaResultadoPerfil>();
     }
 }

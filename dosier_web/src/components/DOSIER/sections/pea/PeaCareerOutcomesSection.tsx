@@ -26,10 +26,7 @@ const escapeHtml = (text: string): string =>
 const buildRdasHtml = (items: RdaOficialPeaItem[]): string => {
     if (items.length === 0) return '';
     const lis = items
-        .map(item => {
-            const nivelSuffix = item.nivel_aporte ? ` <em>(Nivel: ${escapeHtml(item.nivel_aporte)})</em>` : '';
-            return `<li><p><strong>${escapeHtml(item.codigo)}:</strong> ${escapeHtml(item.descripcion)}${nivelSuffix}</p></li>`;
-        })
+        .map(item => `<li><p><strong>${escapeHtml(item.codigo)}:</strong> ${escapeHtml(item.descripcion)}</p></li>`)
         .join('');
     return `<ol>${lis}</ol>`;
 };
@@ -71,7 +68,6 @@ export const PeaCareerOutcomesSection: React.FC<PeaCareerOutcomesSectionProps> =
     }, [idCarrera, idMalla, idAsignatura]);
 
     const rdasOficiales = catalogo?.resultados ?? [];
-    const rdasTributados = rdasOficiales.filter(r => r.tributa_asignatura);
 
     const insertarEnEditor = (items: RdaOficialPeaItem[]) => {
         if (readOnly || items.length === 0) return;
@@ -95,30 +91,19 @@ export const PeaCareerOutcomesSection: React.FC<PeaCareerOutcomesSectionProps> =
                     <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-zinc-50 dark:bg-zinc-900 border-b border-slate-200/90 dark:border-zinc-800">
                         <div className="space-y-0.5">
                             <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
-                                Catálogo oficial de RDAs — {catalogo?.nombre_carrera}
+                                Resultados de aprendizaje de la carrera — {catalogo?.nombre_carrera}
                             </div>
                             <div className="text-[11px] text-slate-500 dark:text-zinc-400">
-                                {rdasTributados.length > 0
-                                    ? `${rdasTributados.length} de ${rdasOficiales.length} resultados asignados a esta asignatura en la matriz de tributación.`
-                                    : `${rdasOficiales.length} resultados registrados por Coordinación de Carrera.`}
+                                {rdasOficiales.length} resultados registrados por Coordinación de Carrera.
                             </div>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                            {!readOnly && rdasTributados.length > 0 && (
-                                <button
-                                    type="button"
-                                    onClick={() => insertarEnEditor(rdasTributados)}
-                                    className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-[#005bb5] transition-colors cursor-pointer"
-                                >
-                                    Insertar tributados ({rdasTributados.length})
-                                </button>
-                            )}
                             {!readOnly && (
                                 <button
                                     type="button"
                                     onClick={() => insertarEnEditor(rdasOficiales)}
-                                    className="px-3 py-1.5 text-xs font-medium rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                                    className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-[#005bb5] transition-colors cursor-pointer"
                                 >
                                     Insertar todos
                                 </button>
@@ -141,19 +126,9 @@ export const PeaCareerOutcomesSection: React.FC<PeaCareerOutcomesSectionProps> =
                                     className="px-4 py-3 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
                                 >
                                     <div className="space-y-0.5 min-w-0">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span className="font-mono font-semibold text-slate-800 dark:text-zinc-200">
-                                                {rda.codigo}
-                                            </span>
-                                            {rda.tributa_asignatura && (
-                                                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                                    <span>
-                                                        Tributa{rda.nivel_aporte ? ` · ${rda.nivel_aporte}` : ''}
-                                                    </span>
-                                                </span>
-                                            )}
-                                        </div>
+                                        <span className="font-mono font-semibold text-slate-800 dark:text-zinc-200">
+                                            {rda.codigo}
+                                        </span>
                                         <p className="text-slate-600 dark:text-zinc-300 leading-relaxed">
                                             {rda.descripcion}
                                         </p>

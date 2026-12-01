@@ -97,7 +97,6 @@ namespace dosier_infrastructure.Curriculum
             if (exp.IdMalla.HasValue)
             {
                 detalle.PerfilEgreso = await _perfilEgresoService.GetPerfilByCarreraMallaAsync(exp.IdCarrera, exp.IdMalla.Value);
-                detalle.TributacionPerfil = await _perfilEgresoService.GetTributacionAsignaturaAsync(exp.IdAsignatura, exp.IdMalla.Value);
             }
 
             // Modelo Educativo

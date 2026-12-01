@@ -114,9 +114,9 @@ namespace dosier_tests.Curriculum
         }
 
         [Fact]
-        public async Task FlujoCompleto_PerfilRdasTributacionYConsultaPea_FuncionaCorrectamente()
+        public async Task FlujoCompleto_PerfilRdasYConsultaPea_FuncionaCorrectamente()
         {
-            using var ctx = CrearContextoEnMemoria(nameof(FlujoCompleto_PerfilRdasTributacionYConsultaPea_FuncionaCorrectamente));
+            using var ctx = CrearContextoEnMemoria(nameof(FlujoCompleto_PerfilRdasYConsultaPea_FuncionaCorrectamente));
             await SeedBaseAsync(ctx);
             var service = new GestionCarreraService(ctx);
 
@@ -130,7 +130,7 @@ namespace dosier_tests.Curriculum
 
             Assert.True(perfil.IdPerfilEgreso > 0);
 
-            // 3. Agregar dos RDAs de Carrera
+            // 2. Agregar dos resultados de aprendizaje de carrera
             var rda1 = await service.GuardarResultadoPerfilAsync(9, 23, new GuardarResultadoPerfilRequest
             {
                 Codigo = "rda-sof-01",
@@ -148,59 +148,15 @@ namespace dosier_tests.Curriculum
             Assert.Equal("RDA-SOF-01", rda1.Codigo);
             Assert.Equal("RDA-SOF-02", rda2.Codigo);
 
-            // 4. Registrar tributación en matriz (Asignatura 101 tributa a RDA-SOF-01 nivel Introductorio)
-            var trib = await service.ToggleTributacionAsync(new ToggleTributacionCellRequest
-            {
-                IdCarrera = 9,
-                IdMalla = 23,
-                IdAsignatura = 101,
-                IdResultadoPerfil = rda1.IdResultadoPerfil,
-                NivelAporte = "Introductorio"
-            }, idUsuario: 50, esSuperAutoridad: false);
-
-            Assert.NotNull(trib);
-            Assert.Equal("Introductorio", trib!.NivelAporte);
-
-            // 5. Consultar RDAs oficiales para el editor del PEA (Sección D)
+            // 3. Consultar resultados oficiales para el editor del PEA (Sección D)
             var peaRdas = await service.GetRdasOficialesParaPeaAsync(idCarrera: 9, idMalla: 23, idAsignatura: 101);
             Assert.NotNull(peaRdas);
             Assert.Equal(2, peaRdas!.Resultados.Count);
 
-            var item1 = peaRdas.Resultados.Single(r => r.IdResultadoPerfil == rda1.IdResultadoPerfil);
-            var item2 = peaRdas.Resultados.Single(r => r.IdResultadoPerfil == rda2.IdResultadoPerfil);
-            Assert.True(item1.TributaAsignatura);
-            Assert.Equal("Introductorio", item1.NivelAporte);
-            Assert.False(item2.TributaAsignatura);
-
-            // 6. Eliminar RDA-SOF-01 elimina también su tributación
+            // 4. Eliminar RDA-SOF-01
             var eliminado = await service.EliminarResultadoPerfilAsync(rda1.IdResultadoPerfil, idUsuario: 50, esSuperAutoridad: false);
             Assert.True(eliminado);
-            Assert.Equal(0, await ctx.DocAsignaturasResultadosPerfil.CountAsync());
-        }
-
-        [Fact]
-        public async Task ToggleTributacion_NivelInvalido_LanzaArgumentException()
-        {
-            using var ctx = CrearContextoEnMemoria(nameof(ToggleTributacion_NivelInvalido_LanzaArgumentException));
-            await SeedBaseAsync(ctx);
-            var service = new GestionCarreraService(ctx);
-
-            var rda = await service.GuardarResultadoPerfilAsync(9, 23, new GuardarResultadoPerfilRequest
-            {
-                Codigo = "RDA-01",
-                Descripcion = "Resultado prueba",
-                Orden = 1
-            }, idUsuario: 50, esSuperAutoridad: false);
-
-            await Assert.ThrowsAsync<ArgumentException>(() =>
-                service.ToggleTributacionAsync(new ToggleTributacionCellRequest
-                {
-                    IdCarrera = 9,
-                    IdMalla = 23,
-                    IdAsignatura = 101,
-                    IdResultadoPerfil = rda.IdResultadoPerfil,
-                    NivelAporte = "Experto"
-                }, idUsuario: 50, esSuperAutoridad: false));
+            Assert.Equal(1, await ctx.DocPerfilEgresoResultados.CountAsync());
         }
 
         [Fact]

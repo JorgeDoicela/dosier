@@ -103,24 +103,6 @@ namespace dosier_infrastructure.data.models.Configurations
             builder.Property(e => e.Descripcion).IsRequired();
 
             builder.HasIndex(e => e.IdPerfilEgreso);
-
-            builder.HasMany(e => e.AsignaturasRelacionadas)
-                   .WithOne(a => a.ResultadoPerfil)
-                   .HasForeignKey(a => a.IdResultadoPerfil)
-                   .OnDelete(DeleteBehavior.Cascade);
-        }
-    }
-
-    public class DocAsignaturaResultadoPerfilConfiguration : IEntityTypeConfiguration<DocAsignaturaResultadoPerfil>
-    {
-        public void Configure(EntityTypeBuilder<DocAsignaturaResultadoPerfil> builder)
-        {
-            builder.ToTable("doc_asignatura_resultado_perfil");
-            builder.HasKey(e => e.IdRelacion);
-
-            builder.Property(e => e.NivelAporte).IsRequired().HasMaxLength(20);
-
-            builder.HasIndex(e => new { e.IdAsignatura, e.IdMalla, e.IdResultadoPerfil });
         }
     }
 

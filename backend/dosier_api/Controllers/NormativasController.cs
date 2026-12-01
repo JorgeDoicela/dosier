@@ -50,12 +50,5 @@ namespace dosier_api.Controllers
             if (perfil == null) return NotFound("No se encontró perfil de egreso para la carrera y malla especificadas.");
             return Ok(perfil);
         }
-
-        [HttpGet("tributacion-asignatura")]
-        public async Task<IActionResult> GetTributacion([FromQuery] int idAsignatura, [FromQuery] int idMalla)
-        {
-            var list = await _perfilEgresoService.GetTributacionAsignaturaAsync(idAsignatura, idMalla);
-            return Ok(list);
-        }
     }
 }

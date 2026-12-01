@@ -136,7 +136,6 @@ namespace dosier_application.Curriculum.Dtos
         public PerfilEgresoDto? PerfilEgreso { get; set; }
         public List<AsignaturaMallaCurricularDto> Asignaturas { get; set; } = new List<AsignaturaMallaCurricularDto>();
         public List<TipoAsignaturaOpcionDto> TiposAsignaturaCatalogo { get; set; } = new List<TipoAsignaturaOpcionDto>();
-        public List<AsignaturaResultadoPerfilDto> Tributaciones { get; set; } = new List<AsignaturaResultadoPerfilDto>();
     }
 
     public class RdaOficialPeaItemDto
@@ -145,8 +144,6 @@ namespace dosier_application.Curriculum.Dtos
         public string Codigo { get; set; } = string.Empty;
         public string Descripcion { get; set; } = string.Empty;
         public int Orden { get; set; }
-        public bool TributaAsignatura { get; set; }
-        public string? NivelAporte { get; set; }
     }
 
     public class RdasOficialesPeaResponseDto
@@ -195,52 +192,5 @@ namespace dosier_application.Curriculum.Dtos
     {
         [Required]
         public List<int> IdsOrdenados { get; set; } = new List<int>();
-    }
-
-    public class ToggleTributacionCellRequest
-    {
-        [Range(1, int.MaxValue)]
-        public int IdCarrera { get; set; }
-
-        [Range(1, int.MaxValue)]
-        public int IdMalla { get; set; }
-
-        [Range(1, int.MaxValue)]
-        public int IdAsignatura { get; set; }
-
-        [Range(1, int.MaxValue)]
-        public int IdResultadoPerfil { get; set; }
-
-        /// <summary>
-        /// Valores permitidos: "Introductorio", "Medio", "Avanzado".
-        /// Si es null o vacío, elimina la relación de tributación.
-        /// </summary>
-        [MaxLength(20)]
-        public string? NivelAporte { get; set; }
-    }
-
-    public class TributacionItemRequest
-    {
-        [Range(1, int.MaxValue)]
-        public int IdResultadoPerfil { get; set; }
-
-        [Required]
-        [MaxLength(20)]
-        public string NivelAporte { get; set; } = "Medio";
-    }
-
-    public class GuardarTributacionAsignaturaRequest
-    {
-        [Range(1, int.MaxValue)]
-        public int IdCarrera { get; set; }
-
-        [Range(1, int.MaxValue)]
-        public int IdMalla { get; set; }
-
-        [Range(1, int.MaxValue)]
-        public int IdAsignatura { get; set; }
-
-        [Required]
-        public List<TributacionItemRequest> Items { get; set; } = new List<TributacionItemRequest>();
     }
 }

@@ -4,8 +4,6 @@ import api from '../api/axios_config';
 // TIPOS — GESTIÓN CURRICULAR DE CARRERA
 // =============================================================================
 
-export type NivelAporteTributacion = 'Introductorio' | 'Medio' | 'Avanzado';
-
 export interface MallaCarreraDto {
     id_malla: number;
     id_carrera: number;
@@ -74,17 +72,6 @@ export interface PerfilEgresoCarreraDto {
     resultados: PerfilEgresoResultadoItem[];
 }
 
-export interface TributacionRelacionDto {
-    id_relacion: number;
-    id_asignatura: number;
-    nombre_asignatura?: string;
-    id_malla: number;
-    id_resultado_perfil: number;
-    codigo_rda_perfil: string;
-    descripcion_rda_perfil: string;
-    nivel_aporte: NivelAporteTributacion;
-}
-
 export interface ModalidadCarreraOpcionDto {
     id_modalidad: number;
     nombre: string;
@@ -120,7 +107,6 @@ export interface GobernanzaCarreraResumenDto {
     perfil_egreso: PerfilEgresoCarreraDto | null;
     asignaturas: AsignaturaMallaCurricularDto[];
     tipos_asignatura_catalogo?: TipoAsignaturaOpcionDto[];
-    tributaciones: TributacionRelacionDto[];
 }
 
 export interface RdaOficialPeaItem {
@@ -128,8 +114,6 @@ export interface RdaOficialPeaItem {
     codigo: string;
     descripcion: string;
     orden: number;
-    tributa_asignatura: boolean;
-    nivel_aporte?: NivelAporteTributacion | null;
 }
 
 export interface RdasOficialesPeaResponse {
@@ -156,14 +140,6 @@ export interface GuardarResultadoPerfilPayload {
     codigo: string;
     descripcion: string;
     orden: number;
-}
-
-export interface ToggleTributacionCellPayload {
-    id_carrera: number;
-    id_malla: number;
-    id_asignatura: number;
-    id_resultado_perfil: number;
-    nivel_aporte: NivelAporteTributacion | null;
 }
 
 // =============================================================================
@@ -217,17 +193,6 @@ const mapPerfil = (raw: Record<string, unknown> | null | undefined): PerfilEgres
             : []
     };
 };
-
-const mapTributacion = (raw: Record<string, unknown>): TributacionRelacionDto => ({
-    id_relacion: Number(raw.id_relacion ?? raw.idRelacion ?? 0),
-    id_asignatura: Number(raw.id_asignatura ?? raw.idAsignatura ?? 0),
-    nombre_asignatura: String(raw.nombre_asignatura ?? raw.nombreAsignatura ?? ''),
-    id_malla: Number(raw.id_malla ?? raw.idMalla ?? 0),
-    id_resultado_perfil: Number(raw.id_resultado_perfil ?? raw.idResultadoPerfil ?? 0),
-    codigo_rda_perfil: String(raw.codigo_rda_perfil ?? raw.codigoRdaPerfil ?? ''),
-    descripcion_rda_perfil: String(raw.descripcion_rda_perfil ?? raw.descripcionRdaPerfil ?? ''),
-    nivel_aporte: String(raw.nivel_aporte ?? raw.nivelAporte ?? 'Medio') as NivelAporteTributacion
-});
 
 const mapAsignatura = (raw: Record<string, unknown>): AsignaturaMallaCurricularDto => ({
     id_asignatura: Number(raw.id_asignatura ?? raw.idAsignatura ?? 0),
@@ -309,9 +274,6 @@ export const carreraCurricularService = {
                       id_tipo_asignatura: Number(t.id_tipo_asignatura ?? t.idTipoAsignatura ?? 0),
                       nombre: String(t.nombre ?? '')
                   }))
-                : [],
-            tributaciones: Array.isArray(raw.tributaciones)
-                ? (raw.tributaciones as Record<string, unknown>[]).map(mapTributacion)
                 : []
         };
     },
@@ -415,43 +377,6 @@ export const carreraCurricularService = {
         return mapAsignatura(res.data as Record<string, unknown>);
     },
 
-    async toggleTributacionCelda(
-        payload: ToggleTributacionCellPayload
-    ): Promise<{ activo: boolean; relacion: TributacionRelacionDto | null }> {
-        const res = await api.put('/carrera-curricular/tributacion/celda', {
-            id_carrera: payload.id_carrera,
-            id_malla: payload.id_malla,
-            id_asignatura: payload.id_asignatura,
-            id_resultado_perfil: payload.id_resultado_perfil,
-            nivel_aporte: payload.nivel_aporte
-        });
-        const raw = res.data as Record<string, unknown>;
-        return {
-            activo: Boolean(raw.activo),
-            relacion: raw.relacion ? mapTributacion(raw.relacion as Record<string, unknown>) : null
-        };
-    },
-
-    async guardarTributacionAsignatura(payload: {
-        id_carrera: number;
-        id_malla: number;
-        id_asignatura: number;
-        items: Array<{ id_resultado_perfil: number; nivel_aporte: NivelAporteTributacion }>;
-    }): Promise<TributacionRelacionDto[]> {
-        const res = await api.put('/carrera-curricular/tributacion/asignatura', {
-            id_carrera: payload.id_carrera,
-            id_malla: payload.id_malla,
-            id_asignatura: payload.id_asignatura,
-            items: payload.items.map(i => ({
-                id_resultado_perfil: i.id_resultado_perfil,
-                nivel_aporte: i.nivel_aporte
-            }))
-        });
-        return Array.isArray(res.data)
-            ? (res.data as Record<string, unknown>[]).map(mapTributacion)
-            : [];
-    },
-
     async getRdasOficialesParaPea(
         idCarrera: number,
         idMalla?: number | null,
@@ -476,9 +401,7 @@ export const carreraCurricularService = {
                           id_resultado_perfil: Number(r.id_resultado_perfil ?? r.idResultadoPerfil ?? 0),
                           codigo: String(r.codigo ?? ''),
                           descripcion: String(r.descripcion ?? ''),
-                          orden: Number(r.orden ?? 1),
-                          tributa_asignatura: Boolean(r.tributa_asignatura ?? r.tributaAsignatura),
-                          nivel_aporte: (r.nivel_aporte ?? r.nivelAporte ?? null) as NivelAporteTributacion | null
+                          orden: Number(r.orden ?? 1)
                       }))
                     : []
             };

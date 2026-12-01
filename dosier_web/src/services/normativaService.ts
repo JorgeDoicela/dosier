@@ -67,16 +67,6 @@ export interface PerfilEgresoDto {
     resultados: PerfilEgresoResultadoDto[];
 }
 
-export interface AsignaturaTributacionDto {
-    idRelacion: number;
-    idAsignatura: number;
-    idMalla: number;
-    idResultadoPerfil: number;
-    codigoRda: string;
-    descripcionRda: string;
-    nivelAporte: 'Introductorio' | 'Medio' | 'Avanzado';
-}
-
 // ─────────────────────────────────────────────────────────────
 //  Funciones de Cliente API (Axios con normalización snake_case)
 // ─────────────────────────────────────────────────────────────
@@ -169,23 +159,5 @@ export const getPerfilEgreso = async (idCarrera: number, idMalla: number): Promi
         };
     } catch {
         return null;
-    }
-};
-
-export const getTributacionAsignatura = async (idAsignatura: number, idMalla: number): Promise<AsignaturaTributacionDto[]> => {
-    try {
-        const res = await api.get('/normativas/tributacion-asignatura', { params: { idAsignatura, idMalla } });
-        if (!Array.isArray(res.data)) return [];
-        return res.data.map((r: any) => ({
-            idRelacion: r.id_relacion ?? r.idRelacion ?? 0,
-            idAsignatura: r.id_asignatura ?? r.idAsignatura ?? 0,
-            idMalla: r.id_malla ?? r.idMalla ?? 0,
-            idResultadoPerfil: r.id_resultado_perfil ?? r.idResultadoPerfil ?? 0,
-            codigoRda: r.codigo_rda ?? r.codigoRda ?? '',
-            descripcionRda: r.descripcion_rda ?? r.descripcionRda ?? '',
-            nivelAporte: r.nivel_aporte ?? r.nivelAporte ?? 'Medio'
-        }));
-    } catch {
-        return [];
     }
 };

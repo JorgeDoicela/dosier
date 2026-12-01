@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { getPerfilEgreso, getTributacionAsignatura, type PerfilEgresoDto, type AsignaturaTributacionDto } from '../../../../services/normativaService';
+import { getPerfilEgreso, type PerfilEgresoDto } from '../../../../services/normativaService';
 import type { SalaAsignaturaItemDto } from '../../../../services/salaCarreraService';
 
 interface CareerProfileSidebarProps {
@@ -18,7 +18,6 @@ export const CareerProfileSidebar: React.FC<CareerProfileSidebarProps> = ({
     hideHeader = false
 }) => {
     const [perfil, setPerfil] = useState<PerfilEgresoDto | null>(null);
-    const [tributaciones, setTributaciones] = useState<AsignaturaTributacionDto[]>([]);
     const [isLoading, setIsLoading] = useState(false);
 
     useEffect(() => {
@@ -41,27 +40,6 @@ export const CareerProfileSidebar: React.FC<CareerProfileSidebarProps> = ({
         cargarPerfil();
         return () => { mounted = false; };
     }, [idCarrera, idMalla]);
-
-    useEffect(() => {
-        let mounted = true;
-        const cargarTributacion = async () => {
-            if (!asignaturaSeleccionada?.idAsignatura) {
-                setTributaciones([]);
-                return;
-            }
-            try {
-                const mallaId = idMalla || 1;
-                const data = await getTributacionAsignatura(asignaturaSeleccionada.idAsignatura, mallaId);
-                if (mounted) {
-                    setTributaciones(data);
-                }
-            } catch (err) {
-                console.error('Error al cargar tributación de asignatura:', err);
-            }
-        };
-        cargarTributacion();
-        return () => { mounted = false; };
-    }, [asignaturaSeleccionada?.idAsignatura, idMalla]);
 
     return (
         <aside className="w-full h-full flex flex-col bg-white dark:bg-zinc-950 border-r border-slate-200 dark:border-zinc-800 select-none">
@@ -100,12 +78,12 @@ export const CareerProfileSidebar: React.FC<CareerProfileSidebarProps> = ({
                             </p>
                         </div>
 
-                        {/* Asignatura Foco & Tributación */}
+                        {/* Asignatura Foco */}
                         {asignaturaSeleccionada && (
                             <div className="pt-4 border-t border-slate-100 dark:border-zinc-800/80">
-                                <div className="flex items-center justify-between gap-3 mb-2">
+                                <div className="flex items-center justify-between gap-3">
                                     <h5 className="text-[11px] font-semibold uppercase tracking-wider text-[#0070f3] dark:text-blue-400">
-                                        Tributación de Asignatura Foco
+                                        Asignatura Foco
                                     </h5>
                                     <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white">
                                         {asignaturaSeleccionada.nombreAsignatura}
@@ -116,27 +94,6 @@ export const CareerProfileSidebar: React.FC<CareerProfileSidebarProps> = ({
                                         )}
                                     </span>
                                 </div>
-                                {tributaciones.length > 0 ? (
-                                    <div className="divide-y divide-slate-100 dark:divide-zinc-800/70 border-y border-slate-100 dark:border-zinc-800/70">
-                                        {tributaciones.map((trib) => (
-                                            <div key={trib.idRelacion} className="py-2 flex items-center justify-between text-[11px]">
-                                                <span className="font-mono text-slate-800 dark:text-zinc-200 font-medium">
-                                                    {trib.codigoRdaPerfil || 'RDA'}
-                                                </span>
-                                                <span className={`text-[10px] font-semibold ${trib.nivelAporte === 'Avanzado' ? 'text-emerald-600 dark:text-emerald-400' :
-                                                    trib.nivelAporte === 'Medio' ? 'text-blue-600 dark:text-blue-400' :
-                                                        'text-slate-500'
-                                                    }`}>
-                                                    Aporte {trib.nivelAporte}
-                                                </span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                ) : (
-                                    <p className="text-[11px] text-slate-500 dark:text-zinc-400">
-                                        Sin matriz de tributación directa registrada en catálogo. Los acuerdos de esta sesión articularán el aporte al perfil.
-                                    </p>
-                                )}
                             </div>
                         )}
 

@@ -4,8 +4,7 @@
 -- 2. Artículos y Lineamientos para Checklist Activo
 -- 3. Modelo Educativo Institucional (Versiones y Vigencia)
 -- 4. Perfiles de Egreso y Resultados de Aprendizaje del Perfil (RDA Carrera)
--- 5. Matriz de Tributación Curricular (Asignatura -> Resultados del Perfil)
--- 6. Expedientes Curriculares Oficiales (Contenedor Maestro por Asignación)
+-- 5. Expedientes Curriculares Oficiales (Contenedor Maestro por Asignación)
 -- Base de datos: sigafi_es | Motor: MySQL 8.0+ / MariaDB 10.5+ | Prefijo: 'doc_'
 -- =============================================================================
 
@@ -137,20 +136,6 @@ CREATE TABLE doc_perfil_egreso_resultados (
 
 CREATE TRIGGER trg_doc_perfil_egreso_res_uuid BEFORE INSERT ON doc_perfil_egreso_resultados FOR EACH ROW
 SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
-
--- Matriz de tributación curricular: qué asignaturas tributan a qué resultados del perfil
-CREATE TABLE doc_asignatura_resultado_perfil (
-    idRelacion              INT             AUTO_INCREMENT PRIMARY KEY,
-    idAsignatura            INT(11)         NOT NULL,
-    idMalla                 INT(11)         NOT NULL,
-    idResultadoPerfil       INT             NOT NULL,
-    nivelAporte             ENUM('Introductorio', 'Medio', 'Avanzado') NOT NULL DEFAULT 'Medio',
-    
-    INDEX idx_asig_malla_res (idAsignatura, idMalla, idResultadoPerfil),
-    FOREIGN KEY (idAsignatura) REFERENCES asignaturas(idAsignatura) ON DELETE RESTRICT,
-    FOREIGN KEY (idMalla) REFERENCES mallas(idMalla) ON DELETE RESTRICT,
-    FOREIGN KEY (idResultadoPerfil) REFERENCES doc_perfil_egreso_resultados(idResultadoPerfil) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Matriz institucional de articulación entre asignaturas y perfil de egreso';
 
 -- =============================================================================
 -- 4. CAPA DE GESTIÓN: EL EXPEDIENTE CURRICULAR INSTITUCIONAL

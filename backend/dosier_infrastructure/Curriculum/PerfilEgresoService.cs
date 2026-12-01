@@ -68,28 +68,5 @@ namespace dosier_infrastructure.Curriculum
             var perfil = await GetPerfilByCarreraMallaAsync(idCarrera, idMalla);
             return perfil?.Resultados ?? new List<PerfilEgresoResultadoDto>();
         }
-
-        public async Task<List<AsignaturaResultadoPerfilDto>> GetTributacionAsignaturaAsync(int idAsignatura, int idMalla)
-        {
-            var tributaciones = await _context.DocAsignaturasResultadosPerfil
-                .AsNoTracking()
-                .Include(t => t.ResultadoPerfil)
-                .Where(t => t.IdAsignatura == idAsignatura && t.IdMalla == idMalla)
-                .ToListAsync();
-
-            var asignatura = await _context.Asignaturas.AsNoTracking().FirstOrDefaultAsync(a => a.IdAsignatura == idAsignatura);
-
-            return tributaciones.Select(t => new AsignaturaResultadoPerfilDto
-            {
-                IdRelacion = t.IdRelacion,
-                IdAsignatura = t.IdAsignatura,
-                NombreAsignatura = asignatura?.Asignatura1 ?? "Asignatura",
-                IdMalla = t.IdMalla,
-                IdResultadoPerfil = t.IdResultadoPerfil,
-                CodigoRdaPerfil = t.ResultadoPerfil?.Codigo ?? string.Empty,
-                DescripcionRdaPerfil = t.ResultadoPerfil?.Descripcion ?? string.Empty,
-                NivelAporte = t.NivelAporte
-            }).ToList();
-        }
     }
 }

@@ -22,7 +22,6 @@ namespace dosier_application.Curriculum.Interfaces
     {
         Task<PerfilEgresoDto?> GetPerfilByCarreraMallaAsync(int idCarrera, int idMalla);
         Task<List<PerfilEgresoResultadoDto>> GetResultadosAprendizajeCarreraAsync(int idCarrera, int idMalla);
-        Task<List<AsignaturaResultadoPerfilDto>> GetTributacionAsignaturaAsync(int idAsignatura, int idMalla);
     }
 
     public interface IGestionCarreraService
@@ -35,8 +34,6 @@ namespace dosier_application.Curriculum.Interfaces
         Task<List<PerfilEgresoResultadoDto>> ReordenarResultadosPerfilAsync(int idCarrera, int idMalla, List<int> idsOrdenados, int idUsuario, bool esSuperAutoridad);
         Task<DatosSigafiCarreraDto> ActualizarDatosSigafiCarreraAsync(ActualizarDatosSigafiCarreraRequest request, int idUsuario, bool esSuperAutoridad);
         Task<AsignaturaMallaCurricularDto> ActualizarMateriaMallaSigafiAsync(ActualizarMateriaMallaSigafiRequest request, int idUsuario, bool esSuperAutoridad);
-        Task<AsignaturaResultadoPerfilDto?> ToggleTributacionAsync(ToggleTributacionCellRequest request, int idUsuario, bool esSuperAutoridad);
-        Task<List<AsignaturaResultadoPerfilDto>> GuardarTributacionAsignaturaAsync(GuardarTributacionAsignaturaRequest request, int idUsuario, bool esSuperAutoridad);
         Task<RdasOficialesPeaResponseDto?> GetRdasOficialesParaPeaAsync(int idCarrera, int? idMalla, int? idAsignatura);
     }
 

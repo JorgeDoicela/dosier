@@ -1,5 +1,27 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowUp, ArrowDown, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { GripVertical } from 'lucide-react';
+import {
+    DndContext,
+    DragOverlay,
+    KeyboardSensor,
+    PointerSensor,
+    closestCenter,
+    useSensor,
+    useSensors,
+    defaultDropAnimationSideEffects,
+    type DragEndEvent,
+    type DragStartEvent,
+    type DropAnimation
+} from '@dnd-kit/core';
+import {
+    SortableContext,
+    arrayMove,
+    sortableKeyboardCoordinates,
+    useSortable,
+    verticalListSortingStrategy
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import {
     carreraCurricularService,
     type GobernanzaCarreraResumenDto,
@@ -13,34 +35,171 @@ interface PerfilYRdasTabProps {
     onRefresh: () => Promise<void>;
 }
 
+const dropAnimation: DropAnimation = {
+    sideEffects: defaultDropAnimationSideEffects({
+        styles: {
+            active: {
+                opacity: '0.35'
+            }
+        }
+    })
+};
+
+interface SortableRdaRowProps {
+    rda: PerfilEgresoResultadoItem;
+    index: number;
+    disabledDrag: boolean;
+    onEdit: (rda: PerfilEgresoResultadoItem) => void;
+    onDelete: (rda: PerfilEgresoResultadoItem) => void;
+}
+
+const SortableRdaRow: React.FC<SortableRdaRowProps> = ({
+    rda,
+    index,
+    disabledDrag,
+    onEdit,
+    onDelete
+}) => {
+    const {
+        attributes,
+        listeners,
+        setNodeRef,
+        transform,
+        transition,
+        isDragging
+    } = useSortable({
+        id: rda.id_resultado_perfil,
+        disabled: disabledDrag
+    });
+
+    const style: React.CSSProperties = {
+        transform: CSS.Translate.toString(transform),
+        transition: transition || 'transform 200ms cubic-bezier(0.2, 0, 0, 1)'
+    };
+
+    return (
+        <tr
+            ref={setNodeRef}
+            style={style}
+            className={`transition-colors align-top ${
+                isDragging
+                    ? 'opacity-30 bg-slate-100/80 dark:bg-zinc-900/80'
+                    : 'hover:bg-slate-50/70 dark:hover:bg-zinc-900/50'
+            }`}
+        >
+            <td className="py-3.5 pl-6 pr-3">
+                <button
+                    type="button"
+                    {...attributes}
+                    {...listeners}
+                    disabled={disabledDrag}
+                    title="Arrastra para reordenar"
+                    style={{ touchAction: 'none' }}
+                    className={`inline-flex items-center gap-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 select-none ${
+                        disabledDrag ? 'opacity-40 cursor-not-allowed' : 'cursor-grab active:cursor-grabbing'
+                    }`}
+                >
+                    <GripVertical size={14} />
+                    <span className="font-mono text-xs">{index + 1}</span>
+                </button>
+            </td>
+            <td className="py-3.5 px-3 font-mono font-semibold text-slate-800 dark:text-zinc-200 whitespace-nowrap">
+                {rda.codigo}
+            </td>
+            <td className="py-3.5 px-3 text-slate-700 dark:text-zinc-300 leading-relaxed">
+                {rda.descripcion}
+            </td>
+            <td className="py-3.5 pl-3 pr-6 text-right whitespace-nowrap">
+                <div className="inline-flex items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={() => onEdit(rda)}
+                        className="btn-vercel-secondary !px-2.5 !py-1"
+                    >
+                        Editar
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => onDelete(rda)}
+                        className="px-2.5 py-1 text-xs font-medium rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-900 transition-colors cursor-pointer"
+                    >
+                        Eliminar
+                    </button>
+                </div>
+            </td>
+        </tr>
+    );
+};
+
 export const PerfilYRdasTab: React.FC<PerfilYRdasTabProps> = ({ resumen, onRefresh }) => {
     const { addToast } = useNotifications();
     const { confirm } = useConfirm();
 
+    // Edición inline del perfil de egreso
+    const [editingPerfil, setEditingPerfil] = useState(false);
     const [descripcionGeneral, setDescripcionGeneral] = useState(resumen.perfil_egreso?.descripcion_general ?? '');
     const [savingPerfil, setSavingPerfil] = useState(false);
 
-    // Modal de creación / edición de RDA
-    const [modalOpen, setModalOpen] = useState(false);
-    const [editingRda, setEditingRda] = useState<PerfilEgresoResultadoItem | null>(null);
+    // Lista optimista para drag-and-drop fluido
+    const [orderedResultados, setOrderedResultados] = useState<PerfilEgresoResultadoItem[]>(
+        resumen.perfil_egreso?.resultados ?? []
+    );
+    const [activeDragId, setActiveDragId] = useState<number | null>(null);
+
+    // Edición / creación inline de resultados de aprendizaje (sin modal)
+    const [editingRdaId, setEditingRdaId] = useState<number | null>(null);
+    const [creatingRda, setCreatingRda] = useState(false);
     const [rdaCodigo, setRdaCodigo] = useState('');
     const [rdaDescripcion, setRdaDescripcion] = useState('');
     const [savingRda, setSavingRda] = useState(false);
     const [reordering, setReordering] = useState(false);
 
+    const sensors = useSensors(
+        useSensor(PointerSensor, {
+            activationConstraint: { distance: 4 }
+        }),
+        useSensor(KeyboardSensor, {
+            coordinateGetter: sortableKeyboardCoordinates
+        })
+    );
+
     useEffect(() => {
         setDescripcionGeneral(resumen.perfil_egreso?.descripcion_general ?? '');
-    }, [resumen.id_carrera, resumen.id_malla, resumen.perfil_egreso?.descripcion_general]);
+        setOrderedResultados(resumen.perfil_egreso?.resultados ?? []);
+        setEditingPerfil(false);
+        setEditingRdaId(null);
+        setCreatingRda(false);
+    }, [
+        resumen.id_carrera,
+        resumen.id_malla,
+        resumen.perfil_egreso?.descripcion_general,
+        resumen.perfil_egreso?.resultados
+    ]);
 
-    const resultados = resumen.perfil_egreso?.resultados ?? [];
+    const perfilActual = resumen.perfil_egreso?.descripcion_general?.trim() ?? '';
 
     const sugerirCodigo = () => {
-        const prefijo = (resumen.codigo_carrera || 'CAR')
+        const alias = (resumen.datos_sigafi?.alias_carrera ?? '')
             .replace(/[^A-Za-z0-9]/g, '')
-            .slice(0, 4)
             .toUpperCase();
-        const siguiente = String(resultados.length + 1).padStart(2, '0');
+        const prefijoExistente = orderedResultados
+            .map(r => r.codigo.match(/^RDA-([A-Za-z0-9]+)-\d+$/)?.[1])
+            .find(Boolean);
+        const prefijo = alias || prefijoExistente || 'CAR';
+
+        const maxNumero = orderedResultados.reduce((max, r) => {
+            const match = r.codigo.match(/(\d+)$/);
+            const num = match ? Number(match[1]) : 0;
+            return num > max ? num : max;
+        }, orderedResultados.length);
+
+        const siguiente = String(maxNumero + 1).padStart(2, '0');
         return `RDA-${prefijo}-${siguiente}`;
+    };
+
+    const handleCancelarPerfil = () => {
+        setDescripcionGeneral(resumen.perfil_egreso?.descripcion_general ?? '');
+        setEditingPerfil(false);
     };
 
     const handleGuardarPerfil = async (e: React.FormEvent) => {
@@ -58,6 +217,7 @@ export const PerfilYRdasTab: React.FC<PerfilYRdasTabProps> = ({ resumen, onRefre
                 activo: true
             });
             addToast('Perfil guardado', 'El perfil de egreso oficial de la carrera ha sido actualizado.', 'success');
+            setEditingPerfil(false);
             await onRefresh();
         } catch (err: unknown) {
             const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error
@@ -69,21 +229,27 @@ export const PerfilYRdasTab: React.FC<PerfilYRdasTabProps> = ({ resumen, onRefre
     };
 
     const openNuevoRda = () => {
-        setEditingRda(null);
+        setEditingRdaId(null);
         setRdaCodigo(sugerirCodigo());
         setRdaDescripcion('');
-        setModalOpen(true);
+        setCreatingRda(true);
     };
 
     const openEditarRda = (rda: PerfilEgresoResultadoItem) => {
-        setEditingRda(rda);
+        setCreatingRda(false);
+        setEditingRdaId(rda.id_resultado_perfil);
         setRdaCodigo(rda.codigo);
         setRdaDescripcion(rda.descripcion);
-        setModalOpen(true);
     };
 
-    const handleGuardarRda = async (e: React.FormEvent) => {
-        e.preventDefault();
+    const cancelRdaInline = () => {
+        setEditingRdaId(null);
+        setCreatingRda(false);
+        setRdaCodigo('');
+        setRdaDescripcion('');
+    };
+
+    const handleGuardarRda = async (rdaExistente?: PerfilEgresoResultadoItem) => {
         if (!rdaCodigo.trim() || !rdaDescripcion.trim()) {
             addToast('Datos incompletos', 'Complete el código y la descripción del resultado de aprendizaje.', 'warning');
             return;
@@ -92,17 +258,17 @@ export const PerfilYRdasTab: React.FC<PerfilYRdasTabProps> = ({ resumen, onRefre
         setSavingRda(true);
         try {
             await carreraCurricularService.guardarResultadoPerfil(resumen.id_carrera, resumen.id_malla, {
-                id_resultado_perfil: editingRda?.id_resultado_perfil ?? null,
+                id_resultado_perfil: rdaExistente?.id_resultado_perfil ?? null,
                 codigo: rdaCodigo.trim().toUpperCase(),
                 descripcion: rdaDescripcion.trim(),
-                orden: editingRda ? editingRda.orden : resultados.length + 1
+                orden: rdaExistente ? rdaExistente.orden : orderedResultados.length + 1
             });
             addToast(
-                editingRda ? 'RDA actualizado' : 'RDA agregado',
+                rdaExistente ? 'Resultado actualizado' : 'Resultado agregado',
                 `El resultado ${rdaCodigo.trim().toUpperCase()} fue guardado correctamente.`,
                 'success'
             );
-            setModalOpen(false);
+            cancelRdaInline();
             await onRefresh();
         } catch (err: unknown) {
             const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error
@@ -125,260 +291,318 @@ export const PerfilYRdasTab: React.FC<PerfilYRdasTabProps> = ({ resumen, onRefre
 
         try {
             await carreraCurricularService.eliminarResultadoPerfil(rda.id_resultado_perfil);
-            addToast('RDA eliminado', `Se eliminó ${rda.codigo} del perfil de egreso.`, 'success');
+            addToast('Resultado eliminado', `Se eliminó ${rda.codigo} del perfil de egreso.`, 'success');
+            if (editingRdaId === rda.id_resultado_perfil) cancelRdaInline();
             await onRefresh();
         } catch {
             addToast('Error al eliminar', 'No se pudo eliminar el resultado de aprendizaje.', 'error');
         }
     };
 
-    const handleMover = async (index: number, direction: -1 | 1) => {
-        const targetIndex = index + direction;
-        if (targetIndex < 0 || targetIndex >= resultados.length || reordering) return;
+    const handleDragStart = (event: DragStartEvent) => {
+        setActiveDragId(Number(event.active.id));
+    };
 
-        const next = [...resultados];
-        const [moved] = next.splice(index, 1);
-        next.splice(targetIndex, 0, moved);
+    const handleDragEnd = async (event: DragEndEvent) => {
+        const { active, over } = event;
+        setActiveDragId(null);
+
+        if (!over || active.id === over.id || reordering) return;
+
+        const oldIndex = orderedResultados.findIndex(r => r.id_resultado_perfil === Number(active.id));
+        const newIndex = orderedResultados.findIndex(r => r.id_resultado_perfil === Number(over.id));
+        if (oldIndex === -1 || newIndex === -1) return;
+
+        const previous = orderedResultados;
+        const reordered = arrayMove(orderedResultados, oldIndex, newIndex);
+        setOrderedResultados(reordered);
 
         setReordering(true);
         try {
             await carreraCurricularService.reordenarResultadosPerfil(
                 resumen.id_carrera,
                 resumen.id_malla,
-                next.map(r => r.id_resultado_perfil)
+                reordered.map(r => r.id_resultado_perfil)
             );
             await onRefresh();
         } catch {
+            setOrderedResultados(previous);
             addToast('Error', 'No se pudo actualizar el orden de los resultados.', 'error');
         } finally {
             setReordering(false);
         }
     };
 
-    const conteoTributacionesPorRda = (idResultadoPerfil: number) =>
-        resumen.tributaciones.filter(t => t.id_resultado_perfil === idResultadoPerfil).length;
+    const activeDragIndex = activeDragId !== null
+        ? orderedResultados.findIndex(r => r.id_resultado_perfil === activeDragId)
+        : -1;
+    const activeDragItem = activeDragIndex !== -1 ? orderedResultados[activeDragIndex] : null;
+    const disableDrag = editingRdaId !== null || creatingRda || reordering;
 
     return (
-        <div className="space-y-8">
-            {/* Bloque 1: Perfil de Egreso Oficial */}
+        <div className="space-y-6">
+            {/* Bloque 1: Perfil de Egreso Oficial (Solo lectura por defecto, edición inline) */}
             <form
                 onSubmit={handleGuardarPerfil}
-                className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-6 space-y-5"
+                className="bento-card static p-6 space-y-4"
             >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-zinc-800 pb-4">
-                    <div>
-                        <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                            Perfil de Egreso de la Carrera
-                        </h2>
-                        <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                            Declaración institucional vigente para la malla {resumen.descripcion_malla}.
-                        </p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                        <button
-                            type="submit"
-                            disabled={savingPerfil}
-                            className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-[#005bb5] transition-colors disabled:opacity-40 cursor-pointer"
-                        >
-                            {savingPerfil ? 'Guardando...' : 'Guardar perfil'}
-                        </button>
-                    </div>
-                </div>
-
-                <div className="space-y-1.5">
-                    <label
-                        htmlFor="perfil-descripcion"
-                        className="block text-xs font-medium text-slate-700 dark:text-zinc-300"
-                    >
-                        Descripción general del perfil profesional de egreso
-                    </label>
-                    <textarea
-                        id="perfil-descripcion"
-                        rows={4}
-                        value={descripcionGeneral}
-                        onChange={e => setDescripcionGeneral(e.target.value)}
-                        placeholder="Describa las competencias, capacidades técnicas y campo ocupacional del egresado según el proyecto de carrera aprobado por el CES..."
-                        className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg px-3.5 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#0070f3] focus:ring-2 focus:ring-[#0070f3]/15 leading-relaxed"
-                    />
-                </div>
-            </form>
-
-            {/* Bloque 2: Resultados de Aprendizaje de la Carrera (RDAs) */}
-            <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 overflow-hidden">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-6 py-4 border-b border-slate-200/90 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900">
-                    <div>
-                        <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                            Resultados de Aprendizaje de la Carrera (RDA)
-                        </h2>
-                        <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                            Catálogo oficial que los docentes vinculan en la Sección D de sus PEAs.
-                        </p>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={openNuevoRda}
-                        className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-[#005bb5] transition-colors cursor-pointer shrink-0"
-                    >
-                        Agregar RDA
-                    </button>
-                </div>
-
-                {resultados.length === 0 ? (
-                    <div className="p-8 text-center space-y-2">
-                        <p className="text-sm font-medium text-slate-700 dark:text-zinc-300">
-                            Sin resultados de aprendizaje registrados
-                        </p>
-                        <p className="text-xs text-slate-500 dark:text-zinc-400 max-w-md mx-auto">
-                            Registre los resultados de aprendizaje del perfil de egreso de esta carrera para habilitar la matriz de tributación y la referencia oficial en los PEAs.
-                        </p>
-                    </div>
-                ) : (
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-left border-collapse">
-                            <thead>
-                                <tr className="bg-zinc-50 dark:bg-zinc-900 border-b border-slate-200/90 dark:border-zinc-800 text-[11px] font-mono text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
-                                    <th className="py-3 pl-6 pr-3 w-20">Orden</th>
-                                    <th className="py-3 px-3 w-36">Código</th>
-                                    <th className="py-3 px-3">Descripción del Resultado de Aprendizaje</th>
-                                    <th className="py-3 px-3 w-32 text-right">Asignaturas</th>
-                                    <th className="py-3 pl-3 pr-6 w-40 text-right">Acciones</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100 dark:divide-zinc-800 text-xs">
-                                {resultados.map((rda, idx) => {
-                                    const totalAsigs = conteoTributacionesPorRda(rda.id_resultado_perfil);
-                                    return (
-                                        <tr
-                                            key={rda.id_resultado_perfil}
-                                            className="hover:bg-slate-50/70 dark:hover:bg-zinc-900/50 transition-colors align-top"
-                                        >
-                                            <td className="py-3.5 pl-6 pr-3">
-                                                <div className="flex items-center gap-1">
-                                                    <span className="font-mono text-slate-400 w-5">{idx + 1}</span>
-                                                    <button
-                                                        type="button"
-                                                        disabled={idx === 0 || reordering}
-                                                        onClick={() => handleMover(idx, -1)}
-                                                        title="Subir"
-                                                        className="p-1 text-slate-400 hover:text-slate-800 dark:hover:text-zinc-100 disabled:opacity-25 cursor-pointer"
-                                                    >
-                                                        <ArrowUp size={13} />
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        disabled={idx === resultados.length - 1 || reordering}
-                                                        onClick={() => handleMover(idx, 1)}
-                                                        title="Bajar"
-                                                        className="p-1 text-slate-400 hover:text-slate-800 dark:hover:text-zinc-100 disabled:opacity-25 cursor-pointer"
-                                                    >
-                                                        <ArrowDown size={13} />
-                                                    </button>
-                                                </div>
-                                            </td>
-                                            <td className="py-3.5 px-3 font-mono font-semibold text-slate-800 dark:text-zinc-200 whitespace-nowrap">
-                                                {rda.codigo}
-                                            </td>
-                                            <td className="py-3.5 px-3 text-slate-700 dark:text-zinc-300 leading-relaxed">
-                                                {rda.descripcion}
-                                            </td>
-                                            <td className="py-3.5 px-3 text-right font-mono text-slate-500 dark:text-zinc-400 whitespace-nowrap">
-                                                {totalAsigs} {totalAsigs === 1 ? 'materia' : 'materias'}
-                                            </td>
-                                            <td className="py-3.5 pl-3 pr-6 text-right whitespace-nowrap">
-                                                <div className="inline-flex items-center gap-2">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => openEditarRda(rda)}
-                                                        className="px-2.5 py-1 text-xs font-medium rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                                                    >
-                                                        Editar
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleEliminarRda(rda)}
-                                                        className="px-2.5 py-1 text-xs font-medium rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-900 transition-colors cursor-pointer"
-                                                    >
-                                                        Eliminar
-                                                    </button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
-            </div>
-
-            {/* Modal Sólido Centrado para Crear / Editar RDA */}
-            {modalOpen && (
-                <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-                    <div className="w-full max-w-xl bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl shadow-2xl overflow-hidden">
-                        <div className="flex items-center justify-between px-6 py-4 bg-zinc-50 dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800">
-                            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                                {editingRda ? `Editar resultado ${editingRda.codigo}` : 'Nuevo resultado de aprendizaje de carrera'}
-                            </h3>
-                            <button
-                                type="button"
-                                onClick={() => setModalOpen(false)}
-                                aria-label="Cerrar"
-                                className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200 cursor-pointer"
-                            >
-                                <X size={16} />
-                            </button>
-                        </div>
-
-                        <form onSubmit={handleGuardarRda} className="p-6 space-y-4 bg-white dark:bg-zinc-950">
-                            <div className="space-y-1.5">
-                                <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300">
-                                    Código del RDA
-                                </label>
-                                <input
-                                    type="text"
-                                    value={rdaCodigo}
-                                    onChange={e => setRdaCodigo(e.target.value)}
-                                    maxLength={50}
-                                    required
-                                    placeholder="Ej: RDA-SOF-01"
-                                    className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-[#0070f3] focus:ring-2 focus:ring-[#0070f3]/15"
-                                />
-                            </div>
-
-                            <div className="space-y-1.5">
-                                <label className="block text-xs font-medium text-slate-700 dark:text-zinc-300">
-                                    Descripción del resultado de aprendizaje
-                                </label>
-                                <textarea
-                                    rows={4}
-                                    value={rdaDescripcion}
-                                    onChange={e => setRdaDescripcion(e.target.value)}
-                                    required
-                                    placeholder="Redacte el resultado de aprendizaje con verbo de acción medible (taxonomía de Bloom)..."
-                                    className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:border-[#0070f3] focus:ring-2 focus:ring-[#0070f3]/15 leading-relaxed"
-                                />
-                            </div>
-
-                            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-zinc-800">
+                    <h2 className="text-base font-semibold text-text-main">
+                        Perfil de Egreso de la Carrera
+                    </h2>
+                    <div className="flex items-center gap-2 shrink-0">
+                        {editingPerfil ? (
+                            <>
                                 <button
                                     type="button"
-                                    onClick={() => setModalOpen(false)}
-                                    className="px-3.5 py-1.5 text-xs font-medium rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 cursor-pointer"
+                                    onClick={handleCancelarPerfil}
+                                    disabled={savingPerfil}
+                                    className="btn-vercel-secondary"
                                 >
                                     Cancelar
                                 </button>
                                 <button
                                     type="submit"
-                                    disabled={savingRda}
-                                    className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-[#005bb5] disabled:opacity-40 cursor-pointer"
+                                    disabled={savingPerfil}
+                                    className="btn-brand disabled:opacity-40"
                                 >
-                                    {savingRda ? 'Guardando...' : editingRda ? 'Guardar cambios' : 'Agregar RDA'}
+                                    {savingPerfil ? 'Guardando...' : 'Guardar'}
                                 </button>
-                            </div>
-                        </form>
+                            </>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={() => setEditingPerfil(true)}
+                                className="btn-vercel-secondary"
+                            >
+                                Editar
+                            </button>
+                        )}
                     </div>
                 </div>
-            )}
+
+                {editingPerfil ? (
+                    <div className="space-y-1.5">
+                        <label
+                            htmlFor="perfil-descripcion"
+                            className="block text-xs font-medium text-text-main"
+                        >
+                            Descripción general del perfil profesional de egreso
+                        </label>
+                        <textarea
+                            id="perfil-descripcion"
+                            rows={4}
+                            autoFocus
+                            value={descripcionGeneral}
+                            onChange={e => setDescripcionGeneral(e.target.value)}
+                            placeholder="Describa las competencias, capacidades técnicas y campo ocupacional del egresado según el proyecto de carrera aprobado por el CES..."
+                            className="input-vercel !text-xs sm:!text-sm leading-relaxed"
+                        />
+                    </div>
+                ) : perfilActual ? (
+                    <p className="text-xs sm:text-sm text-text-main leading-relaxed whitespace-pre-line">
+                        {perfilActual}
+                    </p>
+                ) : (
+                    <p className="text-xs text-text-dim">
+                        No se ha registrado una declaración de perfil de egreso para esta malla. Haz clic en Editar para definirlo.
+                    </p>
+                )}
+            </form>
+
+            {/* Bloque 2: Resultados de Aprendizaje de la Carrera (Drag-and-drop fluido + edición inline) */}
+            <div className="bento-card static overflow-hidden">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-6 py-4 border-b border-slate-200/90 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900">
+                    <h2 className="text-base font-semibold text-text-main">
+                        Resultados de Aprendizaje de la Carrera
+                    </h2>
+                    <button
+                        type="button"
+                        onClick={openNuevoRda}
+                        disabled={creatingRda}
+                        className="btn-brand disabled:opacity-40 shrink-0"
+                    >
+                        Agregar resultado
+                    </button>
+                </div>
+
+                {orderedResultados.length === 0 && !creatingRda ? (
+                    <div className="p-8 text-center space-y-2">
+                        <p className="text-sm font-medium text-text-main">
+                            Sin resultados de aprendizaje registrados
+                        </p>
+                        <p className="text-xs text-text-dim max-w-md mx-auto">
+                            Registre los resultados de aprendizaje del perfil de egreso de esta carrera para habilitar la matriz de tributación y la referencia oficial en los PEAs.
+                        </p>
+                    </div>
+                ) : (
+                    <DndContext
+                        sensors={sensors}
+                        collisionDetection={closestCenter}
+                        onDragStart={handleDragStart}
+                        onDragEnd={handleDragEnd}
+                        onDragCancel={() => setActiveDragId(null)}
+                    >
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left border-collapse">
+                                <thead>
+                                    <tr className="bg-zinc-50 dark:bg-zinc-900 border-b border-slate-200/90 dark:border-zinc-800 text-[11px] font-mono text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
+                                        <th className="py-3 pl-6 pr-3 w-20">Orden</th>
+                                        <th className="py-3 px-3 w-40">Código</th>
+                                        <th className="py-3 px-3">Descripción del Resultado de Aprendizaje</th>
+                                        <th className="py-3 pl-3 pr-6 w-44 text-right">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100 dark:divide-zinc-800 text-xs">
+                                    <SortableContext
+                                        items={orderedResultados.map(r => r.id_resultado_perfil)}
+                                        strategy={verticalListSortingStrategy}
+                                    >
+                                        {orderedResultados.map((rda, idx) => {
+                                            const isEditing = editingRdaId === rda.id_resultado_perfil;
+
+                                            if (isEditing) {
+                                                return (
+                                                    <tr
+                                                        key={rda.id_resultado_perfil}
+                                                        className="bg-blue-50/40 dark:bg-blue-950/20 align-top"
+                                                    >
+                                                        <td className="py-3.5 pl-6 pr-3 font-mono text-slate-400">
+                                                            {idx + 1}
+                                                        </td>
+                                                        <td className="py-3 px-3">
+                                                            <input
+                                                                type="text"
+                                                                value={rdaCodigo}
+                                                                onChange={e => setRdaCodigo(e.target.value)}
+                                                                maxLength={50}
+                                                                placeholder="Ej: RDA-SOF-01"
+                                                                className="input-vercel !text-xs font-mono"
+                                                            />
+                                                        </td>
+                                                        <td className="py-3 px-3">
+                                                            <textarea
+                                                                rows={3}
+                                                                autoFocus
+                                                                value={rdaDescripcion}
+                                                                onChange={e => setRdaDescripcion(e.target.value)}
+                                                                placeholder="Redacte el resultado de aprendizaje con verbo de acción medible..."
+                                                                className="input-vercel !text-xs leading-relaxed"
+                                                            />
+                                                        </td>
+                                                        <td className="py-3 pl-3 pr-6 text-right whitespace-nowrap">
+                                                            <div className="inline-flex items-center gap-2">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={cancelRdaInline}
+                                                                    disabled={savingRda}
+                                                                    className="btn-vercel-secondary !px-2.5 !py-1"
+                                                                >
+                                                                    Cancelar
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleGuardarRda(rda)}
+                                                                    disabled={savingRda}
+                                                                    className="btn-brand !px-2.5 !py-1 disabled:opacity-40"
+                                                                >
+                                                                    {savingRda ? 'Guardando...' : 'Guardar'}
+                                                                </button>
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            }
+
+                                            return (
+                                                <SortableRdaRow
+                                                    key={rda.id_resultado_perfil}
+                                                    rda={rda}
+                                                    index={idx}
+                                                    disabledDrag={disableDrag}
+                                                    onEdit={openEditarRda}
+                                                    onDelete={handleEliminarRda}
+                                                />
+                                            );
+                                        })}
+                                    </SortableContext>
+
+                                    {creatingRda && (
+                                        <tr className="bg-blue-50/40 dark:bg-blue-950/20 align-top">
+                                            <td className="py-3.5 pl-6 pr-3 font-mono text-slate-400">
+                                                {orderedResultados.length + 1}
+                                            </td>
+                                            <td className="py-3 px-3">
+                                                <input
+                                                    type="text"
+                                                    value={rdaCodigo}
+                                                    onChange={e => setRdaCodigo(e.target.value)}
+                                                    maxLength={50}
+                                                    placeholder="Ej: RDA-SOF-01"
+                                                    className="input-vercel !text-xs font-mono"
+                                                />
+                                            </td>
+                                            <td className="py-3 px-3">
+                                                <textarea
+                                                    rows={3}
+                                                    autoFocus
+                                                    value={rdaDescripcion}
+                                                    onChange={e => setRdaDescripcion(e.target.value)}
+                                                    placeholder="Redacte el resultado de aprendizaje con verbo de acción medible (taxonomía de Bloom)..."
+                                                    className="input-vercel !text-xs leading-relaxed"
+                                                />
+                                            </td>
+                                            <td className="py-3 pl-3 pr-6 text-right whitespace-nowrap">
+                                                <div className="inline-flex items-center gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={cancelRdaInline}
+                                                        disabled={savingRda}
+                                                        className="btn-vercel-secondary !px-2.5 !py-1"
+                                                    >
+                                                        Cancelar
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleGuardarRda()}
+                                                        disabled={savingRda}
+                                                        className="btn-brand !px-2.5 !py-1 disabled:opacity-40"
+                                                    >
+                                                        {savingRda ? 'Guardando...' : 'Guardar'}
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        {createPortal(
+                            <DragOverlay dropAnimation={dropAnimation}>
+                                {activeDragItem && (
+                                    <div
+                                        className="flex items-center gap-4 px-6 py-3.5 rounded-xl bg-white dark:bg-zinc-950 border border-[#0070f3]/40 shadow-2xl text-xs rotate-[-0.6deg] scale-[1.01] pointer-events-none"
+                                        style={{ minWidth: 520, maxWidth: 960 }}
+                                    >
+                                        <span className="inline-flex items-center gap-1.5 text-[#0070f3] shrink-0">
+                                            <GripVertical size={14} />
+                                            <span className="font-mono font-semibold">{activeDragIndex + 1}</span>
+                                        </span>
+                                        <span className="font-mono font-semibold text-slate-800 dark:text-zinc-200 whitespace-nowrap shrink-0">
+                                            {activeDragItem.codigo}
+                                        </span>
+                                        <span className="text-slate-700 dark:text-zinc-300 leading-relaxed flex-1">
+                                            {activeDragItem.descripcion}
+                                        </span>
+                                    </div>
+                                )}
+                            </DragOverlay>,
+                            document.body
+                        )}
+                    </DndContext>
+                )}
+            </div>
         </div>
     );
 };

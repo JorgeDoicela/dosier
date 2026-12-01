@@ -5,6 +5,7 @@ import {
     type GobernanzaCarreraResumenDto
 } from '../../../services/carreraCurricularService';
 import { GeistSelect } from '../../../components/Common/GeistSelect';
+import { PageHeader } from '../../../components/Common/PageHeader';
 import { useNotifications } from '../../../api/NotificationsContext';
 import { PerfilYRdasTab } from './components/PerfilYRdasTab';
 import { MateriasYRdasTab } from './components/MateriasYRdasTab';
@@ -92,8 +93,8 @@ export const GestionCarreraPage: React.FC = () => {
 
     if (loadingCarreras) {
         return (
-            <div className="space-y-6 p-1">
-                <div className="h-8 w-64 bg-slate-100 dark:bg-zinc-900 rounded-lg animate-pulse" />
+            <div className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+                <div className="h-12 w-72 bg-slate-100 dark:bg-zinc-900 rounded-lg animate-pulse" />
                 <div className="h-24 bg-slate-100 dark:bg-zinc-900 rounded-xl animate-pulse" />
                 <div className="h-64 bg-slate-100 dark:bg-zinc-900 rounded-xl animate-pulse" />
             </div>
@@ -102,30 +103,25 @@ export const GestionCarreraPage: React.FC = () => {
 
     if (carreras.length === 0) {
         return (
-            <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-10 text-center space-y-2">
-                <h1 className="text-lg font-semibold text-slate-900 dark:text-white">
-                    Sin carrera asignada
-                </h1>
-                <p className="text-xs text-slate-500 dark:text-zinc-400 max-w-md mx-auto">
-                    Su usuario no cuenta con una designación activa de Coordinación de Carrera en el registro institucional.
-                </p>
+            <div className="w-full px-4 sm:px-6 lg:px-8 py-6">
+                <div className="bento-card static p-10 text-center space-y-2">
+                    <h1 className="text-lg font-semibold text-text-main">
+                        Sin carrera asignada
+                    </h1>
+                    <p className="text-xs text-text-dim max-w-md mx-auto">
+                        Su usuario no cuenta con una designación activa de Coordinación de Carrera en el registro institucional.
+                    </p>
+                </div>
             </div>
         );
     }
 
     return (
-        <div className="space-y-6">
-            {/* Cabecera Directa */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div>
-                    <h1 className="text-xl md:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-                        Gestión de Carrera
-                    </h1>
-                    <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                        Define el perfil de egreso, los resultados de aprendizaje (RDAs), sus materias y los datos de la carrera.
-                    </p>
-                </div>
-
+        <div className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+            <PageHeader
+                title="Gestión de Carrera"
+                description="Define el perfil de egreso, los resultados de aprendizaje, sus materias y los datos de la carrera."
+            >
                 <div className="flex flex-wrap items-center gap-3">
                     {carreras.length > 1 && (
                         <div className="w-64">
@@ -155,7 +151,7 @@ export const GestionCarreraPage: React.FC = () => {
                         </div>
                     )}
                 </div>
-            </div>
+            </PageHeader>
 
             {/* 3 Pestañas Claras sobre Riel Plano */}
             <div className="border-b border-slate-200 dark:border-zinc-800">
@@ -166,7 +162,7 @@ export const GestionCarreraPage: React.FC = () => {
                     {(
                         [
                             { key: 'resultados', label: 'Resultados de la carrera', count: totalRdas },
-                            { key: 'materias', label: 'Materias y RDAs', count: totalAsignaturas },
+                            { key: 'materias', label: 'Malla curricular', count: totalAsignaturas },
                             { key: 'resolucion', label: 'Datos de la carrera' }
                         ] as Array<{ key: TabKey; label: string; count?: number }>
                     ).map(tab => {
@@ -198,8 +194,8 @@ export const GestionCarreraPage: React.FC = () => {
             {loadingResumen && !resumen ? (
                 <div className="h-64 bg-slate-100 dark:bg-zinc-900 rounded-xl animate-pulse" />
             ) : !resumen ? (
-                <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-8 text-center text-xs text-slate-500">
-                    No se encontró una malla curricular registrada en SIGAFI para la carrera seleccionada.
+                <div className="bento-card static p-8 text-center text-xs text-text-dim">
+                    No se encontró una malla curricular registrada para la carrera seleccionada.
                 </div>
             ) : (
                 <>
@@ -207,11 +203,7 @@ export const GestionCarreraPage: React.FC = () => {
                         <PerfilYRdasTab resumen={resumen} onRefresh={fetchResumen} />
                     )}
                     {activeTab === 'materias' && (
-                        <MateriasYRdasTab
-                            resumen={resumen}
-                            onRefresh={fetchResumen}
-                            onGoToRdas={() => setActiveTab('resultados')}
-                        />
+                        <MateriasYRdasTab resumen={resumen} onRefresh={fetchResumen} />
                     )}
                     {activeTab === 'resolucion' && (
                         <ProyectoCesTab resumen={resumen} onRefresh={fetchResumen} />

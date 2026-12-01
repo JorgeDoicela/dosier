@@ -19,14 +19,6 @@ namespace dosier_infrastructure.Curriculum
         private readonly DosierContext _context;
         private readonly IMemoryCache? _cache;
 
-        private static readonly Dictionary<string, string> NivelesAporteValidos =
-            new(StringComparer.OrdinalIgnoreCase)
-            {
-                ["Introductorio"] = "Introductorio",
-                ["Medio"] = "Medio",
-                ["Avanzado"] = "Avanzado"
-            };
-
         public GestionCarreraService(DosierContext context, IMemoryCache? cache = null)
         {
             _context = context;
@@ -274,31 +266,6 @@ namespace dosier_infrastructure.Curriculum
                 })
                 .ToListAsync();
 
-            var idsResultados = perfil?.Resultados.Select(r => r.IdResultadoPerfil).ToList() ?? new List<int>();
-            var asignaturasMap = asignaturas.ToDictionary(a => a.IdAsignatura, a => a.NombreAsignatura);
-
-            var tributaciones = new List<AsignaturaResultadoPerfilDto>();
-            if (idsResultados.Any())
-            {
-                var tribsDb = await _context.DocAsignaturasResultadosPerfil
-                    .AsNoTracking()
-                    .Include(t => t.ResultadoPerfil)
-                    .Where(t => t.IdMalla == malla.IdMalla && idsResultados.Contains(t.IdResultadoPerfil))
-                    .ToListAsync();
-
-                tributaciones = tribsDb.Select(t => new AsignaturaResultadoPerfilDto
-                {
-                    IdRelacion = t.IdRelacion,
-                    IdAsignatura = t.IdAsignatura,
-                    NombreAsignatura = asignaturasMap.TryGetValue(t.IdAsignatura, out var nom) ? nom : $"Asignatura #{t.IdAsignatura}",
-                    IdMalla = t.IdMalla,
-                    IdResultadoPerfil = t.IdResultadoPerfil,
-                    CodigoRdaPerfil = t.ResultadoPerfil?.Codigo ?? string.Empty,
-                    DescripcionRdaPerfil = t.ResultadoPerfil?.Descripcion ?? string.Empty,
-                    NivelAporte = t.NivelAporte
-                }).ToList();
-            }
-
             var datosSigafi = await ConstruirDatosSigafiAsync(carrera);
 
             var codigoCarrera = !string.IsNullOrWhiteSpace(carrera.CodigoCases)
@@ -317,8 +284,7 @@ namespace dosier_infrastructure.Curriculum
                 DatosSigafi = datosSigafi,
                 PerfilEgreso = perfil == null ? null : MapPerfilDto(perfil, carrera.Carrera1),
                 Asignaturas = asignaturas,
-                TiposAsignaturaCatalogo = tiposAsignaturaCatalogo,
-                Tributaciones = tributaciones
+                TiposAsignaturaCatalogo = tiposAsignaturaCatalogo
             };
         }
 
@@ -446,15 +412,6 @@ namespace dosier_infrastructure.Curriculum
             if (resultado.PerfilEgreso != null)
             {
                 await ValidarPermisoCarreraAsync(resultado.PerfilEgreso.IdCarrera, idUsuario, esSuperAutoridad);
-            }
-
-            // Eliminar tributaciones asociadas explícitamente (para compatibilidad también con InMemory en tests)
-            var tributaciones = await _context.DocAsignaturasResultadosPerfil
-                .Where(t => t.IdResultadoPerfil == idResultadoPerfil)
-                .ToListAsync();
-            if (tributaciones.Any())
-            {
-                _context.DocAsignaturasResultadosPerfil.RemoveRange(tributaciones);
             }
 
             _context.DocPerfilEgresoResultados.Remove(resultado);
@@ -792,136 +749,6 @@ namespace dosier_infrastructure.Curriculum
             };
         }
 
-        public async Task<AsignaturaResultadoPerfilDto?> ToggleTributacionAsync(
-            ToggleTributacionCellRequest request,
-            int idUsuario,
-            bool esSuperAutoridad)
-        {
-            await ValidarPermisoCarreraAsync(request.IdCarrera, idUsuario, esSuperAutoridad);
-            await ValidarMallaPerteneceACarreraAsync(request.IdCarrera, request.IdMalla);
-
-            var resultadoPerfil = await _context.DocPerfilEgresoResultados
-                .AsNoTracking()
-                .Include(r => r.PerfilEgreso)
-                .FirstOrDefaultAsync(r => r.IdResultadoPerfil == request.IdResultadoPerfil);
-
-            if (resultadoPerfil == null || resultadoPerfil.PerfilEgreso == null || resultadoPerfil.PerfilEgreso.IdCarrera != request.IdCarrera)
-                throw new ArgumentException("El resultado de aprendizaje especificado no pertenece a la carrera.");
-
-            var existente = await _context.DocAsignaturasResultadosPerfil
-                .FirstOrDefaultAsync(t =>
-                    t.IdAsignatura == request.IdAsignatura &&
-                    t.IdMalla == request.IdMalla &&
-                    t.IdResultadoPerfil == request.IdResultadoPerfil);
-
-            if (string.IsNullOrWhiteSpace(request.NivelAporte))
-            {
-                if (existente != null)
-                {
-                    _context.DocAsignaturasResultadosPerfil.Remove(existente);
-                    await _context.SaveChangesAsync();
-                }
-                return null;
-            }
-
-            if (!NivelesAporteValidos.TryGetValue(request.NivelAporte.Trim(), out var nivelNormalizado))
-                throw new ArgumentException("Nivel de aporte inválido. Valores permitidos: Introductorio, Medio, Avanzado.");
-
-            if (existente == null)
-            {
-                existente = new DocAsignaturaResultadoPerfil
-                {
-                    IdAsignatura = request.IdAsignatura,
-                    IdMalla = request.IdMalla,
-                    IdResultadoPerfil = request.IdResultadoPerfil,
-                    NivelAporte = nivelNormalizado
-                };
-                _context.DocAsignaturasResultadosPerfil.Add(existente);
-            }
-            else
-            {
-                existente.NivelAporte = nivelNormalizado;
-            }
-
-            await _context.SaveChangesAsync();
-
-            var asignatura = await _context.Asignaturas.AsNoTracking().FirstOrDefaultAsync(a => a.IdAsignatura == request.IdAsignatura);
-
-            return new AsignaturaResultadoPerfilDto
-            {
-                IdRelacion = existente.IdRelacion,
-                IdAsignatura = existente.IdAsignatura,
-                NombreAsignatura = asignatura?.Asignatura1 ?? $"Asignatura #{existente.IdAsignatura}",
-                IdMalla = existente.IdMalla,
-                IdResultadoPerfil = existente.IdResultadoPerfil,
-                CodigoRdaPerfil = resultadoPerfil.Codigo,
-                DescripcionRdaPerfil = resultadoPerfil.Descripcion,
-                NivelAporte = existente.NivelAporte
-            };
-        }
-
-        public async Task<List<AsignaturaResultadoPerfilDto>> GuardarTributacionAsignaturaAsync(
-            GuardarTributacionAsignaturaRequest request,
-            int idUsuario,
-            bool esSuperAutoridad)
-        {
-            await ValidarPermisoCarreraAsync(request.IdCarrera, idUsuario, esSuperAutoridad);
-            await ValidarMallaPerteneceACarreraAsync(request.IdCarrera, request.IdMalla);
-
-            var existentes = await _context.DocAsignaturasResultadosPerfil
-                .Where(t => t.IdAsignatura == request.IdAsignatura && t.IdMalla == request.IdMalla)
-                .ToListAsync();
-
-            _context.DocAsignaturasResultadosPerfil.RemoveRange(existentes);
-
-            var idsSolicitados = request.Items.Select(i => i.IdResultadoPerfil).Distinct().ToList();
-            var resultadosValidos = await _context.DocPerfilEgresoResultados
-                .AsNoTracking()
-                .Include(r => r.PerfilEgreso)
-                .Where(r => idsSolicitados.Contains(r.IdResultadoPerfil) && r.PerfilEgreso != null && r.PerfilEgreso.IdCarrera == request.IdCarrera)
-                .ToDictionaryAsync(r => r.IdResultadoPerfil);
-
-            var nuevasEntidades = new List<DocAsignaturaResultadoPerfil>();
-            foreach (var item in request.Items.GroupBy(i => i.IdResultadoPerfil).Select(g => g.First()))
-            {
-                if (!resultadosValidos.ContainsKey(item.IdResultadoPerfil))
-                    continue;
-
-                if (!NivelesAporteValidos.TryGetValue(item.NivelAporte.Trim(), out var nivelNormalizado))
-                    throw new ArgumentException($"Nivel de aporte inválido: '{item.NivelAporte}'.");
-
-                var entidad = new DocAsignaturaResultadoPerfil
-                {
-                    IdAsignatura = request.IdAsignatura,
-                    IdMalla = request.IdMalla,
-                    IdResultadoPerfil = item.IdResultadoPerfil,
-                    NivelAporte = nivelNormalizado
-                };
-                nuevasEntidades.Add(entidad);
-                _context.DocAsignaturasResultadosPerfil.Add(entidad);
-            }
-
-            await _context.SaveChangesAsync();
-
-            var asignatura = await _context.Asignaturas.AsNoTracking().FirstOrDefaultAsync(a => a.IdAsignatura == request.IdAsignatura);
-
-            return nuevasEntidades.Select(e =>
-            {
-                var rda = resultadosValidos[e.IdResultadoPerfil];
-                return new AsignaturaResultadoPerfilDto
-                {
-                    IdRelacion = e.IdRelacion,
-                    IdAsignatura = e.IdAsignatura,
-                    NombreAsignatura = asignatura?.Asignatura1 ?? $"Asignatura #{e.IdAsignatura}",
-                    IdMalla = e.IdMalla,
-                    IdResultadoPerfil = e.IdResultadoPerfil,
-                    CodigoRdaPerfil = rda.Codigo,
-                    DescripcionRdaPerfil = rda.Descripcion,
-                    NivelAporte = e.NivelAporte
-                };
-            }).ToList();
-        }
-
         public async Task<RdasOficialesPeaResponseDto?> GetRdasOficialesParaPeaAsync(
             int idCarrera,
             int? idMalla,
@@ -957,20 +784,6 @@ namespace dosier_infrastructure.Curriculum
 
             var mallaEfectiva = perfil?.IdMalla ?? idMalla ?? 0;
 
-            var tributacionesMap = new Dictionary<int, string>();
-            if (idAsignatura.HasValue && idAsignatura.Value > 0 && mallaEfectiva > 0)
-            {
-                var tribs = await _context.DocAsignaturasResultadosPerfil
-                    .AsNoTracking()
-                    .Where(t => t.IdAsignatura == idAsignatura.Value && t.IdMalla == mallaEfectiva)
-                    .ToListAsync();
-
-                foreach (var t in tribs)
-                {
-                    tributacionesMap[t.IdResultadoPerfil] = t.NivelAporte;
-                }
-            }
-
             var resultados = (perfil?.Resultados ?? Enumerable.Empty<DocPerfilEgresoResultado>())
                 .OrderBy(r => r.Orden)
                 .Select(r => new RdaOficialPeaItemDto
@@ -978,9 +791,7 @@ namespace dosier_infrastructure.Curriculum
                     IdResultadoPerfil = r.IdResultadoPerfil,
                     Codigo = r.Codigo,
                     Descripcion = r.Descripcion,
-                    Orden = r.Orden,
-                    TributaAsignatura = tributacionesMap.ContainsKey(r.IdResultadoPerfil),
-                    NivelAporte = tributacionesMap.TryGetValue(r.IdResultadoPerfil, out var niv) ? niv : null
+                    Orden = r.Orden
                 })
                 .ToList();
 

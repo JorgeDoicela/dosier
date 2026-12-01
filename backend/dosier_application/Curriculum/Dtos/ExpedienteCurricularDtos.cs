@@ -76,19 +76,6 @@ namespace dosier_application.Curriculum.Dtos
         public string Codigo { get; set; } = string.Empty;
         public string Descripcion { get; set; } = string.Empty;
         public int Orden { get; set; }
-        public string? NivelAporteAsignatura { get; set; } // Si se consulta en el contexto de una asignatura
-    }
-
-    public class AsignaturaResultadoPerfilDto
-    {
-        public int IdRelacion { get; set; }
-        public int IdAsignatura { get; set; }
-        public string? NombreAsignatura { get; set; }
-        public int IdMalla { get; set; }
-        public int IdResultadoPerfil { get; set; }
-        public string CodigoRdaPerfil { get; set; } = string.Empty;
-        public string DescripcionRdaPerfil { get; set; } = string.Empty;
-        public string NivelAporte { get; set; } = "Medio"; // Introductorio | Medio | Avanzado
     }
 
     // =========================================================================
@@ -136,7 +123,6 @@ namespace dosier_application.Curriculum.Dtos
         public PerfilEgresoDto? PerfilEgreso { get; set; }
         public ModeloEducativoDto? ModeloEducativo { get; set; }
         public List<NormativaArticuloDto> ChecklistNormativo { get; set; } = new List<NormativaArticuloDto>();
-        public List<AsignaturaResultadoPerfilDto> TributacionPerfil { get; set; } = new List<AsignaturaResultadoPerfilDto>();
         public PeaDto? Pea { get; set; }
     }
 

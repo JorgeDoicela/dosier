@@ -220,52 +220,8 @@ namespace dosier_api.Controllers
             }
         }
 
-        [HttpPut("tributacion/celda")]
-        [Authorize(Roles = RolesGestionCarrera)]
-        public async Task<IActionResult> ToggleTributacion([FromBody] ToggleTributacionCellRequest request)
-        {
-            try
-            {
-                var dto = await _gestionCarreraService.ToggleTributacionAsync(
-                    request,
-                    ObtenerIdUsuario(),
-                    EsSuperAutoridad());
-                return Ok(new { activo = dto != null, relacion = dto });
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                return StatusCode(403, new { error = ex.Message });
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(new { error = ex.Message });
-            }
-        }
-
-        [HttpPut("tributacion/asignatura")]
-        [Authorize(Roles = RolesGestionCarrera)]
-        public async Task<IActionResult> GuardarTributacionAsignatura([FromBody] GuardarTributacionAsignaturaRequest request)
-        {
-            try
-            {
-                var lista = await _gestionCarreraService.GuardarTributacionAsignaturaAsync(
-                    request,
-                    ObtenerIdUsuario(),
-                    EsSuperAutoridad());
-                return Ok(lista);
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                return StatusCode(403, new { error = ex.Message });
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(new { error = ex.Message });
-            }
-        }
-
         /// <summary>
-        /// Consulta los RDAs oficiales de la carrera y la tributación específica de la asignatura
+        /// Consulta los resultados de aprendizaje oficiales de la carrera
         /// para el editor colaborativo del PEA (Sección D). Accesible para todos los roles autenticados.
         /// </summary>
         [HttpGet("pea-rdas")]

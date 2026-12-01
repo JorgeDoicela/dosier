@@ -32,7 +32,6 @@ public partial class DosierContext
         modelBuilder.ApplyConfiguration(new DocModeloEducativoConfiguration());
         modelBuilder.ApplyConfiguration(new DocPerfilEgresoConfiguration());
         modelBuilder.ApplyConfiguration(new DocPerfilEgresoResultadoConfiguration());
-        modelBuilder.ApplyConfiguration(new DocAsignaturaResultadoPerfilConfiguration());
         modelBuilder.ApplyConfiguration(new DocExpedienteCurricularConfiguration());
         modelBuilder.ApplyConfiguration(new DocAutoridadCurricularConfiguration());
 
