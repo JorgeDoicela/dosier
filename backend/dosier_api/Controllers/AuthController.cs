@@ -320,42 +320,6 @@ public class AuthController : ControllerBase
     }
 
     /// <summary>
-    /// Cambia la contraseña del usuario autenticado actualmente.
-    /// </summary>
-    [HttpPost("cambiar-contrasenia")]
-    [Authorize]
-    [ProducesResponseType(200)]
-    [ProducesResponseType(400)]
-    [ProducesResponseType(401)]
-    public async Task<IActionResult> CambiarContrasenia([FromBody] ChangePasswordRequestDto request)
-    {
-        if (request == null || string.IsNullOrWhiteSpace(request.CurrentPassword) || string.IsNullOrWhiteSpace(request.NewPassword))
-        {
-            return BadRequest(new { message = "Todos los campos son obligatorios." });
-        }
-
-        var userIdClaim = User.FindFirst("id_usuario")?.Value;
-        if (string.IsNullOrEmpty(userIdClaim) || !int.TryParse(userIdClaim, out int idUsuario))
-        {
-            return Unauthorized(new { message = "Usuario no autenticado correctamente." });
-        }
-
-        try
-        {
-            var success = await _authService.ChangePasswordAsync(idUsuario, request.CurrentPassword, request.NewPassword);
-            if (success)
-            {
-                return Ok(new { message = "Contraseña actualizada exitosamente." });
-            }
-            return BadRequest(new { message = "No se pudo actualizar la contraseña." });
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-    }
-
-    /// <summary>
     /// Restablece la contraseña de emergencia a partir del token de alerta de seguridad.
     /// </summary>
     [HttpPost("revertir-contrasenia-alerta")]

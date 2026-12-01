@@ -515,6 +515,11 @@ namespace dosier_infrastructure.Curriculum
 
             var idsValidosSet = idsValidosCatalogo.ToHashSet();
 
+            if (idsValidosSet.Count == 0 && await _context.Modalidades.AnyAsync())
+            {
+                throw new ArgumentException("Debe mantener al menos una modalidad habilitada para la carrera.");
+            }
+
             foreach (var existente in modalidadesPrevias)
             {
                 existente.EsActivo = idsValidosSet.Contains(existente.IdModalidad) ? (sbyte)1 : (sbyte)0;

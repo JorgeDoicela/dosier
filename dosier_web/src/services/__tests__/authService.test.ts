@@ -105,24 +105,6 @@ describe('authService', () => {
         });
     });
 
-    describe('cambiarContrasenia', () => {
-        it('debe enviar current_password y new_password al endpoint de cambio de credenciales', async () => {
-            const mockResponse = { data: { message: 'Contraseña actualizada.' } };
-            (api.post as any).mockResolvedValueOnce(mockResponse);
-
-            const result = await authService.cambiarContrasenia({
-                currentPassword: 'ViejaPassword123',
-                newPassword: 'NuevaPassword456'
-            });
-
-            expect(api.post).toHaveBeenCalledWith('/auth/cambiar-contrasenia', {
-                current_password: 'ViejaPassword123',
-                new_password: 'NuevaPassword456'
-            });
-            expect(result).toEqual(mockResponse.data);
-        });
-    });
-
     describe('sesión institucional', () => {
         it('getMe debe invocar /auth/me vía GET', async () => {
             const mockMe = { data: { id_referencia: '123', nombre_completo: 'Test User' } };

@@ -8,6 +8,7 @@ import { getDocumentSignatures, getSignatureProfile, type UserSignatureProfileDt
 import { SignatureBlock } from '../../SignatureBlock';
 import { useAuth } from '../../../../api/AuthContext';
 import { documentInstanceService } from '../../../../services/documentInstanceService';
+import { ENABLE_P12_ELECTRONIC_SIGNATURE } from '../../../../config/featureFlags';
 
 export interface OutputSectionProps {
     title: string;
@@ -336,7 +337,7 @@ export const OutputSection: React.FC<OutputSectionProps> = ({
                                             </div>
                                         ) : (
                                             <div className="flex flex-col gap-4">
-                                                {(signatureType === 'DOSIER' || signatureType === 'HIBRIDO') && (
+                                                {(!ENABLE_P12_ELECTRONIC_SIGNATURE || signatureType === 'DOSIER' || signatureType === 'HIBRIDO') && (
                                                     isLoadingProfile ? (
                                                         <div className="flex flex-col items-center justify-center gap-2 p-6 border border-border-thin rounded-xl bg-surface text-text-dim text-xs">
                                                             <Clock size={16} className="animate-spin text-[#0070f3]" />
@@ -397,7 +398,7 @@ export const OutputSection: React.FC<OutputSectionProps> = ({
                                                     )
                                                 )}
 
-                                                {(signatureType === 'ECUADOR_P12' || signatureType === 'HIBRIDO') && (
+                                                {ENABLE_P12_ELECTRONIC_SIGNATURE && (signatureType === 'ECUADOR_P12' || signatureType === 'HIBRIDO') && (
                                                     <div className="flex flex-col gap-3.5 p-5 border border-border-thin rounded-xl bg-surface">
                                                         <div className="flex items-center gap-2 mb-0.5">
                                                             <FileText size={18} className="text-[#0070f3]" />
@@ -596,7 +597,7 @@ export const OutputSection: React.FC<OutputSectionProps> = ({
             {isSignedModalOpen && setIsSignedModalOpen && (
                 <TimedSuccessModal
                     isOpen={isSignedModalOpen}
-                    onClose={handlePostSignNavigation}
+                    onClose={() => setIsSignedModalOpen(false)}
                     onPrimaryClick={handlePostSignNavigation}
                     durationMs={4500}
                     primaryButtonText="Volver a Mis Asignaturas"

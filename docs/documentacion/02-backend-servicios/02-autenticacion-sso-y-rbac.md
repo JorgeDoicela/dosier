@@ -77,7 +77,6 @@ flowchart TD
 Administrado por `PasswordRecoveryService`:
 * **`POST /api/auth/recuperar-contrasenia`:** Solicitud pública mediante cédula o correo institucional con limitador de tasa (3 solicitudes / 15 min) y emisión de token criptográfico SHA-256 de 30 minutos de vigencia enviado por correo SMTP.
 * **`POST /api/auth/ver-contrasenia`:** Validación previa de vigencia del token de recuperación sin consumirlo.
-* **`POST /api/auth/cambiar-contrasenia`:** Cambio voluntario para usuarios con sesión activa, exigiendo contraseña actual y longitud mínima de 8 caracteres alfanuméricos.
 * **`POST /api/auth/revertir-contrasenia-alerta`:** Reversión de emergencia con revocación de tokens JWT ante alertas de seguridad notificadas al docente.
 * **`POST /api/auth/restablecer-contrasenia-recuperacion`:** Consumo del token de recuperación y establecimiento definitivo de la nueva clave con hash BCrypt.
 

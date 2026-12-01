@@ -68,36 +68,6 @@ public class PasswordRecoveryValidationResult
     public bool EsHashInaccesible { get; set; }
 }
 
-public class ChangePasswordRequestDto
-{
-    private string _currentPassword = string.Empty;
-    private string _newPassword = string.Empty;
-
-    public string CurrentPassword
-    {
-        get => _currentPassword;
-        set => _currentPassword = value ?? string.Empty;
-    }
-
-    [JsonPropertyName("current_password")]
-    public string? CurrentPasswordSnake
-    {
-        set { if (!string.IsNullOrEmpty(value)) _currentPassword = value; }
-    }
-
-    public string NewPassword
-    {
-        get => _newPassword;
-        set => _newPassword = value ?? string.Empty;
-    }
-
-    [JsonPropertyName("new_password")]
-    public string? NewPasswordSnake
-    {
-        set { if (!string.IsNullOrEmpty(value)) _newPassword = value; }
-    }
-}
-
 public class RevertPasswordRequestDto
 {
     private string _newPassword = string.Empty;

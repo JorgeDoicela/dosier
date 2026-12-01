@@ -1,18 +1,11 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { ProjectDetail, SectionComment } from '../types/revisionTecnicaTypes';
 import { Info, SquarePen, Check, Loader2, Scale, AlertCircle, CheckCircle2, X, Plus, Trash2 } from 'lucide-react';
 import { isPeaBorrador, getPeaStatusDescriptor, normalizePeaStatus } from '../../utils/peaStatusWorkflow';
 import { SectionObservationColumn } from './SectionObservationColumn';
 import { useAuth } from '../../../../api/AuthContext';
 import { GeistSelect, type GeistSelectOption } from '../../../../components/Common/GeistSelect';
-
-const MODALIDAD_OPTIONS: GeistSelectOption[] = [
-    { value: 'Presencial', label: 'Presencial' },
-    { value: 'Semipresencial', label: 'Semipresencial' },
-    { value: 'En Línea', label: 'En Línea' },
-    { value: 'Híbrida', label: 'Híbrida' },
-    { value: 'Dual', label: 'Dual' }
-];
 
 const UNIDAD_ORG_OPTIONS: GeistSelectOption[] = [
     { value: 'Unidad Básica', label: 'Unidad Básica' },
@@ -198,7 +191,7 @@ export const InteractiveSections: React.FC<InteractiveSectionsProps> = ({
         setEditHorasCD(cd);
         setEditHorasAPE(ape);
         setEditHorasTA(ta);
-        setEditTotalHoras(cd + ape + ta);
+        setEditTotalHoras(tot);
         setIsEditingGeneral(true);
     };
 
@@ -207,58 +200,15 @@ export const InteractiveSections: React.FC<InteractiveSectionsProps> = ({
     };
 
     const handleHorasCDChange = (val: string) => {
-        const cd = Math.max(0, parseInt(val, 10) || 0);
-        setEditHorasCD(cd);
-        const newTot = cd + editHorasAPE + editHorasTA;
-        setEditTotalHoras(newTot);
-        if (newTot > 0 && newTot % 48 === 0) {
-            setEditCreditos(newTot / 48);
-        }
+        setEditHorasCD(Math.max(0, parseFloat(val) || 0));
     };
 
     const handleHorasAPEChange = (val: string) => {
-        const ape = Math.max(0, parseInt(val, 10) || 0);
-        setEditHorasAPE(ape);
-        const newTot = editHorasCD + ape + editHorasTA;
-        setEditTotalHoras(newTot);
-        if (newTot > 0 && newTot % 48 === 0) {
-            setEditCreditos(newTot / 48);
-        }
+        setEditHorasAPE(Math.max(0, parseFloat(val) || 0));
     };
 
     const handleHorasTAChange = (val: string) => {
-        const ta = Math.max(0, parseInt(val, 10) || 0);
-        setEditHorasTA(ta);
-        const newTot = editHorasCD + editHorasAPE + ta;
-        setEditTotalHoras(newTot);
-        if (newTot > 0 && newTot % 48 === 0) {
-            setEditCreditos(newTot / 48);
-        }
-    };
-
-    const handleCreditosChange = (newCred: number) => {
-        const c = Math.max(1, newCred);
-        setEditCreditos(c);
-        const newTot = c * 48;
-        const horasSemanales = Number(snap.HorasSemanales ?? snap.horas_semanales ?? project.peaData?.horas_semanales ?? 0);
-        let cd = 0;
-        let ape = 0;
-        let ta = 0;
-        if (horasSemanales > 0 && (horasSemanales * 16) < newTot) {
-            cd = horasSemanales * 16;
-            const restante = newTot - cd;
-            ape = Math.floor(restante / 2);
-            ta = newTot - cd - ape;
-        } else {
-            const third = Math.floor(newTot / 3);
-            cd = third;
-            ape = third;
-            ta = newTot - third * 2;
-        }
-        setEditTotalHoras(newTot);
-        setEditHorasCD(cd);
-        setEditHorasAPE(ape);
-        setEditHorasTA(ta);
+        setEditHorasTA(Math.max(0, parseFloat(val) || 0));
     };
 
     const handleSaveEditGeneral = async (): Promise<boolean> => {
@@ -506,10 +456,10 @@ export const InteractiveSections: React.FC<InteractiveSectionsProps> = ({
         );
     };
 
-    const sumaComponentesGeneral = editHorasCD + editHorasAPE + editHorasTA;
-    const horasNormativasCreditos = editCreditos * 48;
-    const isCreditosEquivalente = editTotalHoras === horasNormativasCreditos;
-    const isGeneralBalanced = isCreditosEquivalente;
+    // Balance de carga horaria CACES / RRA Art. 21 (misma regla que PeaGeneralSection)
+    const sumaComponentesGeneral = Math.round((editHorasCD + editHorasAPE + editHorasTA) * 100) / 100;
+    const diffHorasGeneral = Math.round((sumaComponentesGeneral - editTotalHoras) * 100) / 100;
+    const isHorasBalancedGeneral = editTotalHoras > 0 && Math.abs(diffHorasGeneral) < 0.01;
 
     const getFieldComments = (fieldKey: string): SectionComment[] => {
         const list = [...(comments[fieldKey] || [])];
@@ -772,8 +722,9 @@ export const InteractiveSections: React.FC<InteractiveSectionsProps> = ({
                                                 <button
                                                     type="button"
                                                     onClick={() => setIsConfirmSaveOpen(true)}
-                                                    disabled={savingGeneral}
-                                                    className="px-3 py-1 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-blue-600 transition-colors inline-flex items-center gap-1 cursor-pointer shadow-xs disabled:opacity-60"
+                                                    disabled={savingGeneral || (editTotalHoras > 0 && !isHorasBalancedGeneral)}
+                                                    title={editTotalHoras > 0 && !isHorasBalancedGeneral ? 'La suma de horas (CD + APE + TA) debe coincidir con el total oficial de la asignatura' : undefined}
+                                                    className="px-3 py-1 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-blue-600 transition-colors inline-flex items-center gap-1 cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
                                                 >
                                                     {savingGeneral ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
                                                     <span>{savingGeneral ? 'Guardando...' : 'Guardar y cerrar'}</span>
@@ -817,17 +768,9 @@ export const InteractiveSections: React.FC<InteractiveSectionsProps> = ({
                                             </dd>
                                         </div>
                                         <div className="py-3 sm:grid sm:grid-cols-3 sm:gap-6 sm:items-center">
-                                            <dt className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-zinc-300">Modalidad</dt>
-                                            <dd className="sm:col-span-2 mt-1 sm:mt-0">
-                                                <div className="w-full sm:max-w-xs">
-                                                    <GeistSelect
-                                                        value={editModalidad}
-                                                        onChange={(val) => setEditModalidad(String(val))}
-                                                        options={MODALIDAD_OPTIONS}
-                                                        size="sm"
-                                                        className="w-full"
-                                                    />
-                                                </div>
+                                            <dt className="text-xs sm:text-sm font-semibold text-slate-500 dark:text-zinc-400">Modalidad</dt>
+                                            <dd className="sm:col-span-2 text-sm sm:text-base font-semibold text-slate-800 dark:text-zinc-200">
+                                                {editModalidad || '-'}
                                             </dd>
                                         </div>
                                         <div className="py-3 sm:grid sm:grid-cols-3 sm:gap-6 sm:items-center">
@@ -845,15 +788,9 @@ export const InteractiveSections: React.FC<InteractiveSectionsProps> = ({
                                             </dd>
                                         </div>
                                         <div className="py-3 sm:grid sm:grid-cols-3 sm:gap-6 sm:items-center">
-                                            <dt className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-zinc-300">Semestre / Nivel</dt>
-                                            <dd className="sm:col-span-2 mt-1 sm:mt-0">
-                                                <input
-                                                    type="text"
-                                                    value={editNivel}
-                                                    onChange={(e) => setEditNivel(e.target.value.toUpperCase())}
-                                                    placeholder="Ej: PRIMERO, SEGUNDO, TERCERO..."
-                                                    className="w-full sm:max-w-xs px-3 py-1.5 text-xs sm:text-sm rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#0070f3] uppercase font-semibold"
-                                                />
+                                            <dt className="text-xs sm:text-sm font-semibold text-slate-500 dark:text-zinc-400">Semestre / Nivel</dt>
+                                            <dd className="sm:col-span-2 text-sm sm:text-base font-semibold text-slate-800 dark:text-zinc-200 uppercase">
+                                                {editNivel || '-'}
                                             </dd>
                                         </div>
                                         <div className="py-3 sm:grid sm:grid-cols-3 sm:gap-6 sm:items-center">
@@ -866,41 +803,30 @@ export const InteractiveSections: React.FC<InteractiveSectionsProps> = ({
                                             <dt className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-zinc-300">
                                                 <span>Distribución Horaria y Créditos (CACES)</span>
                                                 <span className="block text-[11px] font-normal text-slate-500 dark:text-zinc-400 mt-0.5">
-                                                    CD + APE + TA = Total
+                                                    CD + APE + TA = {editTotalHoras}h ({editCreditos} {editCreditos === 1 ? 'crédito' : 'créditos'})
                                                 </span>
                                             </dt>
                                             <dd className="sm:col-span-2 space-y-3 mt-1 sm:mt-0">
                                                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                                                     <div>
                                                         <label className="text-[11px] font-mono uppercase tracking-wider text-slate-500 dark:text-zinc-400 block font-medium">Total (h)</label>
-                                                        <div className="relative mt-1">
-                                                            <input
-                                                                type="number"
-                                                                readOnly
-                                                                value={editTotalHoras}
-                                                                title="Total calculado automáticamente: Docencia + Práctica APE + Autónomo"
-                                                                className="w-full px-2.5 py-1.5 text-xs sm:text-sm font-mono font-bold rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-100/90 dark:bg-zinc-800/80 text-slate-900 dark:text-zinc-100 cursor-default select-none focus:outline-none"
-                                                            />
-                                                            <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-400 dark:text-zinc-500 select-none">
-                                                                auto
-                                                            </span>
+                                                        <div className="mt-1 px-2.5 py-1.5 text-xs sm:text-sm font-mono font-bold rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-100/90 dark:bg-zinc-800/80 text-slate-700 dark:text-zinc-300 select-none">
+                                                            {editTotalHoras}
                                                         </div>
                                                     </div>
                                                     <div>
                                                         <label className="text-[11px] font-mono uppercase tracking-wider text-slate-500 dark:text-zinc-400 block font-medium">Créditos</label>
-                                                        <input
-                                                            type="number"
-                                                            min="1"
-                                                            value={editCreditos}
-                                                            onChange={(e) => handleCreditosChange(parseInt(e.target.value, 10) || 1)}
-                                                            className="w-full mt-1 px-2.5 py-1.5 text-xs sm:text-sm font-mono font-bold rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#0070f3]"
-                                                        />
+                                                        <div className="mt-1 px-2.5 py-1.5 text-xs sm:text-sm font-mono font-bold rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-100/90 dark:bg-zinc-800/80 text-slate-700 dark:text-zinc-300 select-none">
+                                                            {editCreditos}
+                                                        </div>
                                                     </div>
                                                     <div>
                                                         <label className="text-[11px] font-mono uppercase tracking-wider text-slate-500 dark:text-zinc-400 block font-medium">Docencia</label>
                                                         <input
                                                             type="number"
+                                                            step="any"
                                                             min="0"
+                                                            max={editTotalHoras > 0 ? editTotalHoras : 999}
                                                             value={editHorasCD}
                                                             onChange={(e) => handleHorasCDChange(e.target.value)}
                                                             className="w-full mt-1 px-2.5 py-1.5 text-xs sm:text-sm font-mono font-bold rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#0070f3]"
@@ -910,7 +836,9 @@ export const InteractiveSections: React.FC<InteractiveSectionsProps> = ({
                                                         <label className="text-[11px] font-mono uppercase tracking-wider text-slate-500 dark:text-zinc-400 block font-medium">Práctica APE</label>
                                                         <input
                                                             type="number"
+                                                            step="any"
                                                             min="0"
+                                                            max={editTotalHoras > 0 ? editTotalHoras : 999}
                                                             value={editHorasAPE}
                                                             onChange={(e) => handleHorasAPEChange(e.target.value)}
                                                             className="w-full mt-1 px-2.5 py-1.5 text-xs sm:text-sm font-mono font-bold rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#0070f3]"
@@ -920,7 +848,9 @@ export const InteractiveSections: React.FC<InteractiveSectionsProps> = ({
                                                         <label className="text-[11px] font-mono uppercase tracking-wider text-slate-500 dark:text-zinc-400 block font-medium">Autónomo</label>
                                                         <input
                                                             type="number"
+                                                            step="any"
                                                             min="0"
+                                                            max={editTotalHoras > 0 ? editTotalHoras : 999}
                                                             value={editHorasTA}
                                                             onChange={(e) => handleHorasTAChange(e.target.value)}
                                                             className="w-full mt-1 px-2.5 py-1.5 text-xs sm:text-sm font-mono font-bold rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#0070f3]"
@@ -928,7 +858,33 @@ export const InteractiveSections: React.FC<InteractiveSectionsProps> = ({
                                                     </div>
                                                 </div>
 
-
+                                                <div className={`flex items-center gap-2.5 text-xs font-semibold ${
+                                                    isHorasBalancedGeneral
+                                                        ? 'text-emerald-600 dark:text-emerald-400'
+                                                        : diffHorasGeneral > 0
+                                                        ? 'text-rose-600 dark:text-rose-400'
+                                                        : 'text-amber-600 dark:text-amber-400'
+                                                }`}>
+                                                    <span className="font-mono font-bold">
+                                                        Total: {sumaComponentesGeneral} / {editTotalHoras} hrs
+                                                    </span>
+                                                    <span className="opacity-50">·</span>
+                                                    <span className="inline-flex items-center gap-1.5">
+                                                        <span className={`w-1.5 h-1.5 rounded-full ${
+                                                            isHorasBalancedGeneral
+                                                                ? 'bg-emerald-500'
+                                                                : diffHorasGeneral > 0
+                                                                ? 'bg-rose-500'
+                                                                : 'bg-amber-500'
+                                                        }`} />
+                                                        <span>
+                                                            {isHorasBalancedGeneral && 'Conforme normativa'}
+                                                            {editTotalHoras > 0 && diffHorasGeneral > 0 && `Exceso de ${diffHorasGeneral} ${diffHorasGeneral === 1 ? 'hora' : 'horas'}`}
+                                                            {editTotalHoras > 0 && diffHorasGeneral < 0 && `Faltan ${Math.abs(diffHorasGeneral)} ${Math.abs(diffHorasGeneral) === 1 ? 'hora' : 'horas'}`}
+                                                            {editTotalHoras <= 0 && 'Sin total de horas registrado'}
+                                                        </span>
+                                                    </span>
+                                                </div>
                                             </dd>
                                         </div>
                                         <div className="py-3 sm:grid sm:grid-cols-3 sm:gap-6 sm:items-center">
@@ -1927,9 +1883,9 @@ export const InteractiveSections: React.FC<InteractiveSectionsProps> = ({
             </div>
 
             {/* Modal de Confirmación para Habilitar Edición de Cualquier Sección */}
-            {pendingEditSection && canEditSections && (
+            {pendingEditSection && canEditSections && createPortal(
                 <div 
-                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60"
+                    className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/60"
                     onClick={() => setPendingEditSection(null)}
                 >
                     <div 
@@ -1981,13 +1937,14 @@ export const InteractiveSections: React.FC<InteractiveSectionsProps> = ({
                             </button>
                         </div>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
 
             {/* Modal de Confirmación para Guardar Datos Generales */}
-            {isConfirmSaveOpen && (
+            {isConfirmSaveOpen && createPortal(
                 <div 
-                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60"
+                    className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/60"
                     onClick={() => !savingGeneral && setIsConfirmSaveOpen(false)}
                 >
                     <div 
@@ -2037,10 +1994,12 @@ export const InteractiveSections: React.FC<InteractiveSectionsProps> = ({
                                 </div>
                             </div>
 
-                            {!isCreditosEquivalente && (
+                            {editTotalHoras > 0 && !isHorasBalancedGeneral && (
                                 <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs flex items-center gap-2">
                                     <AlertCircle size={14} className="shrink-0" />
-                                    <span>Advertencia: El total de horas ({editTotalHoras}h) difiere de la equivalencia por créditos ({editCreditos} créditos = {editCreditos * 48}h).</span>
+                                    <span>
+                                        La suma de componentes ({sumaComponentesGeneral}h) debe coincidir con el total oficial ({editTotalHoras}h).
+                                    </span>
                                 </div>
                             )}
                         </div>
@@ -2065,7 +2024,8 @@ export const InteractiveSections: React.FC<InteractiveSectionsProps> = ({
                             </button>
                         </div>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
         </div>
     );

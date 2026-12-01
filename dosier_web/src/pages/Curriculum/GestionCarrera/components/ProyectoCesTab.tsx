@@ -61,6 +61,11 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({ resumen, onRefre
             return;
         }
 
+        if (catalogoModalidades.length > 0 && modalidadesIds.length === 0) {
+            addToast('Modalidad requerida', 'Debe mantener al menos una modalidad habilitada para la carrera.', 'warning');
+            return;
+        }
+
         setSavingSigafi(true);
         try {
             await carreraCurricularService.actualizarDatosSigafi({
@@ -94,9 +99,9 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({ resumen, onRefre
     return (
         <form
             onSubmit={handleGuardarSigafi}
-            className="bento-card static p-6 space-y-5"
+            className="bento-card static p-6 space-y-6"
         >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-zinc-800 pb-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <h2 className="text-base font-semibold text-text-main">
                     Datos de la carrera
                 </h2>
@@ -193,26 +198,28 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({ resumen, onRefre
                     </div>
 
                     {catalogoModalidades.length > 0 && (
-                        <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-zinc-800">
+                        <div className="space-y-2.5 pt-1">
                             <label className="block text-xs font-medium text-text-main">
                                 Modalidades habilitadas para la carrera
                             </label>
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-x-6 gap-y-2.5">
                                 {catalogoModalidades.map(mod => {
                                     const selected = modalidadesIds.includes(mod.id_modalidad);
                                     return (
-                                        <button
+                                        <label
                                             key={mod.id_modalidad}
-                                            type="button"
-                                            onClick={() => toggleModalidad(mod.id_modalidad)}
-                                            className={`px-3 py-1.5 rounded-lg text-xs border transition-colors cursor-pointer ${
-                                                selected
-                                                    ? 'bg-[#0070f3] text-white border-[#0070f3] font-semibold'
-                                                    : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:border-slate-400 font-medium'
-                                            }`}
+                                            className="inline-flex items-center gap-2 text-xs text-text-main cursor-pointer select-none"
                                         >
-                                            {mod.nombre}
-                                        </button>
+                                            <input
+                                                type="checkbox"
+                                                checked={selected}
+                                                onChange={() => toggleModalidad(mod.id_modalidad)}
+                                                className="w-4 h-4 rounded border-slate-300 dark:border-zinc-700 accent-[#0070f3] cursor-pointer"
+                                            />
+                                            <span className={selected ? 'font-medium' : 'text-text-muted'}>
+                                                {mod.nombre}
+                                            </span>
+                                        </label>
                                     );
                                 })}
                             </div>
@@ -220,25 +227,25 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({ resumen, onRefre
                     )}
                 </>
             ) : (
-                <dl className="divide-y divide-slate-100 dark:divide-zinc-800 text-xs">
-                    <div className="py-3 first:pt-0 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4">
-                        <dt className="font-mono text-[11px] uppercase tracking-wider text-slate-400 dark:text-zinc-500 sm:w-56 shrink-0">
+                <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-5 text-xs">
+                    <div className="space-y-1">
+                        <dt className="font-mono text-[11px] uppercase tracking-wider text-slate-400 dark:text-zinc-500">
                             Código CACES / CES
                         </dt>
                         <dd className="font-mono font-semibold text-text-main">
                             {resumen.datos_sigafi?.codigo_cases || 'No registrado'}
                         </dd>
                     </div>
-                    <div className="py-3 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4">
-                        <dt className="font-mono text-[11px] uppercase tracking-wider text-slate-400 dark:text-zinc-500 sm:w-56 shrink-0">
+                    <div className="space-y-1">
+                        <dt className="font-mono text-[11px] uppercase tracking-wider text-slate-400 dark:text-zinc-500">
                             Sigla / Alias
                         </dt>
                         <dd className="font-mono font-semibold text-text-main">
                             {resumen.datos_sigafi?.alias_carrera || 'No registrado'}
                         </dd>
                     </div>
-                    <div className="py-3 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4">
-                        <dt className="font-mono text-[11px] uppercase tracking-wider text-slate-400 dark:text-zinc-500 sm:w-56 shrink-0">
+                    <div className="space-y-1">
+                        <dt className="font-mono text-[11px] uppercase tracking-wider text-slate-400 dark:text-zinc-500">
                             Total créditos
                         </dt>
                         <dd className="font-mono font-semibold text-text-main">
@@ -247,8 +254,8 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({ resumen, onRefre
                                 : 'No registrado'}
                         </dd>
                     </div>
-                    <div className="py-3 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4">
-                        <dt className="font-mono text-[11px] uppercase tracking-wider text-slate-400 dark:text-zinc-500 sm:w-56 shrink-0">
+                    <div className="space-y-1">
+                        <dt className="font-mono text-[11px] uppercase tracking-wider text-slate-400 dark:text-zinc-500">
                             Director / Coordinador
                         </dt>
                         <dd className="font-medium text-text-main">
@@ -256,8 +263,8 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({ resumen, onRefre
                         </dd>
                     </div>
                     {catalogoModalidades.length > 0 && (
-                        <div className="py-3 last:pb-0 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4">
-                            <dt className="font-mono text-[11px] uppercase tracking-wider text-slate-400 dark:text-zinc-500 sm:w-56 shrink-0">
+                        <div className="space-y-1 sm:col-span-2">
+                            <dt className="font-mono text-[11px] uppercase tracking-wider text-slate-400 dark:text-zinc-500">
                                 Modalidades habilitadas
                             </dt>
                             <dd className="flex flex-wrap items-center gap-x-4 gap-y-1">

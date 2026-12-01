@@ -34,11 +34,6 @@ export interface RevertirContraseniaAlertaDto {
     newPassword: string;
 }
 
-export interface CambiarContraseniaDto {
-    currentPassword: string;
-    newPassword: string;
-}
-
 // ─────────────────────────────────────────────────────────────
 //  Servicio de Autenticación y Credenciales
 // ─────────────────────────────────────────────────────────────
@@ -74,15 +69,6 @@ export const authService = {
     revertirContraseniaAlerta: (dto: RevertirContraseniaAlertaDto): Promise<{ message: string }> =>
         api.post('/auth/revertir-contrasenia-alerta', {
             token: dto.token,
-            new_password: dto.newPassword
-        }).then(r => r.data),
-
-    /**
-     * Permite cambiar la contraseña de un usuario autenticado en la sesión.
-     */
-    cambiarContrasenia: (dto: CambiarContraseniaDto): Promise<{ message: string }> =>
-        api.post('/auth/cambiar-contrasenia', {
-            current_password: dto.currentPassword,
             new_password: dto.newPassword
         }).then(r => r.data),
 

@@ -8,6 +8,7 @@ import type {
     PeriodoAcademicoItem
 } from '../emailEngineTypes';
 import { ROLE_OPTIONS } from './RecipientPicker';
+import { GeistSelect } from '../../../../components/Common/GeistSelect';
 
 const PEA_ESTADO_OPTIONS = [
     { value: '', label: 'Cualquier estado de PEA' },
@@ -171,26 +172,71 @@ export const EmailGroupSelector: React.FC<EmailGroupSelectorProps> = ({
         onSelectedPeriodoFiltro('');
     };
 
+    const hasMultipleCarreras = carreras.length > 1;
+    const canChooseRole = scope.isGlobalScope || allowedRoleOptions.length > 1;
+
     return (
         <div className="space-y-4">
             {/* Atajos rápidos de grupos */}
-            <div className="space-y-1.5">
+            <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-semibold text-text-dim uppercase tracking-wider">
-                        Grupos rápidos
+                    <span className="text-xs font-medium text-text-dim">
+                        Atajos rápidos
                     </span>
                     {hasAnyGroupCriteria && (
                         <button
                             type="button"
                             onClick={clearGroupFilters}
-                            className="text-[11px] font-medium text-slate-500 hover:text-rose-600 dark:text-zinc-400 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                            className="text-xs font-medium text-slate-500 hover:text-rose-600 dark:text-zinc-400 dark:hover:text-rose-400 transition-colors cursor-pointer"
                         >
-                            Limpiar criterios
+                            Limpiar filtros
                         </button>
                     )}
                 </div>
-                <div className="flex flex-wrap gap-x-4 gap-y-1.5 pt-0.5">
-                    {scope.availableModalidades.map(mod => {
+                <div className="flex flex-wrap gap-2">
+                    {!scope.isGlobalScope && scope.allowedCarreraIds.length > 0 && (
+                        <button
+                            type="button"
+                            onClick={() =>
+                                applyPreset({
+                                    role: 'DOSIER_DOCENTE',
+                                    carreraIds: scope.allowedCarreraIds
+                                })
+                            }
+                            className={`px-2.5 py-1 rounded-md border text-xs transition-colors cursor-pointer ${
+                                !selectedPeaEstado && selectedModalidadIds.length === 0 && selectedCarreraIds.length === scope.allowedCarreraIds.length
+                                    ? 'border-[#0070f3] text-[#0070f3] dark:text-blue-400 font-semibold bg-white dark:bg-zinc-900'
+                                    : 'border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-300 hover:border-slate-400 font-medium bg-white dark:bg-zinc-950'
+                            }`}
+                        >
+                            Todos los docentes de mi carrera
+                        </button>
+                    )}
+                    <button
+                        type="button"
+                        onClick={() => applyPreset({ role: 'DOSIER_DOCENTE', peaEstado: 'Observado' })}
+                        className={`px-2.5 py-1 rounded-md border text-xs transition-colors cursor-pointer ${
+                            selectedPeaEstado === 'Observado'
+                                ? 'border-[#0070f3] text-[#0070f3] dark:text-blue-400 font-semibold bg-white dark:bg-zinc-900'
+                                : 'border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-300 hover:border-slate-400 font-medium bg-white dark:bg-zinc-950'
+                        }`}
+                    >
+                        Docentes con PEA observado
+                    </button>
+                    {scope.isGlobalScope && (
+                        <button
+                            type="button"
+                            onClick={() => applyPreset({ role: 'DOSIER_COORD_CARRERA' })}
+                            className={`px-2.5 py-1 rounded-md border text-xs transition-colors cursor-pointer ${
+                                broadcastRole === 'DOSIER_COORD_CARRERA' && selectedModalidadIds.length === 0 && selectedCarreraIds.length === 0
+                                    ? 'border-[#0070f3] text-[#0070f3] dark:text-blue-400 font-semibold bg-white dark:bg-zinc-900'
+                                    : 'border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-300 hover:border-slate-400 font-medium bg-white dark:bg-zinc-950'
+                            }`}
+                        >
+                            Coordinadores de carrera
+                        </button>
+                    )}
+                    {hasMultipleCarreras && scope.availableModalidades.map(mod => {
                         const isActive =
                             selectedModalidadIds.length === 1 &&
                             selectedModalidadIds[0] === mod.idModalidad &&
@@ -207,66 +253,28 @@ export const EmailGroupSelector: React.FC<EmailGroupSelectorProps> = ({
                                         carreraIds: []
                                     })
                                 }
-                                className={`text-xs transition-colors cursor-pointer underline-offset-4 ${
+                                className={`px-2.5 py-1 rounded-md border text-xs transition-colors cursor-pointer ${
                                     isActive
-                                        ? 'text-[#0070f3] dark:text-blue-400 font-semibold underline'
-                                        : 'text-slate-600 dark:text-zinc-300 hover:text-[#0070f3] font-medium'
+                                        ? 'border-[#0070f3] text-[#0070f3] dark:text-blue-400 font-semibold bg-white dark:bg-zinc-900'
+                                        : 'border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-300 hover:border-slate-400 font-medium bg-white dark:bg-zinc-950'
                                 }`}
                             >
                                 Carreras {mod.nombre}
                             </button>
                         );
                     })}
-                    {scope.isGlobalScope && (
-                        <button
-                            type="button"
-                            onClick={() => applyPreset({ role: 'DOSIER_COORD_CARRERA' })}
-                            className={`text-xs transition-colors cursor-pointer underline-offset-4 ${
-                                broadcastRole === 'DOSIER_COORD_CARRERA' && selectedModalidadIds.length === 0 && selectedCarreraIds.length === 0
-                                    ? 'text-[#0070f3] dark:text-blue-400 font-semibold underline'
-                                    : 'text-slate-600 dark:text-zinc-300 hover:text-[#0070f3] font-medium'
-                            }`}
-                        >
-                            Coordinadores de Carrera
-                        </button>
-                    )}
-                    <button
-                        type="button"
-                        onClick={() => applyPreset({ role: 'DOSIER_DOCENTE', peaEstado: 'Observado' })}
-                        className={`text-xs transition-colors cursor-pointer underline-offset-4 ${
-                            selectedPeaEstado === 'Observado'
-                                ? 'text-[#0070f3] dark:text-blue-400 font-semibold underline'
-                                : 'text-slate-600 dark:text-zinc-300 hover:text-[#0070f3] font-medium'
-                        }`}
-                    >
-                        Docentes con PEA Observado
-                    </button>
-                    {!scope.isGlobalScope && scope.allowedCarreraIds.length > 0 && (
-                        <button
-                            type="button"
-                            onClick={() =>
-                                applyPreset({
-                                    role: 'DOSIER_DOCENTE',
-                                    carreraIds: scope.allowedCarreraIds
-                                })
-                            }
-                            className="text-xs text-slate-600 dark:text-zinc-300 hover:text-[#0070f3] font-medium transition-colors cursor-pointer"
-                        >
-                            Todos los docentes de mi carrera
-                        </button>
-                    )}
                 </div>
             </div>
 
-            {/* 1. Modalidad de estudio (multi-selección) */}
-            {scope.availableModalidades.length > 0 && (
-                <div className="space-y-2 pt-2 border-t border-border-thin">
+            {/* 1. Modalidad de estudio (solo útil cuando hay más de una carrera) */}
+            {hasMultipleCarreras && scope.availableModalidades.length > 0 && (
+                <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                        <label className="text-[10px] font-semibold text-text-dim uppercase tracking-wider">
+                        <label className="text-xs font-medium text-text-dim">
                             Modalidad de estudio
                         </label>
                         {selectedModalidadIds.length > 0 && (
-                            <span className="text-[11px] font-mono text-[#0070f3]">
+                            <span className="text-xs font-mono text-[#0070f3]">
                                 {selectedModalidadIds.length} seleccionada{selectedModalidadIds.length > 1 ? 's' : ''}
                             </span>
                         )}
@@ -288,11 +296,11 @@ export const EmailGroupSelector: React.FC<EmailGroupSelectorProps> = ({
                                             type="checkbox"
                                             checked={checked}
                                             onChange={() => toggleModalidad(mod.idModalidad)}
-                                            className="rounded border-border-thin text-[#0070f3] focus:ring-[#0070f3] cursor-pointer"
+                                            className="rounded border-border-thin accent-[#0070f3] cursor-pointer"
                                         />
                                         <span className="truncate">{mod.nombre}</span>
                                     </span>
-                                    <span className="text-[10px] font-mono text-text-dim shrink-0">
+                                    <span className="text-[11px] font-mono text-text-dim shrink-0">
                                         {mod.carreraIds.length} {mod.carreraIds.length === 1 ? 'carrera' : 'carreras'}
                                     </span>
                                 </label>
@@ -302,110 +310,118 @@ export const EmailGroupSelector: React.FC<EmailGroupSelectorProps> = ({
                 </div>
             )}
 
-            {/* 2. Carreras (multi-selección) */}
-            <div className="space-y-2 pt-2 border-t border-border-thin">
-                <div className="flex items-center justify-between">
-                    <label className="text-[10px] font-semibold text-text-dim uppercase tracking-wider">
-                        Carreras {selectedModalidadIds.length > 0 ? '(filtradas por modalidad)' : ''}
-                    </label>
-                    <div className="flex items-center gap-3 text-[11px]">
-                        <button
-                            type="button"
-                            onClick={() => onSelectedCarreraIds(visibleCarreras.map(c => c.idCarrera))}
-                            className="text-slate-600 dark:text-zinc-300 hover:text-[#0070f3] font-medium cursor-pointer"
-                        >
-                            Seleccionar todas
-                        </button>
-                        {selectedCarreraIds.length > 0 && (
+            {/* 2. Carreras (multi-selección solo cuando hay más de una carrera) */}
+            {hasMultipleCarreras && (
+                <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                        <label className="text-xs font-medium text-text-dim">
+                            Carreras {selectedModalidadIds.length > 0 ? '(filtradas por modalidad)' : ''}
+                        </label>
+                        <div className="flex items-center gap-3 text-xs">
                             <button
                                 type="button"
-                                onClick={() => onSelectedCarreraIds([])}
-                                className="text-slate-500 hover:text-rose-600 font-medium cursor-pointer"
+                                onClick={() => onSelectedCarreraIds(visibleCarreras.map(c => c.idCarrera))}
+                                className="text-slate-600 dark:text-zinc-300 hover:text-[#0070f3] font-medium cursor-pointer"
                             >
-                                Ninguna
+                                Seleccionar todas
                             </button>
+                            {selectedCarreraIds.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => onSelectedCarreraIds([])}
+                                    className="text-slate-500 hover:text-rose-600 font-medium cursor-pointer"
+                                >
+                                    Ninguna
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto pr-1">
+                        {visibleCarreras.map(c => {
+                            const checked = selectedCarreraIds.includes(c.idCarrera);
+                            return (
+                                <label
+                                    key={c.idCarrera}
+                                    className={`flex items-center gap-2 px-2.5 py-1.5 rounded-md border text-xs cursor-pointer transition-colors ${
+                                        checked
+                                            ? 'border-[#0070f3] bg-white dark:bg-zinc-900 text-text-main font-medium'
+                                            : 'border-border-thin bg-white dark:bg-zinc-950 text-text-dim hover:text-text-main'
+                                    }`}
+                                >
+                                    <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        onChange={() => toggleCarrera(c.idCarrera)}
+                                        className="rounded border-border-thin accent-[#0070f3] shrink-0 cursor-pointer"
+                                    />
+                                    <span className="truncate" title={c.carrera1}>
+                                        {c.carrera1}
+                                    </span>
+                                </label>
+                            );
+                        })}
+                        {visibleCarreras.length === 0 && (
+                            <p className="text-xs text-text-dim col-span-2 py-2">
+                                No hay carreras disponibles para las modalidades seleccionadas.
+                            </p>
                         )}
                     </div>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto pr-1">
-                    {visibleCarreras.map(c => {
-                        const checked = selectedCarreraIds.includes(c.idCarrera);
-                        return (
-                            <label
-                                key={c.idCarrera}
-                                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-md border text-xs cursor-pointer transition-colors ${
-                                    checked
-                                        ? 'border-[#0070f3] bg-white dark:bg-zinc-900 text-text-main font-medium'
-                                        : 'border-border-thin bg-white dark:bg-zinc-950 text-text-dim hover:text-text-main'
-                                }`}
-                            >
-                                <input
-                                    type="checkbox"
-                                    checked={checked}
-                                    onChange={() => toggleCarrera(c.idCarrera)}
-                                    className="rounded border-border-thin text-[#0070f3] focus:ring-[#0070f3] shrink-0 cursor-pointer"
-                                />
-                                <span className="truncate" title={c.carrera1}>
-                                    {c.carrera1}
-                                </span>
-                            </label>
-                        );
-                    })}
-                    {visibleCarreras.length === 0 && (
-                        <p className="text-xs text-text-dim col-span-2 py-2">
-                            No hay carreras disponibles para las modalidades seleccionadas.
-                        </p>
-                    )}
-                </div>
-            </div>
+            )}
 
             {/* 3. Rol y Estado de PEA */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-border-thin">
-                <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold text-text-dim uppercase tracking-wider">
-                        Rol destinatario
-                    </label>
-                    <select
-                        className="input-vercel !py-2 text-xs"
-                        value={broadcastRole}
-                        onChange={e => onBroadcastRole(e.target.value)}
-                    >
-                        {scope.isGlobalScope && <option value="">Todos los roles del grupo</option>}
-                        {allowedRoleOptions.map(r => (
-                            <option key={r.value} value={r.value}>{r.label}</option>
-                        ))}
-                    </select>
-                </div>
+            <div className={`grid grid-cols-1 ${canChooseRole ? 'sm:grid-cols-2' : ''} gap-3`}>
+                {canChooseRole && (
+                    <div className="space-y-1.5">
+                        <label className="text-xs font-medium text-text-dim">
+                            Rol destinatario
+                        </label>
+                        <GeistSelect
+                            size="sm"
+                            placeholder="Todos los roles del grupo"
+                            value={broadcastRole}
+                            onChange={val => onBroadcastRole(String(val))}
+                        >
+                            {scope.isGlobalScope && <option value="">Todos los roles del grupo</option>}
+                            {allowedRoleOptions.map(r => (
+                                <option key={r.value} value={r.value}>{r.label}</option>
+                            ))}
+                        </GeistSelect>
+                    </div>
+                )}
 
                 <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold text-text-dim uppercase tracking-wider">
-                        Estado de PEA (opcional)
+                    <label className="text-xs font-medium text-text-dim">
+                        Filtrar por estado de PEA (opcional)
                     </label>
-                    <select
-                        className="input-vercel !py-2 text-xs"
+                    <GeistSelect
+                        size="sm"
+                        placeholder="Cualquier estado de PEA"
                         value={selectedPeaEstado}
-                        onChange={e => {
-                            onSelectedPeaEstado(e.target.value);
-                            if (!e.target.value) onSelectedPeriodoFiltro('');
+                        onChange={val => {
+                            const nextVal = String(val);
+                            onSelectedPeaEstado(nextVal);
+                            if (!nextVal) onSelectedPeriodoFiltro('');
                         }}
                     >
                         {PEA_ESTADO_OPTIONS.map(opt => (
                             <option key={opt.value} value={opt.value}>{opt.label}</option>
                         ))}
-                    </select>
+                    </GeistSelect>
                 </div>
             </div>
 
             {/* Período para el filtro de Estado de PEA */}
             {selectedPeaEstado && periodos.length > 0 && (
                 <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold text-text-dim uppercase tracking-wider">
+                    <label className="text-xs font-medium text-text-dim">
                         Período académico del PEA (opcional)
                     </label>
-                    <select
-                        className="input-vercel !py-2 text-xs"
+                    <GeistSelect
+                        size="sm"
+                        placeholder="Todos los períodos"
                         value={selectedPeriodoFiltro}
-                        onChange={e => onSelectedPeriodoFiltro(e.target.value)}
+                        onChange={val => onSelectedPeriodoFiltro(String(val))}
                     >
                         <option value="">Todos los períodos</option>
                         {periodos.map(p => (
@@ -413,7 +429,7 @@ export const EmailGroupSelector: React.FC<EmailGroupSelectorProps> = ({
                                 [{p.idPeriodo}] {p.detalle}{p.activo ? ' (Activo)' : ''}
                             </option>
                         ))}
-                    </select>
+                    </GeistSelect>
                 </div>
             )}
 
@@ -440,7 +456,9 @@ export const EmailGroupSelector: React.FC<EmailGroupSelectorProps> = ({
                                         {preview.totalRecipients}{' '}
                                         {preview.totalRecipients === 1 ? 'destinatario' : 'destinatarios'}
                                     </span>
-                                    <span className="text-text-dim">recibirán este correo</span>
+                                    <span className="text-text-dim">
+                                        {preview.totalRecipients === 1 ? 'recibirá este correo' : 'recibirán este correo'}
+                                    </span>
                                 </>
                             ) : null}
                         </div>

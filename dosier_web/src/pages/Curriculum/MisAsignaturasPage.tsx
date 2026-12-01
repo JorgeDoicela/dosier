@@ -34,7 +34,7 @@ import {
     sortOtherPeasIntelligently
 } from '../../utils/recentSubjectStorage';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
-import { isPeaPendienteParaRol } from './utils/peaStatusWorkflow';
+import { isPeaPendienteParaRol, isPeaAprobadoParaRol } from './utils/peaStatusWorkflow';
 
 const formatModalidad = (mod?: string, idModalidad?: number): string => {
     if (mod && mod.trim()) {
@@ -79,10 +79,10 @@ export const MisAsignaturasPage: React.FC = () => {
 
     const [searchParams, setSearchParams] = useSearchParams();
     const tabParam = searchParams.get('tab');
-    const [vistaActiva, setVistaActiva] = useState<'mis_asignaturas' | 'otros_docentes'>(() => {
-        return (tabParam === 'otros-docentes' || tabParam === 'otros_docentes')
-            ? 'otros_docentes'
-            : 'mis_asignaturas';
+    const [vistaActiva, setVistaActiva] = useState<'mis_asignaturas' | 'aprobados' | 'otros_docentes'>(() => {
+        if (tabParam === 'otros-docentes' || tabParam === 'otros_docentes') return 'otros_docentes';
+        if (tabParam === 'aprobados') return 'aprobados';
+        return 'mis_asignaturas';
     });
 
     // Sincronizar estado si cambia el query param en la URL (por navegación Atrás/Adelante)
@@ -90,19 +90,23 @@ export const MisAsignaturasPage: React.FC = () => {
         const tab = searchParams.get('tab');
         if (tab === 'otros-docentes' || tab === 'otros_docentes') {
             setVistaActiva('otros_docentes');
+        } else if (tab === 'aprobados') {
+            setVistaActiva('aprobados');
         } else if (tab === 'mis-asignaturas' || tab === 'mis_asignaturas' || !tab) {
             setVistaActiva('mis_asignaturas');
         }
     }, [searchParams]);
 
-    const handleTabChange = useCallback((nuevaVista: 'mis_asignaturas' | 'otros_docentes') => {
+    const handleTabChange = useCallback((nuevaVista: 'mis_asignaturas' | 'aprobados' | 'otros_docentes') => {
         setVistaActiva(nuevaVista);
-        if (nuevaVista === 'mis_asignaturas') {
+        if (nuevaVista !== 'otros_docentes') {
             setFilterDocente('todos');
         }
         const newParams = new URLSearchParams(searchParams);
         if (nuevaVista === 'otros_docentes') {
             newParams.set('tab', 'otros-docentes');
+        } else if (nuevaVista === 'aprobados') {
+            newParams.set('tab', 'aprobados');
         } else {
             newParams.delete('tab');
         }
@@ -441,6 +445,14 @@ export const MisAsignaturasPage: React.FC = () => {
         [materias]
     );
 
+    // Asignaturas del docente cuyos PEAs ya cuentan con aprobación/aval institucional (misma regla que Coordinación)
+    const materiasAprobadas = useMemo(
+        () => materias.filter(m => isPeaAprobadoParaRol(m.estado_pea, 'DOSIER_DOCENTE')),
+        [materias]
+    );
+
+    const materiasVistaActual = vistaActiva === 'aprobados' ? materiasAprobadas : materiasPendientes;
+
     // Conjunto de carreras en las que el docente tiene carga académica asignada
     const carrerasPropiasDocente = useMemo(() => {
         const set = new Set<string>();
@@ -453,19 +465,19 @@ export const MisAsignaturasPage: React.FC = () => {
     // Lista única de carreras para filtro combinando materias propias y de otros docentes
     const carrerasDisponibles = useMemo(() => {
         const unique = new Set<string>();
-        materiasPendientes.forEach(m => {
+        materiasVistaActual.forEach(m => {
             if (m.nombre_carrera) unique.add(m.nombre_carrera);
         });
         otrosPeas.forEach(p => {
             if (p.nombre_carrera) unique.add(p.nombre_carrera);
         });
         return Array.from(unique).sort();
-    }, [materiasPendientes, otrosPeas]);
+    }, [materiasVistaActual, otrosPeas]);
 
     // Lista única de modalidades normalizadas para filtro
     const modalidadesDisponibles = useMemo(() => {
         const unique = new Set<string>();
-        materiasPendientes.forEach(m => {
+        materiasVistaActual.forEach(m => {
             const mod = formatModalidad(m.nombre_modalidad, m.id_modalidad);
             if (mod) unique.add(mod);
         });
@@ -474,7 +486,7 @@ export const MisAsignaturasPage: React.FC = () => {
             if (mod) unique.add(mod);
         });
         return Array.from(unique).sort();
-    }, [materiasPendientes, otrosPeas]);
+    }, [materiasVistaActual, otrosPeas]);
 
     // Lista única y dinámica de estados presentes
         // Lista única de docentes disponibles para filtro (PEAs de otros docentes)
@@ -495,7 +507,7 @@ export const MisAsignaturasPage: React.FC = () => {
 
     const estadosDisponibles = useMemo(() => {
         const unique = new Set<string>();
-        materiasPendientes.forEach(m => {
+        materiasVistaActual.forEach(m => {
             if (m.estado_pea) unique.add(m.estado_pea);
         });
         return Array.from(unique)
@@ -504,7 +516,7 @@ export const MisAsignaturasPage: React.FC = () => {
                 label: getEstadoLabel(estado)
             }))
             .sort((a, b) => a.label.localeCompare(b.label));
-    }, [materiasPendientes, getEstadoLabel]);
+    }, [materiasVistaActual, getEstadoLabel]);
 
     // Resetear filtros si la selección previa ya no existe en el conjunto disponible
     useEffect(() => {
@@ -525,9 +537,9 @@ export const MisAsignaturasPage: React.FC = () => {
         }
     }, [estadosDisponibles, filterEstado]);
 
-    // Filtrado en vivo y ordenamiento invisible por más recientemente abierto (Mis Asignaturas)
+    // Filtrado en vivo y ordenamiento invisible por más recientemente abierto (Mis Asignaturas / Aprobados)
     const materiasFiltradas = useMemo(() => {
-        const filtradas = materiasPendientes.filter(m => {
+        const filtradas = materiasVistaActual.filter(m => {
             const modNombre = formatModalidad(m.nombre_modalidad, m.id_modalidad);
             const estadoLabel = getEstadoLabel(m.estado_pea || '');
 
@@ -558,7 +570,7 @@ export const MisAsignaturasPage: React.FC = () => {
 
         // Algoritmo invisible: ubica de primero la materia más recientemente abierta, sea del estado que sea
         return sortSubjectsByRecentOpen(filtradas);
-    }, [materiasPendientes, search, filterEstado, filterCarrera, filterModalidad, filterDocente, getEstadoLabel, recentsVersion]);
+    }, [materiasVistaActual, search, filterEstado, filterCarrera, filterModalidad, filterDocente, getEstadoLabel, recentsVersion]);
 
     // Filtrado en vivo y ordenamiento invisible para PEAs de otros docentes (para solicitar colaboración)
     const otrosPeasFiltrados = useMemo(() => {
@@ -732,6 +744,20 @@ export const MisAsignaturasPage: React.FC = () => {
                     </button>
                     <button
                         type="button"
+                        onClick={() => handleTabChange('aprobados')}
+                        className={`py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap flex items-center gap-2 ${
+                            vistaActiva === 'aprobados'
+                                ? 'border-[#0070f3] text-[#0070f3] dark:border-blue-400 dark:text-blue-400'
+                                : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+                        }`}
+                    >
+                        <span>Aprobados</span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-medium bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
+                            {materiasAprobadas.length}
+                        </span>
+                    </button>
+                    <button
+                        type="button"
                         onClick={() => handleTabChange('otros_docentes')}
                         className={`py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap flex items-center gap-2 ${
                             vistaActiva === 'otros_docentes'
@@ -816,7 +842,7 @@ export const MisAsignaturasPage: React.FC = () => {
                         </div>
                     )}
 
-                    {vistaActiva === 'mis_asignaturas' && estadosDisponibles.length > 0 && (
+                    {(vistaActiva === 'mis_asignaturas' || vistaActiva === 'aprobados') && estadosDisponibles.length > 0 && (
                         <div className="w-44 shrink-0">
                             <GeistSelect
                                 value={filterEstado}
@@ -850,7 +876,7 @@ export const MisAsignaturasPage: React.FC = () => {
             </div>
 
             {/* Listado de Asignaturas / Instrumentos PEA */}
-            {vistaActiva === 'mis_asignaturas' ? (
+            {(vistaActiva === 'mis_asignaturas' || vistaActiva === 'aprobados') ? (
                 loading ? (
                     <div className="py-20 flex flex-col items-center justify-center text-zinc-400 space-y-3">
                         <Loader2 className="w-8 h-8 animate-spin text-zinc-500" />
@@ -860,14 +886,16 @@ export const MisAsignaturasPage: React.FC = () => {
                     <div className="py-16 px-4 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-800 text-center space-y-3 bg-white dark:bg-zinc-950">
                         <GraduationCap className="w-10 h-10 mx-auto text-zinc-400" />
                         <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                            No se encontraron asignaturas
+                            {vistaActiva === 'aprobados' ? 'No se encontraron PEAs aprobados' : 'No se encontraron asignaturas'}
                         </h3>
                         <p className="text-sm text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
                             {search || filterEstado !== 'todos' || filterCarrera !== 'todas' || filterModalidad !== 'todas' || filterDocente !== 'todos'
                                 ? 'No hay materias que coincidan con los filtros aplicados en el período actual.'
-                                : materias.length > 0
-                                    ? 'Todas tus asignaturas asignadas en este período ya fueron enviadas a revisión o aprobadas.'
-                                    : 'No existen materias asignadas para su perfil docente en este período lectivo.'}
+                                : vistaActiva === 'aprobados'
+                                    ? 'Aún no tienes PEAs aprobados en este período lectivo.'
+                                    : materias.length > 0
+                                        ? 'Todas tus asignaturas asignadas en este período ya fueron enviadas a revisión o aprobadas.'
+                                        : 'No existen materias asignadas para su perfil docente en este período lectivo.'}
                         </p>
                     </div>
                 ) : (
@@ -952,7 +980,7 @@ export const MisAsignaturasPage: React.FC = () => {
                                                     }}
                                                     className="bg-[#0070f3] group-hover:bg-[#0060df] text-white shadow-xs inline-flex items-center px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer"
                                                 >
-                                                    <span>{materia.estado_pea === 'Aprobado' ? 'Ver PEA' : 'Continuar PEA'}</span>
+                                                    <span>{isPeaAprobadoParaRol(materia.estado_pea, 'DOSIER_DOCENTE') ? 'Ver PEA' : 'Continuar PEA'}</span>
                                                 </button>
                                             ) : (
                                                 <button

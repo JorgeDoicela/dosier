@@ -309,13 +309,18 @@ const InnerCoWorkEditor: React.FC<InnerCoWorkEditorProps> = ({
         if (!editor) return;
 
         const handleHydrateRichText = (event: Event) => {
-            const customEvent = event as CustomEvent<{ field: string; html: string }>;
+            const customEvent = event as CustomEvent<{ field: string; html: string; mode?: 'replace' | 'append' }>;
             if (customEvent.detail?.field === fieldRef.current && typeof customEvent.detail.html === 'string') {
                 seededRef.current = true;
-                editor.commands.setContent(customEvent.detail.html);
+                if (customEvent.detail.mode === 'append' && !editor.isEmpty) {
+                    editor.chain().focus('end').insertContent(customEvent.detail.html).run();
+                } else {
+                    editor.commands.setContent(customEvent.detail.html);
+                }
+                const fullHtml = editor.getHTML();
                 const json = JSON.stringify(editor.getJSON());
-                coworkRef.current.submitFinalContent(customEvent.detail.html, json, fieldRef.current);
-                onChangeRef.current?.(customEvent.detail.html, { source: 'local' });
+                coworkRef.current.submitFinalContent(fullHtml, json, fieldRef.current);
+                onChangeRef.current?.(fullHtml, { source: 'local' });
             }
         };
 
@@ -358,7 +363,7 @@ const InnerCoWorkEditor: React.FC<InnerCoWorkEditorProps> = ({
             )}
 
             <div className="flex-1 overflow-y-auto p-2 sm:p-8 bg-bg-deep">
-                <div className="w-full max-w-[95%] mx-auto bg-white rounded-sm shadow-sm min-h-[600px] border border-border-thin relative">
+                <div className="w-full max-w-[95%] mx-auto bg-white dark:bg-zinc-950 print:bg-white rounded-sm shadow-sm min-h-[600px] border border-border-thin relative transition-colors">
                     {editor && cowork.awareness && (
                         <>
                             <EditorContent editor={editor} className="cowork-editor-content" />
@@ -527,6 +532,64 @@ const InnerCoWorkEditor: React.FC<InnerCoWorkEditorProps> = ({
                     width: 4px; background-color: #6366f1; pointer-events: none; z-index: 20;
                 }
                 .cowork-editor-content .ProseMirror .resize-cursor { cursor: ew-resize; }
+
+                /* Modo oscuro profesional para el lienzo del editor */
+                [data-theme="dark"] .cowork-editor-content .ProseMirror {
+                    color: #f2f4f7;
+                    caret-color: #60a5fa;
+                }
+                [data-theme="dark"] .cowork-editor-content .ProseMirror ::selection {
+                    background-color: rgba(0, 112, 243, 0.35);
+                    color: #ffffff;
+                }
+                [data-theme="dark"] .cowork-editor-content .ProseMirror a {
+                    color: #60a5fa;
+                }
+                [data-theme="dark"] .cowork-editor-content .ProseMirror.is-editor-empty:first-child::before,
+                [data-theme="dark"] .cowork-editor-content .ProseMirror p.is-editor-empty:first-child::before {
+                    color: #667085;
+                }
+                [data-theme="dark"] .cowork-editor-content .ProseMirror [style*="color: rgb(0, 0, 0)"],
+                [data-theme="dark"] .cowork-editor-content .ProseMirror [style*="color: rgb(17, 17, 17)"],
+                [data-theme="dark"] .cowork-editor-content .ProseMirror [style*="color: #000"],
+                [data-theme="dark"] .cowork-editor-content .ProseMirror [style*="color:#000"],
+                [data-theme="dark"] .cowork-editor-content .ProseMirror [style*="color: black"] {
+                    color: #f2f4f7 !important;
+                }
+                [data-theme="dark"] .cowork-editor-content .ProseMirror table td,
+                [data-theme="dark"] .cowork-editor-content .ProseMirror table th {
+                    border-color: #323b4e;
+                }
+                [data-theme="dark"] .cowork-editor-content .ProseMirror table th {
+                    background-color: #181d27;
+                }
+                [data-theme="dark"] .cowork-editor-content .ProseMirror table.apa-table td,
+                [data-theme="dark"] .cowork-editor-content .ProseMirror table.apa-table th {
+                    border-bottom: 1px solid #222938 !important;
+                }
+                [data-theme="dark"] .cowork-editor-content .ProseMirror table.apa-table tr:first-child th,
+                [data-theme="dark"] .cowork-editor-content .ProseMirror table.apa-table tr:first-child td {
+                    border-top: 2px solid #d0d5dd !important;
+                    border-bottom: 1.5px solid #d0d5dd !important;
+                }
+                [data-theme="dark"] .cowork-editor-content .ProseMirror table.apa-table tr:last-child td {
+                    border-bottom: 2px solid #d0d5dd !important;
+                }
+
+                @media print {
+                    .cowork-editor-content .ProseMirror {
+                        color: #111 !important;
+                        background-color: #ffffff !important;
+                    }
+                    .cowork-editor-content .ProseMirror table.apa-table tr:first-child th,
+                    .cowork-editor-content .ProseMirror table.apa-table tr:first-child td {
+                        border-top: 2px solid #111 !important;
+                        border-bottom: 1.5px solid #111 !important;
+                    }
+                    .cowork-editor-content .ProseMirror table.apa-table tr:last-child td {
+                        border-bottom: 2px solid #111 !important;
+                    }
+                }
             `}</style>
         </div>
     );

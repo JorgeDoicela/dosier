@@ -200,7 +200,7 @@ export const SignatureProfileCard: React.FC = () => {
                         </nav>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                    <div className="grid grid-cols-1 gap-5">
                         <div className="space-y-1 text-center">
                             <label htmlFor="sig-cargo" className="text-xs font-bold text-text-main uppercase tracking-wider block text-center">
                                 Cargo Institucional <span className="text-rose-500">*</span>

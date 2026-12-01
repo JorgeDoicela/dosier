@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { User, Loader2, Shield, CheckCircle2, KeyRound, Info, Eye, EyeOff, CheckCircle, XCircle, Settings2, HardDrive, Video } from 'lucide-react';
+import { User, Loader2, Shield, CheckCircle2, Info, CheckCircle, XCircle, Settings2, HardDrive, Video } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../../components/Common/PageHeader';
 import { authService } from '../../services/authService';
@@ -9,6 +9,7 @@ import { useNotifications } from '../../api/NotificationsContext';
 import { useAuth } from '../../api/AuthContext';
 import { useConfirm } from '../../api/ConfirmContext';
 import { SignatureProfileCard } from './components/SignatureProfileCard';
+import { ENABLE_P12_ELECTRONIC_SIGNATURE } from '../../config/featureFlags';
 import ConfiguracionPage from '../Admin/ConfiguracionPage';
 import DocumentMaintenancePage from '../Admin/DocumentMaintenancePage';
 import { HelpVideosAdminPanel } from '../Admin/HelpVideosAdminPanel';
@@ -81,63 +82,6 @@ const SettingsPage: React.FC = () => {
     // Estados para la configuración de firmas por plantilla (solo admins)
     const [templates, setTemplates] = useState<any[]>([]);
     const [isLoadingTemplates, setIsLoadingTemplates] = useState(false);
-
-    // Formulario de cambio de contraseña institucional
-    const [passwordForm, setPasswordForm] = useState({
-        currentPassword: '',
-        newPassword: '',
-        confirmPassword: ''
-    });
-    const [isChangingPassword, setIsChangingPassword] = useState(false);
-    const [showCurrentPassword, setShowCurrentPassword] = useState(false);
-    const [showNewPassword, setShowNewPassword] = useState(false);
-    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-
-    const handleChangePassword = async (e: React.FormEvent) => {
-        e.preventDefault();
-        
-        if (!passwordForm.currentPassword || !passwordForm.newPassword || !passwordForm.confirmPassword) {
-            addToast('Validación', 'Por favor complete todos los campos.', 'warning');
-            return;
-        }
-
-        if (passwordForm.newPassword.length < 8) {
-            addToast('Contraseña Débil', 'La nueva contraseña debe tener al menos 8 caracteres.', 'warning');
-            return;
-        }
-
-        const hasLetter = /[a-zA-Z]/.test(passwordForm.newPassword);
-        const hasNumber = /[0-9]/.test(passwordForm.newPassword);
-        if (!hasLetter || !hasNumber) {
-            addToast('Contraseña Débil', 'La nueva contraseña debe incluir al menos una letra y un número.', 'warning');
-            return;
-        }
-
-        if (passwordForm.newPassword !== passwordForm.confirmPassword) {
-            addToast('Validación', 'La nueva contraseña y la confirmación no coinciden.', 'warning');
-            return;
-        }
-
-        setIsChangingPassword(true);
-        try {
-            await authService.cambiarContrasenia({
-                currentPassword: passwordForm.currentPassword,
-                newPassword: passwordForm.newPassword
-            });
-            addToast('Contraseña Actualizada', 'Su contraseña ha sido cambiada exitosamente.', 'success');
-            setPasswordForm({
-                currentPassword: '',
-                newPassword: '',
-                confirmPassword: ''
-            });
-        } catch (err: any) {
-            console.error('Error changing password:', err);
-            const errMsg = err.response?.data?.message || 'No se pudo cambiar la contraseña en este momento.';
-            addToast('Error', errMsg, 'error');
-        } finally {
-            setIsChangingPassword(false);
-        }
-    };
 
     // Firma electrónica state — solo consentimiento, no se guarda certificado
 
@@ -339,91 +283,7 @@ const SettingsPage: React.FC = () => {
                 <div className="w-full space-y-6">
                 <SignatureProfileCard />
 
-                {!isLoadingProfile && (
-                    <div className="bg-surface p-6 rounded-lg border border-slate-200/90 dark:border-zinc-800 space-y-6">
-                        <h2 className="text-xs font-semibold uppercase tracking-wider text-text-main flex items-center gap-2 font-mono">
-                            <KeyRound size={16} className="text-[#0070f3]" />
-                            Seguridad y Contraseña
-                        </h2>
-
-                        <form onSubmit={handleChangePassword} className="space-y-4">
-                            <p className="text-xs text-text-dim leading-relaxed">
-                                Actualice su contraseña de acceso a DOSIER. Por motivos de seguridad, debe tener al menos 8 caracteres e incluir letras y números.
-                            </p>
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                <div className="space-y-1.5">
-                                    <label className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">Contraseña Actual</label>
-                                    <div className="relative">
-                                        <input
-                                            type={showCurrentPassword ? "text" : "password"}
-                                            className="w-full bg-surface border border-border-thin rounded-lg pl-3 pr-10 py-2 text-xs text-text-main focus:outline-none focus:border-brand"
-                                            placeholder="Ingrese su contraseña actual"
-                                            value={passwordForm.currentPassword}
-                                            onChange={e => setPasswordForm(prev => ({ ...prev, currentPassword: e.target.value }))}
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-text-dim hover:text-text-main transition-colors focus:outline-none flex items-center justify-center cursor-pointer"
-                                        >
-                                            {showCurrentPassword ? <EyeOff size={14} /> : <Eye size={14} />}
-                                        </button>
-                                    </div>
-                                </div>
-                                <div className="space-y-1.5">
-                                    <label className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">Nueva Contraseña</label>
-                                    <div className="relative">
-                                        <input
-                                            type={showNewPassword ? "text" : "password"}
-                                            className="w-full bg-surface border border-border-thin rounded-lg pl-3 pr-10 py-2 text-xs text-text-main focus:outline-none focus:border-brand"
-                                            placeholder="Mínimo 8 caracteres (letras y números)"
-                                            value={passwordForm.newPassword}
-                                            onChange={e => setPasswordForm(prev => ({ ...prev, newPassword: e.target.value }))}
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowNewPassword(!showNewPassword)}
-                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-text-dim hover:text-text-main transition-colors focus:outline-none flex items-center justify-center cursor-pointer"
-                                        >
-                                            {showNewPassword ? <EyeOff size={14} /> : <Eye size={14} />}
-                                        </button>
-                                    </div>
-                                </div>
-                                <div className="space-y-1.5">
-                                    <label className="text-[10px] font-semibold uppercase tracking-wider text-text-dim">Confirmar Nueva Contraseña</label>
-                                    <div className="relative">
-                                        <input
-                                            type={showConfirmPassword ? "text" : "password"}
-                                            className="w-full bg-surface border border-border-thin rounded-lg pl-3 pr-10 py-2 text-xs text-text-main focus:outline-none focus:border-brand"
-                                            placeholder="Repita la nueva contraseña"
-                                            value={passwordForm.confirmPassword}
-                                            onChange={e => setPasswordForm(prev => ({ ...prev, confirmPassword: e.target.value }))}
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-text-dim hover:text-text-main transition-colors focus:outline-none flex items-center justify-center cursor-pointer"
-                                        >
-                                            {showConfirmPassword ? <EyeOff size={14} /> : <Eye size={14} />}
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                            <div className="flex justify-end pt-2">
-                                <button
-                                    type="submit"
-                                    disabled={isChangingPassword}
-                                    className="btn-vercel-primary text-xs"
-                                >
-                                    {isChangingPassword && <Loader2 className="animate-spin mr-1.5" size={14} />}
-                                    Actualizar Contraseña
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                )}
-
-                {isLoadingProfile ? (
+                {ENABLE_P12_ELECTRONIC_SIGNATURE && (isLoadingProfile ? (
                     <div className="py-12 flex justify-center">
                         <Loader2 className="animate-spin text-[#0070f3]" size={24} />
                     </div>
@@ -457,7 +317,7 @@ const SettingsPage: React.FC = () => {
                             )}
                         </div>
                     </div>
-                )}
+                ))}
             </div>
             ) : activeMainTab === 'parametros' ? (
                 <div className="animate-fade-up">
@@ -516,14 +376,18 @@ const SettingsPage: React.FC = () => {
                                                 </td>
                                                 <td className="p-4">
                                                     <select
-                                                        value={t.signatureType || 'DOSIER'}
+                                                        value={ENABLE_P12_ELECTRONIC_SIGNATURE ? (t.signatureType || 'DOSIER') : 'DOSIER'}
                                                         onChange={(e) => handleUpdateSignatureConfig(t.code, t.requiresElectronicSignature || false, e.target.value)}
                                                         className="bg-surface border border-border-thin rounded-lg px-2.5 py-1.5 text-xs focus:border-brand outline-none transition-all text-text-main"
                                                         disabled={!t.requiresElectronicSignature}
                                                     >
                                                         <option value="DOSIER">Firma Institucional DOSIER (Sello)</option>
-                                                        <option value="ECUADOR_P12">Firma Digital Ecuador (.p12)</option>
-                                                        <option value="HIBRIDO">Firma Híbrida (Ambas)</option>
+                                                        {ENABLE_P12_ELECTRONIC_SIGNATURE && (
+                                                            <>
+                                                                <option value="ECUADOR_P12">Firma Digital Ecuador (.p12)</option>
+                                                                <option value="HIBRIDO">Firma Híbrida (Ambas)</option>
+                                                            </>
+                                                        )}
                                                     </select>
                                                 </td>
                                                 <td className="p-4">

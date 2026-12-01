@@ -342,9 +342,11 @@ namespace dosier_infrastructure.Common.Notifications
         {
             var scope = await GetScopeAsync(actor);
             int effectiveLimit = Math.Clamp(limit, 1, 100);
+            var normType = string.IsNullOrWhiteSpace(type) ? string.Empty : type.Trim().ToUpperInvariant();
+            var includeProfesoresSigafi = string.IsNullOrEmpty(normType) || normType == "DOCENTE";
 
-            var usersQuery = _context.Users.AsNoTracking()
-                .Where(u => u.Activo && u.TablaSigafi != "alumno");
+            HashSet<string>? scopedSigafiIds = null;
+            HashSet<int>? scopedUserIds = null;
 
             if (!scope.IsGlobalScope)
             {
@@ -358,24 +360,35 @@ namespace dosier_infrastructure.Common.Notifications
                 if (!targetCarreraIds.Any())
                     return Enumerable.Empty<EmailRecipientOptionDto>();
 
-                var scopedUserIds = await ResolveUserIdsForCarrerasAsync(targetCarreraIds);
-                if (!scopedUserIds.Any())
+                scopedSigafiIds = await ResolveSigafiIdsForCarrerasAsync(targetCarreraIds);
+                if (!scopedSigafiIds.Any())
                     return Enumerable.Empty<EmailRecipientOptionDto>();
 
-                usersQuery = usersQuery.Where(u => scopedUserIds.Contains(u.IdUsuario));
+                scopedUserIds = await ResolveUserIdsFromSigafiIdsAsync(scopedSigafiIds);
             }
             else if (carreraId.HasValue)
             {
-                var scopedUserIds = await ResolveUserIdsForCarrerasAsync(new List<int> { carreraId.Value });
-                if (!scopedUserIds.Any())
+                scopedSigafiIds = await ResolveSigafiIdsForCarrerasAsync(new List<int> { carreraId.Value });
+                if (!scopedSigafiIds.Any())
                     return Enumerable.Empty<EmailRecipientOptionDto>();
 
-                usersQuery = usersQuery.Where(u => scopedUserIds.Contains(u.IdUsuario));
+                scopedUserIds = await ResolveUserIdsFromSigafiIdsAsync(scopedSigafiIds);
             }
 
-            if (!string.IsNullOrWhiteSpace(type))
+            var results = new List<EmailRecipientOptionDto>();
+            var seenSigafiIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            // 1. Usuarios ya aprovisionados en tabla `usuarios`
+            if (scopedUserIds == null || scopedUserIds.Any())
             {
-                var normType = type.Trim().ToUpperInvariant();
+                var usersQuery = _context.Users.AsNoTracking()
+                    .Where(u => u.Activo && u.TablaSigafi != "alumno");
+
+                if (scopedUserIds != null)
+                {
+                    usersQuery = usersQuery.Where(u => scopedUserIds.Contains(u.IdUsuario));
+                }
+
                 if (normType == "DOCENTE")
                 {
                     usersQuery = usersQuery.Where(u => u.TablaSigafi == "profesor");
@@ -384,42 +397,111 @@ namespace dosier_infrastructure.Common.Notifications
                 {
                     usersQuery = usersQuery.Where(u => u.Administrador || u.TablaSigafi != "profesor");
                 }
-            }
 
-            if (!string.IsNullOrWhiteSpace(search))
-            {
-                var term = search.Trim().ToLowerInvariant();
-                usersQuery = usersQuery.Where(u =>
-                    (u.Nombre != null && u.Nombre.ToLower().Contains(term)) ||
-                    (u.EmailInstitucional != null && u.EmailInstitucional.ToLower().Contains(term)) ||
-                    (u.IdSigafi != null && u.IdSigafi.ToLower().Contains(term)));
-            }
-
-            var candidates = await usersQuery
-                .OrderBy(u => u.Nombre)
-                .Take(effectiveLimit)
-                .ToListAsync();
-
-            var results = new List<EmailRecipientOptionDto>();
-            foreach (var u in candidates)
-            {
-                var (email, name) = await ResolveRecipientFromUserAsync(u);
-                results.Add(new EmailRecipientOptionDto
+                if (!string.IsNullOrWhiteSpace(search))
                 {
-                    IdUsuario = u.IdUsuario,
-                    NombreCompleto = name,
-                    Email = email ?? string.Empty,
-                    Tipo = u.TablaSigafi == "profesor" ? "DOCENTE" : "ADMINISTRATIVO"
-                });
+                    var term = search.Trim().ToLowerInvariant();
+                    usersQuery = usersQuery.Where(u =>
+                        (u.Nombre != null && u.Nombre.ToLower().Contains(term)) ||
+                        (u.EmailInstitucional != null && u.EmailInstitucional.ToLower().Contains(term)) ||
+                        (u.IdSigafi != null && u.IdSigafi.ToLower().Contains(term)));
+                }
+
+                var candidates = await usersQuery
+                    .OrderBy(u => u.Nombre)
+                    .Take(effectiveLimit)
+                    .ToListAsync();
+
+                foreach (var u in candidates)
+                {
+                    if (!string.IsNullOrWhiteSpace(u.IdSigafi))
+                        seenSigafiIds.Add(u.IdSigafi.Trim());
+
+                    var (email, name) = await ResolveRecipientFromUserAsync(u);
+                    results.Add(new EmailRecipientOptionDto
+                    {
+                        IdUsuario = u.IdUsuario,
+                        NombreCompleto = name,
+                        Email = email ?? string.Empty,
+                        Tipo = u.TablaSigafi == "profesor" ? "DOCENTE" : "ADMINISTRATIVO"
+                    });
+                }
             }
 
-            return results;
+            // 2. Complementar con docentes activos de `sigafi_es.profesores` que aún no tienen cuenta en `usuarios`
+            if (includeProfesoresSigafi)
+            {
+                var profsQuery = _context.Profesores.AsNoTracking()
+                    .Where(p => p.Activo == 1 || p.Activo == null);
+
+                if (scopedSigafiIds != null)
+                {
+                    var allowedList = scopedSigafiIds.ToList();
+                    profsQuery = profsQuery.Where(p => allowedList.Contains(p.IdProfesor));
+                }
+
+                if (!string.IsNullOrWhiteSpace(search))
+                {
+                    var term = search.Trim().ToLowerInvariant();
+                    profsQuery = profsQuery.Where(p =>
+                        (p.PrimerNombre != null && p.PrimerNombre.ToLower().Contains(term)) ||
+                        (p.SegundoNombre != null && p.SegundoNombre.ToLower().Contains(term)) ||
+                        (p.PrimerApellido != null && p.PrimerApellido.ToLower().Contains(term)) ||
+                        (p.SegundoApellido != null && p.SegundoApellido.ToLower().Contains(term)) ||
+                        (p.EmailInstitucional != null && p.EmailInstitucional.ToLower().Contains(term)) ||
+                        (p.Email != null && p.Email.ToLower().Contains(term)) ||
+                        (p.IdProfesor != null && p.IdProfesor.ToLower().Contains(term)));
+                }
+
+                var profCandidates = await profsQuery
+                    .OrderBy(p => p.PrimerApellido)
+                    .ThenBy(p => p.PrimerNombre)
+                    .Take(effectiveLimit)
+                    .ToListAsync();
+
+                foreach (var p in profCandidates)
+                {
+                    var idProf = p.IdProfesor?.Trim();
+                    if (string.IsNullOrWhiteSpace(idProf) || seenSigafiIds.Contains(idProf))
+                        continue;
+
+                    seenSigafiIds.Add(idProf);
+                    results.Add(new EmailRecipientOptionDto
+                    {
+                        IdUsuario = 0,
+                        NombreCompleto = FormatProfesorNombre(p),
+                        Email = ResolveProfesorEmail(p) ?? string.Empty,
+                        Tipo = "DOCENTE"
+                    });
+                }
+            }
+
+            return results
+                .OrderBy(r => r.NombreCompleto, StringComparer.OrdinalIgnoreCase)
+                .Take(effectiveLimit)
+                .ToList();
         }
 
-        private async Task<HashSet<int>> ResolveUserIdsForCarrerasAsync(IEnumerable<int> carreraIds)
+        private static string FormatProfesorNombre(Profesore p)
+        {
+            var full = $"{p.PrimerNombre} {p.SegundoNombre} {p.PrimerApellido} {p.SegundoApellido}".Trim();
+            while (full.Contains("  ")) full = full.Replace("  ", " ");
+            return string.IsNullOrWhiteSpace(full) ? p.IdProfesor : full;
+        }
+
+        private static string? ResolveProfesorEmail(Profesore p)
+        {
+            if (!string.IsNullOrWhiteSpace(p.EmailInstitucional) && p.EmailInstitucional.Contains('@'))
+                return p.EmailInstitucional.Trim();
+            if (!string.IsNullOrWhiteSpace(p.Email) && p.Email.Contains('@'))
+                return p.Email.Trim();
+            return null;
+        }
+
+        private async Task<HashSet<string>> ResolveSigafiIdsForCarrerasAsync(IEnumerable<int> carreraIds)
         {
             var carreraIdList = carreraIds.Distinct().ToList();
-            if (!carreraIdList.Any()) return new HashSet<int>();
+            if (!carreraIdList.Any()) return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             var sigafiIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -456,15 +538,24 @@ namespace dosier_infrastructure.Common.Notifications
             foreach (var id in autoridadesIds.Where(x => !string.IsNullOrWhiteSpace(x)))
                 sigafiIds.Add(id.Trim());
 
-            if (!sigafiIds.Any()) return new HashSet<int>();
+            return sigafiIds;
+        }
 
+        private async Task<HashSet<int>> ResolveUserIdsFromSigafiIdsAsync(HashSet<string> sigafiIds)
+        {
+            if (!sigafiIds.Any()) return new HashSet<int>();
             var sigafiList = sigafiIds.ToList();
             var userIds = await _context.Users.AsNoTracking()
                 .Where(u => u.Activo && sigafiList.Contains(u.IdSigafi))
                 .Select(u => u.IdUsuario)
                 .ToListAsync();
-
             return userIds.ToHashSet();
+        }
+
+        private async Task<HashSet<int>> ResolveUserIdsForCarrerasAsync(IEnumerable<int> carreraIds)
+        {
+            var sigafiIds = await ResolveSigafiIdsForCarrerasAsync(carreraIds);
+            return await ResolveUserIdsFromSigafiIdsAsync(sigafiIds);
         }
 
         public async Task<bool> SendTemplatedEmailAsync(EmailSendRequest request, EmailActorContext? actor = null)
@@ -708,18 +799,16 @@ namespace dosier_infrastructure.Common.Notifications
             if (targetModalidades.Any())
             {
                 var userIdsByModalidad = await ResolveUserIdsForModalidadesAndCarrerasAsync(targetModalidades, targetCarreras);
-                if (!userIdsByModalidad.Any())
-                    return new List<(string Email, int? UserId, string Name)>();
-
-                usersQuery = usersQuery.Where(u => userIdsByModalidad.Contains(u.IdUsuario));
+                usersQuery = userIdsByModalidad.Any()
+                    ? usersQuery.Where(u => userIdsByModalidad.Contains(u.IdUsuario))
+                    : usersQuery.Where(u => false);
             }
             else if (targetCarreras.Any())
             {
                 var carreraUserIds = await ResolveUserIdsForCarrerasAsync(targetCarreras);
-                if (!carreraUserIds.Any())
-                    return new List<(string Email, int? UserId, string Name)>();
-
-                usersQuery = usersQuery.Where(u => carreraUserIds.Contains(u.IdUsuario));
+                usersQuery = carreraUserIds.Any()
+                    ? usersQuery.Where(u => carreraUserIds.Contains(u.IdUsuario))
+                    : usersQuery.Where(u => false);
             }
 
             // 3. Filtro por Estado de PEA (Borrador, Observado, EnRevision, RevisadoCoord, RevisadoAcad, Aprobado)
@@ -768,11 +857,47 @@ namespace dosier_infrastructure.Common.Notifications
 
             var list = await usersQuery.OrderBy(u => u.Nombre).ToListAsync();
             var resolved = new List<(string Email, int? UserId, string Name)>();
+            var resolvedSigafiIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var u in list)
             {
+                if (!string.IsNullOrWhiteSpace(u.IdSigafi))
+                    resolvedSigafiIds.Add(u.IdSigafi.Trim());
+
                 var (email, name) = await ResolveRecipientFromUserAsync(u);
                 if (!string.IsNullOrEmpty(email))
                     resolved.Add((email, u.IdUsuario, name));
+            }
+
+            // Complementar con docentes activos de `sigafi_es.profesores` cuando el grupo apunta a docentes/carreras sin filtro de PEA
+            var isDocenteGroup = string.IsNullOrWhiteSpace(request.TargetRole) ||
+                                 request.TargetRole.Equals("DOSIER_DOCENTE", StringComparison.OrdinalIgnoreCase) ||
+                                 request.TargetRole.Equals("DOCENTE", StringComparison.OrdinalIgnoreCase);
+
+            if (isDocenteGroup && string.IsNullOrWhiteSpace(request.TargetPeaEstado) && (targetModalidades.Any() || targetCarreras.Any()))
+            {
+                var sigafiIdsGrupo = targetModalidades.Any()
+                    ? await ResolveSigafiIdsForModalidadesAndCarrerasAsync(targetModalidades, targetCarreras)
+                    : await ResolveSigafiIdsForCarrerasAsync(targetCarreras);
+
+                var missingSigafiIds = sigafiIdsGrupo
+                    .Where(id => !resolvedSigafiIds.Contains(id))
+                    .ToList();
+
+                if (missingSigafiIds.Any())
+                {
+                    var extraProfs = await _context.Profesores.AsNoTracking()
+                        .Where(p => (p.Activo == 1 || p.Activo == null) && missingSigafiIds.Contains(p.IdProfesor))
+                        .ToListAsync();
+
+                    foreach (var p in extraProfs)
+                    {
+                        var email = ResolveProfesorEmail(p);
+                        if (!string.IsNullOrEmpty(email))
+                        {
+                            resolved.Add((email, null, FormatProfesorNombre(p)));
+                        }
+                    }
+                }
             }
 
             return resolved
@@ -781,13 +906,12 @@ namespace dosier_infrastructure.Common.Notifications
                 .ToList();
         }
 
-        private async Task<HashSet<int>> ResolveUserIdsForModalidadesAndCarrerasAsync(
+        private async Task<HashSet<string>> ResolveSigafiIdsForModalidadesAndCarrerasAsync(
             List<int> modalidadIds,
             List<int> filterCarreraIds)
         {
             var sigafiIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            // 1. Carreras institucionales asociadas a esas modalidades en SIGAFI (modalidades_carreras)
             var modCarrerasQuery = _context.ModalidadesCarreras.AsNoTracking()
                 .Where(mc => modalidadIds.Contains(mc.IdModalidad) && (mc.EsActivo == null || mc.EsActivo == 1));
 
@@ -801,7 +925,6 @@ namespace dosier_infrastructure.Common.Notifications
                 .Distinct()
                 .ToListAsync();
 
-            // 2. Docentes con asignaciones activas directamente en esas modalidades (asignaciones_profesores)
             var asigQuery = _context.AsignacionesProfesores.AsNoTracking()
                 .Where(a => a.Activo == 1 && modalidadIds.Contains(a.IdModalidad));
 
@@ -822,25 +945,21 @@ namespace dosier_infrastructure.Common.Notifications
             foreach (var id in profsPorModalidad.Where(x => !string.IsNullOrWhiteSpace(x)))
                 sigafiIds.Add(id.Trim());
 
-            // 3. Docentes y autoridades pertenecientes a las carreras habilitadas en esas modalidades
-            var userIds = new HashSet<int>();
             if (carrerasDeModalidad.Any())
             {
-                var byCarrera = await ResolveUserIdsForCarrerasAsync(carrerasDeModalidad);
-                foreach (var uid in byCarrera) userIds.Add(uid);
+                var byCarrera = await ResolveSigafiIdsForCarrerasAsync(carrerasDeModalidad);
+                foreach (var sid in byCarrera) sigafiIds.Add(sid);
             }
 
-            if (sigafiIds.Any())
-            {
-                var sigafiList = sigafiIds.ToList();
-                var bySigafi = await _context.Users.AsNoTracking()
-                    .Where(u => u.Activo && sigafiList.Contains(u.IdSigafi))
-                    .Select(u => u.IdUsuario)
-                    .ToListAsync();
-                foreach (var uid in bySigafi) userIds.Add(uid);
-            }
+            return sigafiIds;
+        }
 
-            return userIds;
+        private async Task<HashSet<int>> ResolveUserIdsForModalidadesAndCarrerasAsync(
+            List<int> modalidadIds,
+            List<int> filterCarreraIds)
+        {
+            var sigafiIds = await ResolveSigafiIdsForModalidadesAndCarrerasAsync(modalidadIds, filterCarreraIds);
+            return await ResolveUserIdsFromSigafiIdsAsync(sigafiIds);
         }
 
         private async Task<List<(string Email, int? UserId, string Name)>> ResolveRecipientsAsync(

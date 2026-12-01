@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { emailService } from '../../../../services/emailService';
-import { Users, CheckCircle2, Loader2, Search, ChevronDown, X } from 'lucide-react';
+import { CheckCircle2, Loader2, Search, ChevronDown, X } from 'lucide-react';
 import type { Carrera, EmailEngineScope, PeriodoAcademicoItem } from '../emailEngineTypes';
 import EmailGroupSelector from './EmailGroupSelector';
+import { GeistSelect } from '../../../../components/Common/GeistSelect';
 
 export interface SelectedPerson {
     idUsuario?: number;
@@ -171,33 +172,44 @@ export const RecipientPicker: React.FC<RecipientPickerProps> = ({
         selectedPeaEstado
     );
 
+    const clearGroupSelection = () => {
+        onBroadcastRole('');
+        onBroadcastCarreraId('');
+        onSelectedCarreraIds([]);
+        onSelectedModalidadIds([]);
+        onSelectedPeaEstado('');
+        onSelectedPeriodoFiltro('');
+    };
+
+    const handleModeChange = (nextMode: 'personas' | 'difusion') => {
+        if (nextMode === mode) return;
+        if (nextMode === 'personas') {
+            clearGroupSelection();
+        } else {
+            onSelected([]);
+        }
+        setMode(nextMode);
+    };
+
     const totalDestinatarios =
-        selected.length > 0
-            ? `${selected.length} persona${selected.length > 1 ? 's' : ''}`
+        mode === 'personas'
+            ? selected.length > 0
+                ? `${selected.length} persona${selected.length > 1 ? 's' : ''}`
+                : 'Sin destinatarios'
             : hasGroupSelection
-                ? 'grupo segmentado'
-                : 'ninguno';
+                ? 'Envío por grupo'
+                : 'Sin criterios';
 
     return (
-        <div className="space-y-3 p-4 bg-surface rounded-xl border border-border-thin shadow-sm">
-            {/* Header */}
-            <div className="flex items-center justify-between">
-                <span className="text-[10px] font-semibold text-text-main uppercase tracking-widest flex items-center gap-1.5">
-                    <Users size={12} className="text-brand" /> Destinatarios
-                </span>
-                <span className="text-[9px] text-text-dim">
-                    {totalDestinatarios}
-                </span>
-            </div>
-
+        <div className="space-y-3 pt-1">
             {/* Mode tabs — Riel plano Modern Enterprise Docs */}
-            <div className="border-b border-slate-200 dark:border-zinc-800">
+            <div className="border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between gap-4">
                 <nav className="-mb-px flex items-center gap-6 overflow-x-auto overflow-y-hidden no-scrollbar" aria-label="Modo de selección de destinatarios">
                     {(['personas', 'difusion'] as const).map(m => (
                         <button
                             key={m}
                             type="button"
-                            onClick={() => setMode(m)}
+                            onClick={() => handleModeChange(m)}
                             className={`pb-2 pt-0.5 px-0.5 text-xs transition-colors cursor-pointer border-b-2 whitespace-nowrap ${mode === m
                                 ? 'border-[#0070f3] text-[#0070f3] dark:text-blue-400 dark:border-blue-400 font-semibold'
                                 : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 font-medium'
@@ -207,49 +219,56 @@ export const RecipientPicker: React.FC<RecipientPickerProps> = ({
                         </button>
                     ))}
                 </nav>
+                <span className="text-xs text-text-dim shrink-0 pb-2">
+                    {totalDestinatarios}
+                </span>
             </div>
 
             {/* ── MODO PERSONAS ── */}
             {mode === 'personas' && (
                 <div className="space-y-3">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <div className="space-y-1">
-                            <label className="text-[8px] font-semibold text-text-dim uppercase tracking-wider">Tipo</label>
-                            <select
-                                className="input-vercel !py-1.5 text-xs w-full"
-                                value={filterType}
-                                onChange={e => {
-                                    setFilterType(e.target.value);
-                                    setIsOpen(true);
-                                }}
-                            >
-                                {scope.isGlobalScope && <option value="">Todos los tipos</option>}
-                                {availableUserTypes.map(t => (
-                                    <option key={t.value} value={t.value}>{t.label}</option>
-                                ))}
-                            </select>
+                    {(scope.isGlobalScope || availableUserTypes.length > 1 || carreras.length > 1) && (
+                        <div className={`grid grid-cols-1 ${(scope.isGlobalScope || availableUserTypes.length > 1) && carreras.length > 1 ? 'sm:grid-cols-2' : ''} gap-3`}>
+                            {(scope.isGlobalScope || availableUserTypes.length > 1) && (
+                                <div className="space-y-1">
+                                    <label className="text-xs font-medium text-text-dim">Tipo</label>
+                                    <GeistSelect
+                                        size="sm"
+                                        className="w-full"
+                                        placeholder="Todos los tipos"
+                                        value={filterType}
+                                        onChange={val => setFilterType(String(val))}
+                                    >
+                                        {scope.isGlobalScope && <option value="">Todos los tipos</option>}
+                                        {availableUserTypes.map(t => (
+                                            <option key={t.value} value={t.value}>{t.label}</option>
+                                        ))}
+                                    </GeistSelect>
+                                </div>
+                            )}
+                            {carreras.length > 1 && (
+                                <div className="space-y-1">
+                                    <label className="text-xs font-medium text-text-dim">Carrera</label>
+                                    <GeistSelect
+                                        size="sm"
+                                        className="w-full"
+                                        placeholder="Todas las carreras"
+                                        value={filterCarreraId}
+                                        onChange={val => setFilterCarreraId(String(val))}
+                                    >
+                                        <option value="">Todas</option>
+                                        {carreras.map(c => (
+                                            <option key={c.idCarrera} value={c.idCarrera.toString()}>{c.carrera1}</option>
+                                        ))}
+                                    </GeistSelect>
+                                </div>
+                            )}
                         </div>
-                        <div className="space-y-1">
-                            <label className="text-[8px] font-semibold text-text-dim uppercase tracking-wider">Carrera</label>
-                            <select
-                                className="input-vercel !py-1.5 text-xs w-full"
-                                value={filterCarreraId}
-                                onChange={e => {
-                                    setFilterCarreraId(e.target.value);
-                                    setIsOpen(true);
-                                }}
-                            >
-                                <option value="">Todas</option>
-                                {carreras.map(c => (
-                                    <option key={c.idCarrera} value={c.idCarrera.toString()}>{c.carrera1}</option>
-                                ))}
-                            </select>
-                        </div>
-                    </div>
+                    )}
 
                     {/* Buscador y Selector 2-en-1 */}
                     <div className="space-y-1 relative" ref={containerRef}>
-                        <label className="text-[8px] font-semibold text-text-dim uppercase tracking-wider">
+                        <label className="text-xs font-medium text-text-dim">
                             Buscar y seleccionar persona
                         </label>
                         <div className="relative">
@@ -279,14 +298,14 @@ export const RecipientPicker: React.FC<RecipientPickerProps> = ({
                             </div>
                         </div>
 
-                        {/* Dropdown flotante 2 en 1 (Fondo 100% sólido) */}
+                        {/* Dropdown flotante 2 en 1 (Fondo 100% sólido, estilo GeistSelect) */}
                         {isOpen && (
-                            <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-zinc-950 border border-border-thin rounded-xl shadow-xl max-h-60 overflow-y-auto z-50 divide-y divide-border-thin animate-fade-in">
+                            <div className="absolute left-0 right-0 top-full mt-1.5 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl shadow-lg p-1.5 max-h-60 overflow-y-auto z-50 space-y-0.5 animate-fade-in">
                                 {searchError && (
-                                    <div className="p-3 text-[10px] text-error text-center">{searchError}</div>
+                                    <div className="p-3 text-xs text-error text-center">{searchError}</div>
                                 )}
                                 {!searchError && results.length === 0 ? (
-                                    <div className="p-3 text-[10px] text-text-dim text-center italic">
+                                    <div className="p-3 text-xs text-text-dim text-center">
                                         {searching ? "Buscando..." : "No se encontraron personas con esos filtros"}
                                     </div>
                                 ) : (
@@ -302,28 +321,20 @@ export const RecipientPicker: React.FC<RecipientPickerProps> = ({
                                                 onClick={() => {
                                                     add(p);
                                                     setIsOpen(false);
-                                                    setQuery(''); // Limpia el buscador para la siguiente selección
+                                                    setQuery('');
                                                 }}
-                                                className={`w-full flex items-center gap-3 px-3 py-2 text-left transition-colors cursor-pointer ${alreadyAdded || !selectable
+                                                className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-left transition-colors ${alreadyAdded || !selectable
                                                     ? 'opacity-45 cursor-not-allowed'
-                                                    : 'hover:bg-brand/5'
+                                                    : 'cursor-pointer hover:bg-slate-100 dark:hover:bg-zinc-900'
                                                     }`}
                                             >
-                                                <div className="w-6 h-6 rounded-full bg-brand/15 flex items-center justify-center text-[9px] font-semibold text-brand shrink-0">
-                                                    {p.nombre.charAt(0).toUpperCase()}
-                                                </div>
                                                 <div className="min-w-0 flex-1">
-                                                    <div className="text-xs font-semibold text-text-main truncate">{p.nombre}</div>
-                                                    <div className="text-[9px] text-text-dim font-mono truncate">
+                                                    <div className="text-xs font-medium text-text-main truncate">{p.nombre}</div>
+                                                    <div className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono truncate">
                                                         {p.email || (p.idUsuario ? 'Correo desde cuenta DOSIER' : 'Sin correo registrado')}
                                                     </div>
                                                 </div>
-                                                <div className="flex items-center gap-2 shrink-0">
-                                                    <span className="text-xs text-text-dim font-mono">
-                                                        {USER_TYPES.find(t => t.value === p.tipo)?.label ?? p.tipo}
-                                                    </span>
-                                                    {alreadyAdded && <CheckCircle2 size={13} className="text-emerald-500" />}
-                                                </div>
+                                                {alreadyAdded && <CheckCircle2 size={14} className="text-emerald-500 shrink-0" />}
                                             </button>
                                         );
                                     })
@@ -358,7 +369,7 @@ export const RecipientPicker: React.FC<RecipientPickerProps> = ({
                             <button
                                 type="button"
                                 onClick={() => onSelected([])}
-                                className="text-[8px] text-text-dim hover:text-error transition-colors px-1 cursor-pointer"
+                                className="text-xs font-medium text-text-dim hover:text-error transition-colors px-1 cursor-pointer"
                             >
                                 Limpiar todo
                             </button>

@@ -119,10 +119,10 @@ export const EmailHistoryDrawer: React.FC<EmailHistoryDrawerProps> = ({ historyH
                     {/* Sent content HTML preview */}
                     <div className="space-y-2">
                         <label className="section-label text-text-dim">Contenido HTML Enviado</label>
-                        <div className="bento-card static p-4 bg-white text-black rounded-xl max-h-96 overflow-y-auto border border-border-thin">
+                        <div className="bento-card static p-4 bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-200 rounded-xl max-h-96 overflow-y-auto border border-border-thin">
                             <div
                                 dangerouslySetInnerHTML={{ __html: sanitize(selectedHistoryLog.cuerpo) }}
-                                className="prose prose-sm text-black max-w-none font-sans"
+                                className="prose prose-sm dark:prose-invert text-slate-900 dark:text-zinc-200 max-w-none font-sans [&_p]:dark:text-zinc-200 [&_td]:dark:text-zinc-200 [&_strong]:dark:text-zinc-100 [&_h1]:dark:text-zinc-100 [&_h2]:dark:text-zinc-100 [&_h3]:dark:text-zinc-100"
                             />
                         </div>
                     </div>

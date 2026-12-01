@@ -197,7 +197,7 @@ export const RevisionCurricularPage: React.FC = () => {
                 docSnapshot={data.docSnapshot}
                 existingComments={commentsState.comments}
                 canAudit={isAuditActive}
-                hidden={layout.isFinalizeModalOpen}
+                hidden={layout.isFinalizeModalOpen || layout.viewMode !== 'interactive'}
                 onSaveComment={commentsState.saveCommentForSection}
                 onNavigateToSection={(sectionKey) => {
                     if (layout.viewMode !== 'interactive') {

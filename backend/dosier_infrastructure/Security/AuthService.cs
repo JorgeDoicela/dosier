@@ -449,9 +449,6 @@ public class AuthService : IAuthService
     public Task<PasswordRecoveryValidationResult> ValidatePasswordRecoveryTokenAsync(string plainToken, string? ipAddress)
         => _passwordRecoveryService.ValidatePasswordRecoveryTokenAsync(plainToken, ipAddress);
 
-    public Task<bool> ChangePasswordAsync(int idUsuario, string currentPassword, string newPassword)
-        => _passwordRecoveryService.ChangePasswordAsync(idUsuario, currentPassword, newPassword);
-
     public Task<bool> RevertSuspiciousPasswordChangeAsync(string plainToken, string newPassword, string? ipAddress)
         => _passwordRecoveryService.RevertSuspiciousPasswordChangeAsync(plainToken, newPassword, ipAddress);
 

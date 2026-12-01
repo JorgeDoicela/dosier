@@ -198,12 +198,65 @@ export const CurriculumOutlineEditor = forwardRef<CurriculumOutlineEditorHandle,
         redo: handleRedo
     }));
 
+    const moveCaretToEnd = (target: HTMLElement) => {
+        const sel = window.getSelection();
+        if (!sel) return;
+        const range = document.createRange();
+        range.selectNodeContents(target);
+        range.collapse(false);
+        sel.removeAllRanges();
+        sel.addRange(range);
+    };
+
+    const resolveCurrentLineNode = (editorEl: HTMLDivElement): ChildNode | null => {
+        const sel = window.getSelection();
+        if (!sel || !sel.focusNode || !editorEl.contains(sel.focusNode)) return null;
+        if (sel.focusNode === editorEl) {
+            const idx = Math.max(0, sel.focusOffset - 1);
+            return editorEl.childNodes[idx] ?? null;
+        }
+        let node: Node | null = sel.focusNode;
+        while (node && node.parentNode !== editorEl) {
+            node = node.parentNode;
+        }
+        return node as ChildNode | null;
+    };
+
+    /**
+     * Inserta un nuevo bloque de línea respetando el texto previo:
+     * si la línea actual tiene contenido, crea el nuevo bloque debajo (salto de línea);
+     * si la línea actual está vacía, la reutiliza.
+     */
+    const insertBlockLine = (nextDiv: HTMLDivElement, caretTarget: HTMLElement = nextDiv) => {
+        const editorEl = editorDivRef.current;
+        if (!editorEl) return;
+        editorEl.focus();
+
+        const currentNode = resolveCurrentLineNode(editorEl);
+        if (currentNode) {
+            const lineText = (currentNode.textContent || '').replace(/\u00A0/g, '').trim();
+            if (!lineText) {
+                currentNode.replaceWith(nextDiv);
+            } else {
+                currentNode.after(nextDiv);
+            }
+        } else {
+            const editorText = (editorEl.textContent || '').replace(/\u00A0/g, '').trim();
+            if (!editorText) {
+                editorEl.innerHTML = '';
+            }
+            editorEl.appendChild(nextDiv);
+        }
+
+        moveCaretToEnd(caretTarget);
+        handleInput();
+    };
+
     /**
      * Inserta un nuevo Tema Principal formateado automáticamente en negrita
      */
     const handleInsertTheme = () => {
         if (disabled || !editorDivRef.current) return;
-        editorDivRef.current.focus();
 
         const currentText = htmlToText(editorDivRef.current.innerHTML);
         const lines = currentText.split('\n');
@@ -216,9 +269,13 @@ export const CurriculumOutlineEditor = forwardRef<CurriculumOutlineEditorHandle,
             }
         });
         const nextTheme = maxTheme > 0 ? maxTheme + 1 : 1;
-        const themeHtml = `<div><b>Tema ${nextTheme}: </b>&nbsp;</div>`;
-        document.execCommand('insertHTML', false, themeHtml);
-        handleInput();
+
+        const lineDiv = document.createElement('div');
+        const boldEl = document.createElement('b');
+        boldEl.textContent = `Tema ${nextTheme}: \u00A0`;
+        lineDiv.appendChild(boldEl);
+
+        insertBlockLine(lineDiv, boldEl);
     };
 
     /**
@@ -226,7 +283,6 @@ export const CurriculumOutlineEditor = forwardRef<CurriculumOutlineEditorHandle,
      */
     const handleInsertSubtopic = () => {
         if (disabled || !editorDivRef.current) return;
-        editorDivRef.current.focus();
 
         const currentText = htmlToText(editorDivRef.current.innerHTML);
         const lines = currentText.split('\n');
@@ -247,9 +303,10 @@ export const CurriculumOutlineEditor = forwardRef<CurriculumOutlineEditorHandle,
         });
 
         const nextNum = `${activeMajor}.${lastMinor + 1}`;
-        const subHtml = `<div>${nextNum} &nbsp;</div>`;
-        document.execCommand('insertHTML', false, subHtml);
-        handleInput();
+        const lineDiv = document.createElement('div');
+        lineDiv.textContent = `${nextNum} \u00A0`;
+
+        insertBlockLine(lineDiv);
     };
 
     /**
@@ -288,18 +345,26 @@ export const CurriculumOutlineEditor = forwardRef<CurriculumOutlineEditorHandle,
             const subMatch = clean.match(/^(\d+)\.(\d+)([\s:.\-]+)?(.*)$/);
             if (subMatch) {
                 const [, major, minor, , content] = subMatch;
+                e.preventDefault();
                 // Si la línea estaba vacía (solo el prefijo "1.2"), salir de la lista
                 if (!content.trim()) {
-                    e.preventDefault();
-                    document.execCommand('insertHTML', false, '<div><br></div>');
-                    handleInput();
+                    const currentNode = editorDivRef.current ? resolveCurrentLineNode(editorDivRef.current) : null;
+                    const emptyDiv = document.createElement('div');
+                    emptyDiv.innerHTML = '<br>';
+                    if (currentNode) {
+                        currentNode.replaceWith(emptyDiv);
+                        moveCaretToEnd(emptyDiv);
+                        handleInput();
+                    } else {
+                        insertBlockLine(emptyDiv);
+                    }
                     return;
                 }
 
-                e.preventDefault();
                 const nextMinor = parseInt(minor, 10) + 1;
-                document.execCommand('insertHTML', false, `<div>${major}.${nextMinor} &nbsp;</div>`);
-                handleInput();
+                const nextDiv = document.createElement('div');
+                nextDiv.textContent = `${major}.${nextMinor} \u00A0`;
+                insertBlockLine(nextDiv);
                 return;
             }
 
@@ -308,8 +373,9 @@ export const CurriculumOutlineEditor = forwardRef<CurriculumOutlineEditorHandle,
             if (themeMatch) {
                 e.preventDefault();
                 const themeNum = themeMatch[1] || String(unitNumber);
-                document.execCommand('insertHTML', false, `<div>${themeNum}.1 &nbsp;</div>`);
-                handleInput();
+                const nextDiv = document.createElement('div');
+                nextDiv.textContent = `${themeNum}.1 \u00A0`;
+                insertBlockLine(nextDiv);
                 return;
             }
         }
@@ -345,6 +411,7 @@ export const CurriculumOutlineEditor = forwardRef<CurriculumOutlineEditorHandle,
                     {/* Botón Insertar Tema */}
                     <button
                         type="button"
+                        onMouseDown={e => e.preventDefault()}
                         onClick={handleInsertTheme}
                         disabled={disabled}
                         className="px-2.5 py-1 rounded-md text-xs font-semibold bg-white dark:bg-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-700 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-700 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-2xs"
@@ -357,6 +424,7 @@ export const CurriculumOutlineEditor = forwardRef<CurriculumOutlineEditorHandle,
                     {/* Botón Insertar Subtema */}
                     <button
                         type="button"
+                        onMouseDown={e => e.preventDefault()}
                         onClick={handleInsertSubtopic}
                         disabled={disabled}
                         className="px-2.5 py-1 rounded-md text-xs font-semibold bg-white dark:bg-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-700 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-700 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-2xs"

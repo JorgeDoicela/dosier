@@ -260,7 +260,6 @@ Gestión de autenticación, JIT provisioning, SSO Microsoft y ciclo de vida de c
 | `GET` / `POST` | `/validate-sso` | Autenticado | Validación de vigencia del token de sesión federada. |
 | `POST`| `/recuperar-contrasenia` | **Público** | Emite solicitud de recuperación de clave institucional (cédula o correo). |
 | `POST`| `/ver-contrasenia` | **Público** | Valida el token de un solo uso para recuperación. |
-| `POST`| `/cambiar-contrasenia` | Autenticado | Cambio voluntario de contraseña por parte del usuario con sesión activa. |
 | `POST`| `/revertir-contrasenia-alerta`| **Público** | Reversión de emergencia ante sospecha de compromiso de cuenta institucional. |
 | `POST`| `/restablecer-contrasenia-recuperacion` | **Público** | Establecimiento definitivo de nueva contraseña mediante token de recuperación. |
 

@@ -35,6 +35,7 @@ const EmailEnginePage: React.FC = () => {
     }, [searchParams]);
 
     const handleTabChange = (tab: 'send' | 'templates' | 'history') => {
+        if (tab === 'templates' && !scope.canManageTemplates) return;
         setActiveTab(tab);
         setSearchParams(prev => {
             const next = new URLSearchParams(prev);
@@ -80,6 +81,13 @@ const EmailEnginePage: React.FC = () => {
         }
     }, [activeTab, fetchHistory]);
 
+    // Si el rol no puede gestionar plantillas y llega por URL a ?tab=plantillas, regresar a Redactar
+    useEffect(() => {
+        if (!loading && !scope.canManageTemplates && activeTab === 'templates') {
+            setActiveTab('send');
+        }
+    }, [loading, scope.canManageTemplates, activeTab]);
+
     return (
         <main className="flex-1 bg-bg-deep p-4 md:p-10 overflow-y-auto">
             <div className="max-w-[1600px] mx-auto">
@@ -95,18 +103,6 @@ const EmailEnginePage: React.FC = () => {
                     }
                 />
 
-                {!loading && !scope.isGlobalScope && (
-                    <div className="mb-5 flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-zinc-400">
-                        <span className="w-2 h-2 rounded-full bg-[#0070f3] shrink-0" />
-                        <span className="font-semibold text-slate-800 dark:text-zinc-200">Alcance de Coordinación de Carrera:</span>
-                        <span>
-                            {scope.allowedCarreras.length > 0
-                                ? scope.allowedCarreras.map(c => c.carrera1).join(', ')
-                                : 'Sin carreras activas asignadas'}
-                        </span>
-                    </div>
-                )}
-
                 {/* Pestañas sobre Riel Plano Modern Enterprise Docs */}
                 <div className="border-b border-slate-200 dark:border-zinc-800 mb-6">
                     <nav className="-mb-px flex items-center gap-6 overflow-x-auto overflow-y-hidden no-scrollbar" aria-label="Secciones de correos">
@@ -121,17 +117,19 @@ const EmailEnginePage: React.FC = () => {
                             <Send size={13} />
                             <span>Redactar</span>
                         </button>
-                        <button
-                            type="button"
-                            onClick={() => handleTabChange('templates')}
-                            className={`pb-2.5 pt-1 px-0.5 text-xs transition-colors cursor-pointer border-b-2 flex items-center gap-2 whitespace-nowrap ${activeTab === 'templates'
-                                ? 'border-[#0070f3] text-[#0070f3] dark:text-blue-400 dark:border-blue-400 font-semibold'
-                                : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 font-medium'
-                                }`}
-                        >
-                            <Layers size={13} />
-                            <span>Plantillas</span>
-                        </button>
+                        {scope.canManageTemplates && (
+                            <button
+                                type="button"
+                                onClick={() => handleTabChange('templates')}
+                                className={`pb-2.5 pt-1 px-0.5 text-xs transition-colors cursor-pointer border-b-2 flex items-center gap-2 whitespace-nowrap ${activeTab === 'templates'
+                                    ? 'border-[#0070f3] text-[#0070f3] dark:text-blue-400 dark:border-blue-400 font-semibold'
+                                    : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 font-medium'
+                                    }`}
+                            >
+                                <Layers size={13} />
+                                <span>Plantillas</span>
+                            </button>
+                        )}
                         <button
                             type="button"
                             onClick={() => handleTabChange('history')}
@@ -157,7 +155,7 @@ const EmailEnginePage: React.FC = () => {
                     <div className="animate-fade-up [animation-delay:100ms]">
                         {/* TAB 1: REDACTAR CORREO */}
                         {activeTab === 'send' && (
-                            <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
+                            <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] gap-6 items-start">
                                 <EmailComposerSection
                                     composer={composerHook}
                                     scope={scope}
@@ -180,7 +178,7 @@ const EmailEnginePage: React.FC = () => {
                         )}
 
                         {/* TAB 2: GESTIÓN DE PLANTILLAS */}
-                        {activeTab === 'templates' && (
+                        {activeTab === 'templates' && scope.canManageTemplates && (
                             <EmailTemplatesSection
                                 templates={templates}
                                 canManageTemplates={scope.canManageTemplates}

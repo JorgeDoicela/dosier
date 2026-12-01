@@ -49,7 +49,7 @@ export const PeaCareerOutcomesSection: React.FC<PeaCareerOutcomesSectionProps> =
     const idAsignatura = Number(data.IdAsignatura ?? data.id_asignatura ?? 0) || null;
 
     const [catalogo, setCatalogo] = useState<RdasOficialesPeaResponse | null>(null);
-    const [showCatalogo, setShowCatalogo] = useState(true);
+    const [showCatalogo, setShowCatalogo] = useState(false);
 
     useEffect(() => {
         if (!idCarrera || idCarrera <= 0) return;
@@ -69,12 +69,12 @@ export const PeaCareerOutcomesSection: React.FC<PeaCareerOutcomesSectionProps> =
 
     const rdasOficiales = catalogo?.resultados ?? [];
 
-    const insertarEnEditor = (items: RdaOficialPeaItem[]) => {
+    const insertarEnEditor = (items: RdaOficialPeaItem[], mode: 'replace' | 'append' = 'replace') => {
         if (readOnly || items.length === 0) return;
         const html = buildRdasHtml(items);
         window.dispatchEvent(
             new CustomEvent('dosier:hydrate-richtext', {
-                detail: { field: 'RdaCarrera', html }
+                detail: { field: 'RdaCarrera', html, mode }
             })
         );
     };
@@ -88,7 +88,7 @@ export const PeaCareerOutcomesSection: React.FC<PeaCareerOutcomesSectionProps> =
             {/* Referencia Oficial de Carrera (administrada por Coordinación de Carrera) */}
             {rdasOficiales.length > 0 && (
                 <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 overflow-hidden">
-                    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-zinc-50 dark:bg-zinc-900 border-b border-slate-200/90 dark:border-zinc-800">
+                    <div className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-zinc-50 dark:bg-zinc-900 ${showCatalogo ? 'border-b border-slate-200/90 dark:border-zinc-800' : ''}`}>
                         <div className="space-y-0.5">
                             <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
                                 Resultados de aprendizaje de la carrera — {catalogo?.nombre_carrera}
@@ -99,10 +99,10 @@ export const PeaCareerOutcomesSection: React.FC<PeaCareerOutcomesSectionProps> =
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                            {!readOnly && (
+                            {!readOnly && showCatalogo && (
                                 <button
                                     type="button"
-                                    onClick={() => insertarEnEditor(rdasOficiales)}
+                                    onClick={() => insertarEnEditor(rdasOficiales, 'replace')}
                                     className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-[#005bb5] transition-colors cursor-pointer"
                                 >
                                     Insertar todos
@@ -133,6 +133,15 @@ export const PeaCareerOutcomesSection: React.FC<PeaCareerOutcomesSectionProps> =
                                             {rda.descripcion}
                                         </p>
                                     </div>
+                                    {!readOnly && (
+                                        <button
+                                            type="button"
+                                            onClick={() => insertarEnEditor([rda], 'append')}
+                                            className="shrink-0 self-start px-2.5 py-1 text-xs font-medium rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:border-[#0070f3] hover:text-[#0070f3] dark:hover:border-blue-400 dark:hover:text-blue-400 transition-colors cursor-pointer"
+                                        >
+                                            Insertar
+                                        </button>
+                                    )}
                                 </li>
                             ))}
                         </ul>

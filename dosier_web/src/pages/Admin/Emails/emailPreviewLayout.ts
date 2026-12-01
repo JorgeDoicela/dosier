@@ -130,8 +130,10 @@ export function renderMasterLayoutPreview(params: MasterPreviewParams): string {
         extraData
     } = params;
 
-    const logoIstpet = `${origin.replace(/\/$/, '')}${import.meta.env.BASE_URL}logo_istpet_negro.png`;
-    const logoDosier = `${origin.replace(/\/$/, '')}${import.meta.env.BASE_URL}logo_negro.png`;
+    const logoIstpetLight = `${origin.replace(/\/$/, '')}${import.meta.env.BASE_URL}logo_istpet_negro.png`;
+    const logoDosierLight = `${origin.replace(/\/$/, '')}${import.meta.env.BASE_URL}logo_negro.png`;
+    const logoIstpetDark = `${origin.replace(/\/$/, '')}${import.meta.env.BASE_URL}logo_istpet_blanco.png`;
+    const logoDosierDark = `${origin.replace(/\/$/, '')}${import.meta.env.BASE_URL}logo_blanco.png`;
     const bodyContent = extractInnerContent(innerBodyHtml);
     const anio = new Date().getFullYear();
 
@@ -140,8 +142,8 @@ export function renderMasterLayoutPreview(params: MasterPreviewParams): string {
             .map(
                 ([key, value]) => `
             <tr>
-                <td style="padding: 8px 0; color: #666666; width: 35%; vertical-align: top; border-bottom: 1px solid #fafafa; font-family: Segoe UI, Arial, sans-serif; font-size: 13px;">${escapeAttr(key)}:</td>
-                <td style="padding: 8px 0; color: #000000; font-weight: 500; vertical-align: top; border-bottom: 1px solid #fafafa; font-family: Segoe UI, Arial, sans-serif; font-size: 13px;">${escapeHtml(value)}</td>
+                <td class="email-extra-key">${escapeAttr(key)}:</td>
+                <td class="email-extra-val">${escapeHtml(value)}</td>
             </tr>`
             )
             .join('')
@@ -150,8 +152,8 @@ export function renderMasterLayoutPreview(params: MasterPreviewParams): string {
     const extraBlock =
         extraRows.length > 0
             ? `
-                    <div style="margin: 28px 0; background-color: #fafafa; border-radius: 8px; padding: 18px 20px; border: 1px solid #eaeaea; font-family: Segoe UI, Arial, sans-serif;">
-                        <h3 style="margin: 0 0 12px 0; font-size: 11px; color: #666666; text-transform: uppercase; letter-spacing: 1px; font-weight: 600;">Detalles de la Notificación</h3>
+                    <div class="email-extra-box">
+                        <h3 class="email-extra-title">Detalles de la Notificación</h3>
                         <table width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size: 13px;">
                             ${extraRows}
                         </table>
@@ -161,7 +163,7 @@ export function renderMasterLayoutPreview(params: MasterPreviewParams): string {
     const actionBlock = actionUrl
         ? `
                     <div style="text-align: center; margin: 32px 0 28px 0;">
-                        <a href="${escapeAttr(actionUrl)}" style="background-color: #000000; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 6px; font-weight: 500; font-size: 14px; display: inline-block; font-family: Segoe UI, Arial, sans-serif;">VER DETALLES EN DOSIER</a>
+                        <a href="${escapeAttr(actionUrl)}" class="email-action-btn">VER DETALLES EN DOSIER</a>
                     </div>`
         : '';
 
@@ -172,36 +174,113 @@ export function renderMasterLayoutPreview(params: MasterPreviewParams): string {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>${escapeAttr(title)}</title>
 <style>
+:root {
+    --email-bg: #ffffff;
+    --email-surface: #fafafa;
+    --email-border: #eaeaea;
+    --email-row-border: #f0f0f0;
+    --email-text-strong: #000000;
+    --email-text-body: #333333;
+    --email-text-muted: #666666;
+    --email-text-subtle: #888888;
+    --email-btn-bg: #000000;
+    --email-btn-fg: #ffffff;
+    --email-link: #0070f3;
+}
+html[data-theme="dark"] {
+    color-scheme: dark;
+    --email-bg: #131720;
+    --email-surface: #181d27;
+    --email-border: #222938;
+    --email-row-border: #222938;
+    --email-text-strong: #f2f4f7;
+    --email-text-body: #d0d5dd;
+    --email-text-muted: #98a2b3;
+    --email-text-subtle: #98a2b3;
+    --email-btn-bg: #0070f3;
+    --email-btn-fg: #ffffff;
+    --email-link: #60a5fa;
+}
 body, table, td, p, a, div, span, h1, h2, h3 { font-family: Segoe UI, Arial, sans-serif !important; }
+html, body { margin: 0; padding: 0; background-color: var(--email-bg); color: var(--email-text-body); transition: background-color 0.2s ease, color 0.2s ease; }
+.email-shell, .email-table { width: 100%; background-color: var(--email-bg); transition: background-color 0.2s ease; }
+.logo-dark { display: none !important; }
+.logo-light { display: block !important; }
+html[data-theme="dark"] .logo-light { display: none !important; }
+html[data-theme="dark"] .logo-dark { display: block !important; }
+.email-brand-title { color: var(--email-text-strong); margin: 0; font-size: 15px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; text-align: center; }
+.email-brand-subtitle { color: var(--email-text-muted); margin: 6px 0 0; font-size: 10px; font-weight: 500; letter-spacing: 0.5px; text-transform: uppercase; text-align: center; }
+.email-greeting { color: var(--email-text-strong); font-size: 20px; margin: 0 0 16px; font-weight: 600; }
+.email-body-content { color: var(--email-text-body); font-size: 14px; line-height: 1.6; margin: 0 0 20px; }
+.email-body-content a { color: var(--email-link); }
+html[data-theme="dark"] .email-body-content,
+html[data-theme="dark"] .email-body-content p,
+html[data-theme="dark"] .email-body-content div,
+html[data-theme="dark"] .email-body-content span,
+html[data-theme="dark"] .email-body-content li,
+html[data-theme="dark"] .email-body-content td { color: var(--email-text-body) !important; }
+html[data-theme="dark"] .email-body-content strong,
+html[data-theme="dark"] .email-body-content b,
+html[data-theme="dark"] .email-body-content h1,
+html[data-theme="dark"] .email-body-content h2,
+html[data-theme="dark"] .email-body-content h3 { color: var(--email-text-strong) !important; }
+html[data-theme="dark"] .email-body-content a { color: var(--email-link) !important; }
+html[data-theme="dark"] .email-body-content [style*="background-color: #fafafa"],
+html[data-theme="dark"] .email-body-content [style*="background-color:#fafafa"],
+html[data-theme="dark"] .email-body-content [style*="background: #fafafa"],
+html[data-theme="dark"] .email-body-content [style*="background:#fafafa"],
+html[data-theme="dark"] .email-body-content [style*="background-color: #f9fafb"],
+html[data-theme="dark"] .email-body-content [style*="background-color: #ffffff"],
+html[data-theme="dark"] .email-body-content [style*="background-color:#ffffff"] {
+    background-color: var(--email-surface) !important;
+    border-color: var(--email-border) !important;
+}
+.email-extra-box { margin: 28px 0; background-color: var(--email-surface); border-radius: 8px; padding: 18px 20px; border: 1px solid var(--email-border); }
+.email-extra-title { margin: 0 0 12px 0; font-size: 11px; color: var(--email-text-muted); text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
+.email-extra-key { padding: 8px 0; color: var(--email-text-muted); width: 35%; vertical-align: top; border-bottom: 1px solid var(--email-row-border); font-size: 13px; }
+.email-extra-val { padding: 8px 0; color: var(--email-text-strong); font-weight: 500; vertical-align: top; border-bottom: 1px solid var(--email-row-border); font-size: 13px; }
+.email-action-btn { background-color: var(--email-btn-bg); color: var(--email-btn-fg) !important; padding: 12px 28px; text-decoration: none; border-radius: 6px; font-weight: 500; font-size: 14px; display: inline-block; }
+.email-help-note { color: var(--email-text-subtle); font-size: 12px; line-height: 1.5; margin: 28px 0 0; }
+.email-footer-sig { margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--email-border); }
+.email-footer-inst { color: var(--email-text-strong); font-size: 13px; margin: 0 0 2px; font-weight: 600; }
+.email-footer-sub { color: var(--email-text-subtle); font-size: 11px; margin: 0; }
+.email-lopdp { margin-top: 20px; background-color: var(--email-surface); border-radius: 8px; padding: 14px; border: 1px solid var(--email-border); }
+.email-lopdp p { color: var(--email-text-muted); font-size: 10.5px; line-height: 1.6; margin: 0; }
 </style>
 </head>
-<body style="margin:0;padding:0;background-color:#fafafa;">
-<div style="background-color:#fafafa;padding:24px 12px;">
-<table align="center" border="0" cellpadding="0" cellspacing="0" width="560" style="max-width:560px;width:100%;background-color:#ffffff;border-radius:8px;border:1px solid #eaeaea;">
+<body>
+<div class="email-shell">
+<table align="center" border="0" cellpadding="0" cellspacing="0" width="100%" class="email-table">
 <tr>
 <td style="padding:32px 32px 12px 32px;">
 <table width="100%"><tr>
-<td align="left"><img src="${logoIstpet}" alt="ISTPET" height="38" style="display:block;border:0;"></td>
-<td align="right"><img src="${logoDosier}" alt="DOSIER" height="32" style="display:block;border:0;"></td>
+<td align="left">
+<img src="${logoIstpetLight}" alt="ISTPET" height="38" class="logo-light" style="border:0;">
+<img src="${logoIstpetDark}" alt="ISTPET" height="38" class="logo-dark" style="border:0;">
+</td>
+<td align="right">
+<img src="${logoDosierLight}" alt="DOSIER" height="32" class="logo-light" style="border:0;">
+<img src="${logoDosierDark}" alt="DOSIER" height="32" class="logo-dark" style="border:0;">
+</td>
 </tr></table>
 <div style="height:6px;">&nbsp;</div>
-<p style="color:#000;margin:0;font-size:15px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;text-align:center;">SISTEMA DOSIER</p>
-<p style="color:#666;margin:6px 0 0;font-size:10px;font-weight:500;letter-spacing:0.5px;text-transform:uppercase;text-align:center;">Sistema de Gestión Curricular · ISTPET</p>
+<p class="email-brand-title">SISTEMA DOSIER</p>
+<p class="email-brand-subtitle">Sistema de Gestión Curricular · ISTPET</p>
 </td>
 </tr>
 <tr>
 <td style="padding:24px 32px 32px 32px;">
-<h2 style="color:#000;font-size:20px;margin:0 0 16px;font-weight:600;">Hola ${escapeAttr(recipientName)},</h2>
-<div style="color:#333;font-size:14px;line-height:1.6;margin:0 0 20px;">${bodyContent}</div>
+<h2 class="email-greeting">Hola ${escapeAttr(recipientName)},</h2>
+<div class="email-body-content">${bodyContent}</div>
 ${extraBlock}
 ${actionBlock}
-<p style="color:#888;font-size:12px;line-height:1.5;margin:28px 0 0;">Si tiene alguna duda sobre esta notificación, puede responder directamente a este correo o contactarnos a través de nuestra plataforma institucional.</p>
-<div style="margin-top:32px;padding-top:20px;border-top:1px solid #eaeaea;">
-<p style="color:#000;font-size:13px;margin:0 0 2px;font-weight:600;">Tecnológico Traversari</p>
-<p style="color:#888;font-size:11px;margin:0;">Excelencia Académica y Tecnológica · ISTPET ${anio}</p>
+<p class="email-help-note">Si tiene alguna duda sobre esta notificación, puede responder directamente a este correo o contactarnos a través de nuestra plataforma institucional.</p>
+<div class="email-footer-sig">
+<p class="email-footer-inst">Tecnológico Traversari</p>
+<p class="email-footer-sub">Excelencia Académica y Tecnológica · ISTPET ${anio}</p>
 </div>
-<div style="margin-top:20px;background:#fafafa;border-radius:8px;padding:14px;border:1px solid #eaeaea;">
-<p style="color:#666;font-size:10.5px;line-height:1.6;margin:0;">Aviso de Protección de Datos (LOPDP): Sus datos personales son tratados exclusivamente para gestionar procesos curriculares y Programas de Estudio de Asignatura (PEA) en el sistema DOSIER del ISTPET.</p>
+<div class="email-lopdp">
+<p>Aviso de Protección de Datos (LOPDP): Sus datos personales son tratados exclusivamente para gestionar procesos curriculares y Programas de Estudio de Asignatura (PEA) en el sistema DOSIER del ISTPET.</p>
 </div>
 </td>
 </tr>
