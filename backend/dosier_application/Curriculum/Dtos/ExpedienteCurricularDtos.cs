@@ -63,7 +63,6 @@ namespace dosier_application.Curriculum.Dtos
         public int IdCarrera { get; set; }
         public string? NombreCarrera { get; set; }
         public int IdMalla { get; set; }
-        public string Version { get; set; } = "1.0";
         public string DescripcionGeneral { get; set; } = string.Empty;
         public bool Activo { get; set; } = true;
         public List<PerfilEgresoResultadoDto> Resultados { get; set; } = new List<PerfilEgresoResultadoDto>();

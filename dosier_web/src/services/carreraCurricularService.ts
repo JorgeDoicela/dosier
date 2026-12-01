@@ -69,7 +69,6 @@ export interface PerfilEgresoCarreraDto {
     id_carrera: number;
     nombre_carrera?: string;
     id_malla: number;
-    version: string;
     descripcion_general: string;
     activo: boolean;
     resultados: PerfilEgresoResultadoItem[];
@@ -148,7 +147,6 @@ export interface RdasOficialesPeaResponse {
 export interface GuardarPerfilEgresoPayload {
     id_carrera: number;
     id_malla: number;
-    version: string;
     descripcion_general: string;
     activo?: boolean;
 }

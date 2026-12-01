@@ -170,10 +170,6 @@ namespace dosier_application.Curriculum.Dtos
         [Range(1, int.MaxValue, ErrorMessage = "Debe especificar una malla válida.")]
         public int IdMalla { get; set; }
 
-        [Required(ErrorMessage = "La versión es obligatoria.")]
-        [MaxLength(20)]
-        public string Version { get; set; } = "1.0";
-
         [Required(ErrorMessage = "La descripción general del perfil de egreso es obligatoria.")]
         public string DescripcionGeneral { get; set; } = string.Empty;
 

@@ -134,7 +134,6 @@ namespace dosier_tests.Curriculum
                 Uuid = Guid.NewGuid().ToString(),
                 IdCarrera = 10,
                 IdMalla = 1,
-                Version = "1.0",
                 DescripcionGeneral = "Perfil TSDS",
                 Activo = true,
                 Resultados = new List<DocPerfilEgresoResultado>

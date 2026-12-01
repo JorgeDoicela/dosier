@@ -12,7 +12,6 @@ namespace dosier_domain.Curriculum.Entities
         public string Uuid { get; set; } = Guid.NewGuid().ToString();
         public int IdCarrera { get; set; }
         public int IdMalla { get; set; }
-        public string Version { get; set; } = "1.0";
         public string DescripcionGeneral { get; set; } = string.Empty;
         public bool Activo { get; set; } = true;
         public DateTime FechaRegistro { get; set; } = DateTime.UtcNow;

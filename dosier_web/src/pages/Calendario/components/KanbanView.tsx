@@ -54,7 +54,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
     hasCarreras = false,
 }) => {
     const { isAdmin } = useAuth();
-    const [scopeFilter, setScopeFilter] = useState<KanbanScopeFilter>('personal');
+    const [scopeFilter, setScopeFilter] = useState<KanbanScopeFilter>('todas');
 
     const { personalEvents, carreraEvents } = useMemo(() => {
         const personal: CalendarEventExtended[] = [];
@@ -79,9 +79,9 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
     }, [activeScope, personalEvents, carreraEvents]);
 
     const scopeOptions: { id: KanbanScopeFilter; label: string; count: number }[] = [
+        { id: 'todas', label: 'Todas', count: personalEvents.length + carreraEvents.length },
         { id: 'personal', label: 'Mis tareas', count: personalEvents.length },
         { id: 'carrera', label: 'De la carrera', count: carreraEvents.length },
-        { id: 'todas', label: 'Todas', count: personalEvents.length + carreraEvents.length },
     ];
 
     return (

@@ -10,15 +10,12 @@ SET FOREIGN_KEY_CHECKS = 0;
 SET SQL_SAFE_UPDATES = 0;
 
 -- =============================================================================
--- LIMPIEZA PREVIA (Tablas, Vistas y Triggers del módulo 'doc_')
+-- LIMPIEZA PREVIA (Tablas y Triggers del módulo 'doc_')
 -- =============================================================================
-
-DROP VIEW IF EXISTS v_doc_calendario_eventos;
 
 DROP TRIGGER IF EXISTS trg_doc_notif_uuid;
 DROP TRIGGER IF EXISTS trg_doc_usermeta_uuid;
 DROP TRIGGER IF EXISTS trg_doc_lopdp_auditoria_uuid;
-DROP TRIGGER IF EXISTS trg_doc_backup_logs_uuid;
 DROP TRIGGER IF EXISTS trg_doc_email_tpl_uuid;
 DROP TRIGGER IF EXISTS trg_doc_email_hist_uuid;
 DROP TRIGGER IF EXISTS trg_doc_cal_norm_uuid;
@@ -27,7 +24,6 @@ DROP TRIGGER IF EXISTS trg_doc_feedback_uuid;
 DROP TABLE IF EXISTS
     -- Grupo K (Seguridad, Notificaciones y Feedback)
     doc_feedback_reportes,
-    doc_backup_logs,
     doc_lopdp_auditoria_datos,
     doc_notificaciones,
     doc_usuarios_metadata,
@@ -51,25 +47,9 @@ DROP TABLE IF EXISTS
     doc_cowork_sesiones,
     doc_cowork_documentos,
 
-    -- Catálogos y Configuración adicionales
-    doc_config_workflow,
-
     -- Módulo Calendario (orden inverso por FK)
     doc_calendario_alertas_enviadas,
-    doc_calendario_eventos_normativos,
-
-    -- Tablas residuales históricas y modelos deprecados (limpieza total de desarrollo)
-    doc_bibliografia_proyecto,
-    doc_bibliografia_proyectos,
-    doc_objetivos_proyecto,
-    doc_proyecto_participantes,
-    doc_proyectos_carreras,
-    doc_trazabilidad_proyectos,
-    doc_cronograma,
-    doc_cronogramas,
-    doc_tipo_investigacion,
-    doc_proyectos,
-    documentos_adjuntos;
+    doc_calendario_eventos_normativos;
 
 -- =============================================================================
 -- SECCIÓN: AUDITORÍA ADMINISTRATIVA Y FORENSE (CACES/SENESCYT)
@@ -98,8 +78,7 @@ CREATE TABLE doc_audit_admin (
 CREATE TABLE doc_notificaciones (
     idNotificacion   INT          AUTO_INCREMENT PRIMARY KEY,
     uuid             VARCHAR(36)     NOT NULL,
-    idProyecto       INT          NULL,
-    idExpediente     INT          NULL         COMMENT 'Vínculo opcional al expediente curricular (PEA, Sílabo, Guías)',
+    idExpediente     INT          NULL         COMMENT 'Vínculo opcional al expediente curricular (PEA)',
     idPea            INT          NULL         COMMENT 'Vínculo opcional al PEA notificado',
     destinatario     INT(11)      NOT NULL,
     tipoDestinatario ENUM('Usuario','Profesor','Alumno') DEFAULT 'Usuario',
@@ -158,28 +137,10 @@ CREATE TABLE doc_lopdp_auditoria_datos (
     FOREIGN KEY (idUsuarioAfectado) REFERENCES usuarios(idUsuario) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='[LOPDP] Registro inalterable de acceso a datos sensibles (Auditoría CACES)';
 
-CREATE TABLE doc_backup_logs (
-    idBackup            INT           AUTO_INCREMENT PRIMARY KEY,
-    uuid                VARCHAR(36)   NOT NULL UNIQUE,
-    fechaBackup         TIMESTAMP     DEFAULT CURRENT_TIMESTAMP,
-    tipo                ENUM('Completo', 'BaseDatos', 'Archivos') NOT NULL,
-    destino             VARCHAR(255)  NOT NULL COMMENT 'Ej: Local, Google Drive, AWS S3, OneDrive',
-    nombreArchivo       VARCHAR(255)  NOT NULL COMMENT 'Nombre del archivo zip/sql de respaldo',
-    tamanioBytes        BIGINT        NOT NULL,
-    estado              ENUM('Exitoso', 'Fallido', 'En_Proceso') DEFAULT 'En_Proceso',
-    hashVerificacion    VARCHAR(64)   NULL COMMENT 'Hash SHA-256 para validación de integridad',
-    errorMensaje        TEXT          NULL,
-    ejecutadoPor        INT(11)       NULL COMMENT 'Usuario que inició el respaldo (NULL para automático/cron)',
-    FOREIGN KEY (ejecutadoPor) REFERENCES usuarios(idUsuario) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='[SEGURIDAD] Registro y trazabilidad de copias de seguridad (LOPDP Art. 47 & EGSI)';
-
 CREATE TRIGGER trg_doc_usermeta_uuid BEFORE INSERT ON doc_usuarios_metadata FOR EACH ROW
 SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
 
 CREATE TRIGGER trg_doc_lopdp_auditoria_uuid BEFORE INSERT ON doc_lopdp_auditoria_datos FOR EACH ROW
-SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
-
-CREATE TRIGGER trg_doc_backup_logs_uuid BEFORE INSERT ON doc_backup_logs FOR EACH ROW
 SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
 
 CREATE TABLE doc_password_recovery_tokens (
@@ -227,13 +188,6 @@ SET FOREIGN_KEY_CHECKS = 1;
 
 -- Configuración General Semilla
 INSERT INTO doc_config_general (Clave, Valor, Descripcion) VALUES
-('Backup.AutoSchedule',               '0 2 * * *',          'Frecuencia en formato CRON para el respaldo automático (Ej: todos los días a las 2:00 AM)'),
-('Backup.RetentionDays',              '30',                 'Cantidad de días que se conservarán las copias de seguridad locales'),
-('Backup.CloudBackupEnabled',         'false',              'Indica si se deben subir los respaldos a la nube configurada'),
-('Backup.DestinationPath',            'C:\\dosier_backups\\', 'Ruta local donde se almacenarán temporal o permanentemente los respaldos'),
-('Caces.AñoModelo',                    '2024',              'Año del modelo de evaluación CACES vigente.'),
-('Workflow.EstadosEditables',          'Borrador,En Corrección', 'Lista CSV de estados en los que un proyecto puede ser editado por su director.'),
-('Caces.RangosEvaluacion',           '[{"label":"Insatisfactorio","max":50,"badgeClass":"text-error bg-error/10 border-error/20"},{"label":"Poco Satisfactorio","max":70,"badgeClass":"text-warning bg-warning/10 border-warning/20"},{"label":"Satisfactorio","max":90,"badgeClass":"text-info bg-info/10 border-info/20"},{"label":"Excelente","max":100,"badgeClass":"text-success bg-success/10 border-success/20"}]', 'Rangos cualitativos y estilos visuales de calificación del CACES.'),
 ('DocumentMaintenance.RetentionDays', '1825',              'Cantidad de días de retención legal para evidencias físicas de documentos curriculares y PEA del CACES (por defecto 5 años / 1825 días).'),
 ('Theme.GlobalConfigJson', '{"colors":{"primary":"#222c57","secondary":"#c4a857","text":"#1a1a1a","tableHeaderBg":"#222c57","tableHeaderColor":"#ffffff","accent":"#9ad3de"},"typography":{"fontFamily":"\'Calibri\', \'Open Sans\', Arial, sans-serif","baseSize":"10pt","lineHeight":"1.4"},"layout":{"marginTop":"3cm","marginBottom":"2cm","marginLeft":"2cm","marginRight":"2cm","landscapeMarginTop":"1.8cm","landscapeMarginLeft":"1.2cm"},"brand":{"showCoverPage":true,"logoScale":"100%"}}', 'Diseño y branding global institucional (colores, márgenes, tipografía).');
 
@@ -269,8 +223,8 @@ CREATE TABLE doc_documentos_instancias (
     uuid                    VARCHAR(36)   NOT NULL UNIQUE COMMENT 'UUID público de la instancia',
     template_code           VARCHAR(100)  NOT NULL,
     template_version        INT           NOT NULL,
-    entity_uuid             VARCHAR(36)   NOT NULL        COMMENT 'UUID de la entidad a la que pertenece (Proyecto, Informe, etc)',
-    entity_type             VARCHAR(50)   NOT NULL DEFAULT 'Proyecto' COMMENT 'Tipo de entidad (Proyecto, Informe, etc)',
+    entity_uuid             VARCHAR(36)   NOT NULL        COMMENT 'UUID de la entidad a la que pertenece (PEA, Expediente, etc)',
+    entity_type             VARCHAR(50)   NOT NULL DEFAULT 'PEA' COMMENT 'Tipo de entidad (PEA, Expediente, etc)',
     titulo_instancia        VARCHAR(255)  NULL            COMMENT 'Título descriptivo para el usuario',
     estado                  INT           NOT NULL DEFAULT 1 COMMENT '1=Borrador, 2=EnRevision, 3=Finalizado, 4=Firmado',
     created_at              TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -355,7 +309,7 @@ CREATE TABLE doc_document_audit (
 CREATE TABLE doc_cowork_documentos (
     idDocumento       INT           AUTO_INCREMENT PRIMARY KEY,
     uuid              VARCHAR(100)  NOT NULL UNIQUE COMMENT 'UUID público del documento (puede incluir sufijo de sección: {uuid}_{CAMPO})',
-    entidadTipo       VARCHAR(50)   NOT NULL DEFAULT 'PROYECTO',
+    entidadTipo       VARCHAR(50)   NOT NULL DEFAULT 'PEA',
     entidadUuid       VARCHAR(100)  NOT NULL        COMMENT 'UUID de la entidad a la que pertenece este documento',
     campoNombre       VARCHAR(100)  NOT NULL        COMMENT 'Campo específico del formulario: antecedentes, metodologia, etc.',
     yjsState          LONGBLOB      NULL            COMMENT 'Snapshot binario del Yjs Doc (Base64). NULL si nunca fue editado.',
@@ -392,71 +346,8 @@ CREATE TABLE doc_cowork_updates (
     creadoEn          TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_doc_upd (documentoUuid)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='DOSIER CoWork — Historial de cambios para sincronización en tiempo real';
--- =============================================================================
--- SECCIÓN: DOSIER Workflow Engine — Configuración de Estados
--- =============================================================================
-
--- =============================================================================
--- MOTOR DE FLUJOS ADAPTABLE AL CACES
--- Esta tabla es la ÚNICA fuente de verdad para el comportamiento de cada estado.
--- Para agregar un nuevo estado normativo (ej: 'Pre-aprobado'), solo insertar aquí.
--- Para cambiar qué estados cuentan para carga horaria o informes, solo hacer
--- UPDATE aquí — sin redesplegar el backend.
--- =============================================================================
-CREATE TABLE doc_config_workflow (
-    idWorkflow              INT           AUTO_INCREMENT PRIMARY KEY,
-    estadoOrigen            VARCHAR(50)   NOT NULL     COMMENT 'Estado desde el que se puede ejecutar la transición',
-    estadoDestino           VARCHAR(50)   NOT NULL     COMMENT 'Estado al que se pasa tras la transición',
-    rolRequerido            VARCHAR(100)  NULL         COMMENT 'Rol que puede ejecutar esta transición (NULL = cualquier rol con acceso al proyecto)',
-    requiereObservacion     TINYINT(1)    NOT NULL DEFAULT 1 COMMENT '1 si el usuario debe escribir una justificación',
-    activo                  TINYINT(1)    NOT NULL DEFAULT 1,
-
-    -- ATRIBUTOS DE NEGOCIO DEL ESTADO DESTINO
-    -- Estas columnas centralizan la lógica que antes estaba quemada en 7+ archivos C#.
-    -- El WorkflowEngineService debe consultarlas en lugar de usar arrays hardcodeados.
-    contabilizaCargaHoraria TINYINT(1)    NOT NULL DEFAULT 0
-        COMMENT '1 si los proyectos en estadoDestino consumen horas del distributivo docente SIGAFI',
-    esEstadoFinal           TINYINT(1)    NOT NULL DEFAULT 0
-        COMMENT '1 si estadoDestino es un estado terminal (sin más transiciones salvo excepción)',
-
-    -- APARIENCIA EN LA INTERFAZ
-    -- Evita que el frontend tenga colores de estado quemados en TypeScript.
-    etiquetaUi              VARCHAR(80)   NULL         COMMENT 'Etiqueta legible para el usuario final en la UI',
-    colorHex                VARCHAR(7)    NULL         COMMENT 'Color hexadecimal para badges y filtros de la UI (ej: #3B82F6)',
-
-    UNIQUE KEY uk_origen_destino (estadoOrigen, estadoDestino)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-    COMMENT 'Motor de Flujos CACES — Única fuente de verdad para estados y sus atributos de negocio';
-
--- =============================================================================
--- SEED: Ciclo de vida completo del proyecto CACES
--- contabilizaCargaHoraria: 1 para estados activos (bloquea horas en SIGAFI)
--- esEstadoFinal:           1 para Finalizado, Rechazado, Anulado, Inconcluso
--- =============================================================================
---                                                                          contabiliza  esFinal   etiqueta              color
-INSERT INTO doc_config_workflow
-    (estadoOrigen,    estadoDestino,    rolRequerido,   requiereObservacion, contabilizaCargaHoraria, esEstadoFinal, etiquetaUi,      colorHex, activo)
-VALUES
--- Flujo principal de postulación
-('Borrador',         'Enviado',         NULL,             0,                   0,                       0,             'Enviado',        '#3B82F6', 1),
-('Enviado',          'En Revisión',     'DOSIER_ADMIN',   0,                   1,                       0,             'En Revisión',    '#F59E0B', 1),
-('Enviado',          'En Corrección',   'DOSIER_ADMIN',   1,                   0,                       0,             'En Corrección',  '#F97316', 1),
-('En Revisión',      'Aprobado',        'DOSIER_ADMIN',   1,                   1,                       0,             'Aprobado',       '#10B981', 1),
-('En Revisión',      'Rechazado',       'DOSIER_ADMIN',   1,                   0,                       1,             'Rechazado',      '#EF4444', 1),
-('En Revisión',      'En Corrección',   'DOSIER_ADMIN',   1,                   0,                       0,             'En Corrección',  '#F97316', 1),
-('En Corrección',    'Enviado',         NULL,             0,                   0,                       0,             'Enviado',        '#3B82F6', 1),
--- Paso a ejecución
-('Aprobado',         'En Ejecución',    'DOSIER_ADMIN',   0,                   1,                       0,             'En Ejecución',   '#8B5CF6', 1),
--- Cierre del proyecto
-('En Ejecución',     'Finalizado',      'DOSIER_ADMIN',   1,                   0,                       1,             'Finalizado',     '#059669', 1),
-('En Ejecución',     'Inconcluso',      'DOSIER_ADMIN',   1,                   0,                       1,             'Inconcluso',     '#6B7280', 1),
--- Anulación desde cualquier estado pre-ejecución
-('Borrador',         'Anulado',         'DOSIER_ADMIN',   1,                   0,                       1,             'Anulado',        '#94A3B8', 1),
-('Enviado',          'Anulado',         'DOSIER_ADMIN',   1,                   0,                       1,             'Anulado',        '#94A3B8', 1),
-('En Revisión',      'Anulado',         'DOSIER_ADMIN',   1,                   0,                       1,             'Anulado',        '#94A3B8', 1);
-
 -- ═══════════════════════════════════════════════════════════════════
--- DOSIER CoWork — Coordinación Team Pulse & Colaboración Premium
+-- DOSIER CoWork — Coordinación Team Pulse & Colaboración
 -- ═══════════════════════════════════════════════════════════════════
 
 -- Metadatos de Secciones (Estado y Progreso)
@@ -685,42 +576,8 @@ BEFORE INSERT ON doc_calendario_eventos_normativos FOR EACH ROW
 SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
 
 -- =============================================================================
--- VISTA AGREGADORA: v_doc_calendario_eventos
--- =============================================================================
-
-CREATE OR REPLACE VIEW v_doc_calendario_eventos AS
-
--- 1. Hitos normativos e individuales (doc_calendario_eventos_normativos)
-SELECT
-    CONCAT('NORM-', idEvento)               AS idEventoCalendario,
-    uuid,
-    titulo,
-    descripcion,
-    IF(tipoEvento IN ('Normativo','Academico','Institucional','Feriado'), 'Normativo', 'Personal') AS categoriaGlobal,
-    tipoEvento                              AS subcategoria,
-    fechaInicio,
-    fechaFin,
-    esTodoElDia,
-    colorHex,
-    NULL                                    AS idEntidadOrigen,
-    NULL                                    AS uuidEntidadOrigen,
-    'CALENDARIO_NORMATIVO'                  AS tipoEntidadOrigen,
-    urlAccion,
-    rolesVisibles,
-    idCarrera,
-    activo,
-    esPrivado,
-    prioridad,
-    estado,
-    creadoPor,
-    alertaDias,
-    recurrenciaAnual
-FROM doc_calendario_eventos_normativos;
-
-
--- =============================================================================
--- SEMILLAS: Eventos Normativos CACES 2025-2026 (referencia inicial)
--- Actualizar desde /parametros-normativos cuando el CACES publique cambios.
+-- SEMILLAS: Eventos Normativos CACES (referencia inicial ISTPET)
+-- Actualizar desde /calendario cuando el CACES publique cambios.
 -- =============================================================================
 
 INSERT INTO doc_calendario_eventos_normativos
@@ -730,30 +587,16 @@ VALUES
 (
     UUID(),
     'Ventana de Autoevaluación Institucional CACES',
-    'Período en que los IST completan la autoevaluación interna para el proceso de acreditación CACES 2025-2026. Asegurar que todos los proyectos y evidencias estén actualizados en DOSIER.',
-    'Normativo', '2025-09-01', '2025-09-30', 1,
-    NULL, 'SIIES', '/analiticas', '#1E3A8A', 14, 1
-),
-(
-    UUID(),
-    'Plazo límite carga masiva SIIES — Indicadores I+D',
-    'Fecha de corte para la subida de evidencias estructuradas (CSV) a la plataforma SIIES del CACES. Exportar reportes desde Analíticas antes de esta fecha.',
-    'Normativo', '2025-10-15', NULL, 1,
-    'DOSIER_ADMIN', 'SIIES', '/analiticas', '#DC2626', 30, 1
-),
-(
-    UUID(),
-    'Inicio del Período Académico 2025-2026 II',
-    'Apertura del segundo período académico. Los docentes deben registrar su distributivo y horas de gestión documental asignadas.',
-    'Academico', '2025-10-01', NULL, 1,
-    NULL, 'DISTRIBUTIVO', '/documentacion', '#0891B2', 7, 1
+    'Período en que el ISTPET consolida los PEA aprobados y evidencias curriculares para el proceso de acreditación CACES.',
+    'Normativo', '2026-09-01', '2026-09-30', 1,
+    NULL, 'PEA', '/dashboard', '#1E3A8A', 14, 1
 ),
 (
     UUID(),
     'Evaluación Externa CACES — Visita de Pares',
-    'Período estimado de la visita de evaluadores externos del CACES. Todas las evidencias deben estar firmadas digitalmente y disponibles en DOSIER.',
-    'Normativo', '2026-03-01', '2026-03-15', 1,
-    NULL, 'SIIES', '/analiticas', '#7C3AED', 45, 1
+    'Período de verificación de pares evaluadores del CACES. Todos los PEA deben contar con firmas digitales y código QR vigentes en DOSIER.',
+    'Normativo', '2026-11-01', '2026-11-15', 1,
+    NULL, 'PEA', '/dashboard', '#7C3AED', 30, 1
 );
 
 -- Índices para rendimiento del módulo de calendario

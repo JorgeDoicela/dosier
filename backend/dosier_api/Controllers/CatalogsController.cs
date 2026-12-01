@@ -78,13 +78,5 @@ namespace dosier_api.Controllers
             if (result == null) return NotFound();
             return Ok(result);
         }
-
-        [HttpGet("workflow/estados")]
-        [AllowAnonymous]
-        public async Task<IActionResult> GetEstadosConfig()
-        {
-            var estados = await _catalogsService.GetEstadosConfigAsync();
-            return Ok(estados);
-        }
     }
 }

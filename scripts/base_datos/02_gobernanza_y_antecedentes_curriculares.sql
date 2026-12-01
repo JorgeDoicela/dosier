@@ -27,7 +27,6 @@ DROP TRIGGER IF EXISTS trg_doc_autoridades_curriculares_uuid;
 
 DROP TABLE IF EXISTS
     doc_autoridades_curriculares,
-    doc_expediente_asignaciones,
     doc_asignatura_resultado_perfil,
     doc_perfil_egreso_resultados,
     doc_perfiles_egreso,
@@ -111,7 +110,6 @@ CREATE TABLE doc_perfiles_egreso (
     uuid                    VARCHAR(36)     NOT NULL UNIQUE,
     idCarrera               INT(11)         NOT NULL,
     idMalla                 INT(11)         NOT NULL,
-    version                 VARCHAR(20)     NOT NULL DEFAULT '1.0',
     descripcionGeneral      TEXT            NOT NULL,
     activo                  TINYINT(1)      NOT NULL DEFAULT 1,
     fechaRegistro           TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -195,18 +193,6 @@ CREATE TABLE doc_expedientes_curriculares (
 CREATE TRIGGER trg_doc_expedientes_curriculares_uuid BEFORE INSERT ON doc_expedientes_curriculares FOR EACH ROW
 SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
 
--- Mapeo de asignaciones docentes y paralelos al expediente de la asignatura (Asignatura Compartida)
-CREATE TABLE doc_expediente_asignaciones (
-    idExpediente            INT             NOT NULL,
-    idAsignacion            INT(11)         NOT NULL,
-    esDocenteLider          TINYINT(1)      NOT NULL DEFAULT 0,
-    fechaAsignacion         TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (idExpediente, idAsignacion),
-    INDEX idx_exp_asig_id (idAsignacion),
-    FOREIGN KEY (idExpediente) REFERENCES doc_expedientes_curriculares(idExpediente) ON DELETE CASCADE,
-    FOREIGN KEY (idAsignacion) REFERENCES asignaciones_profesores(idAsignacion) ON DELETE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Mapeo de asignaciones docentes y paralelos al expediente de la asignatura';
-
 -- =============================================================================
 -- 5. SEMILLAS BASE: NORMAS SUPERIORES Y MODELO EDUCATIVO OFICIAL
 -- =============================================================================
@@ -270,13 +256,12 @@ INSERT INTO doc_modelos_educativos (uuid, codigo, nombre, version, resolucionApr
 );
 
 -- Semilla de Perfil de Egreso y RDA para Tecnología Superior en Desarrollo de Software (Carrera 9, Malla 23)
-INSERT INTO doc_perfiles_egreso (idPerfilEgreso, uuid, idCarrera, idMalla, version, descripcionGeneral, activo) VALUES
+INSERT INTO doc_perfiles_egreso (idPerfilEgreso, uuid, idCarrera, idMalla, descripcionGeneral, activo) VALUES
 (
     1,
     UUID(),
     9,
     23,
-    '1.0',
     'El Tecnólogo Superior en Desarrollo de Software del ISTPET diseña, codifica, prueba, despliega y mantiene soluciones informáticas robustas y escalables, aplicando estándares de ingeniería de software, arquitecturas modulares, seguridad de la información, bases de datos relacionales y no relacionales, e interfaces centradas en la experiencia de usuario (UX/UI), contribuyendo a la transformación digital y productiva del país.',
     1
 ) ON DUPLICATE KEY UPDATE descripcionGeneral = VALUES(descripcionGeneral);

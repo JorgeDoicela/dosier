@@ -40,12 +40,4 @@ namespace dosier_application.Common.Dtos
         public bool? Activo { get; set; }
         public bool? Cerrado { get; set; }
     }
-
-    public class WorkflowEstadoConfigDto
-    {
-        public string Estado { get; set; } = string.Empty;
-        public string Etiqueta { get; set; } = string.Empty;
-        public string Color { get; set; } = "#94A3B8";
-        public bool EsFinal { get; set; }
-    }
 }

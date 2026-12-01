@@ -17,26 +17,3 @@ export interface ObsoleteDoc {
     is_backup_version: boolean;
     is_protected_by_retention: boolean;
 }
-
-export interface BackupLog {
-    idBackup: number;
-    uuid: string;
-    fechaBackup: string;
-    tipo: string;
-    destino: string;
-    nombreArchivo: string;
-    tamanioBytes: number;
-    estado: string;
-    hashVerificacion: string | null;
-    errorMensaje: string | null;
-    isFilePresent?: boolean;
-}
-
-export interface DiskInfo {
-    driveName: string;
-    driveFormat: string;
-    totalSizeBytes: number;
-    freeSizeBytes: number;
-    usedSizeBytes: number;
-    usedPercentage: number;
-}

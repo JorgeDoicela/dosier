@@ -273,7 +273,6 @@ builder.Services.AddScoped<dosier_application.Security.IMicrosoftAuthService, do
 builder.Services.AddScoped<dosier_application.Security.IPasswordRecoveryService, dosier_infrastructure.Security.PasswordRecoveryService>();
 builder.Services.AddScoped<dosier_application.Security.IAuthService, dosier_infrastructure.Security.AuthService>();
 builder.Services.AddScoped<dosier_application.Security.IAdminService, dosier_infrastructure.Security.AdminService>();
-builder.Services.AddScoped<dosier_application.Security.IBackupAdminService, dosier_infrastructure.Security.BackupAdminService>();
 builder.Services.AddScoped<dosier_application.Common.Notifications.INotificationService, dosier_infrastructure.Common.Notifications.NotificationService>();
 builder.Services.AddScoped<dosier_infrastructure.Common.Notifications.EmailMasterLayoutRenderer>();
 builder.Services.AddScoped<dosier_infrastructure.Common.Notifications.IEmailTemplateService, dosier_infrastructure.Common.Notifications.EmailTemplateService>();
@@ -307,8 +306,6 @@ builder.Services.AddScoped<dosier_application.Curriculum.Interfaces.IPeaService,
 builder.Services.AddScoped<dosier_application.Curriculum.Interfaces.IPeaAiAssistantService, dosier_infrastructure.Curriculum.PeaAiAssistantService>();
 builder.Services.AddScoped<dosier_application.Curriculum.Interfaces.IPeaDocumentExtractorService, dosier_infrastructure.Curriculum.PeaDocumentExtractorService>();
 
-builder.Services.AddSingleton<dosier_api.Services.BackupBackgroundService>();
-builder.Services.AddHostedService(sp => sp.GetRequiredService<dosier_api.Services.BackupBackgroundService>());
 builder.Services.AddSingleton<dosier_api.Services.CalendarioAlertasJob>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<dosier_api.Services.CalendarioAlertasJob>());
 builder.Services.AddSingleton<dosier_api.Services.DocumentGarbageCollectorBackgroundService>();

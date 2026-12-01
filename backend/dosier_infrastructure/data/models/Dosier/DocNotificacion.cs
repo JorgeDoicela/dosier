@@ -12,7 +12,6 @@ public partial class DocNotificacion
 {
     public int IdNotificacion { get; set; }
     public Guid Uuid { get; set; } = Guid.NewGuid();
-    public int? IdProyecto { get; set; }
     public int Destinatario { get; set; } // idUsuario
     public string TipoDestinatario { get; set; } = "Usuario"; // Usuario, Profesor, Alumno
     

@@ -23,8 +23,7 @@ public partial class DosierContext
         modelBuilder.ApplyConfiguration(new DocCalendarioEventoNormativoConfiguration());
         modelBuilder.ApplyConfiguration(new DocCalendarioAlertaEnviadaConfiguration());
 
-        // Configuraciones de Workflow y Feedback
-        modelBuilder.ApplyConfiguration(new DocConfigWorkflowConfiguration());
+        // Feedback
         modelBuilder.ApplyConfiguration(new DocFeedbackReporteConfiguration());
 
         // Gobernanza Curricular y Antecedentes Institucionales
@@ -35,7 +34,6 @@ public partial class DosierContext
         modelBuilder.ApplyConfiguration(new DocPerfilEgresoResultadoConfiguration());
         modelBuilder.ApplyConfiguration(new DocAsignaturaResultadoPerfilConfiguration());
         modelBuilder.ApplyConfiguration(new DocExpedienteCurricularConfiguration());
-        modelBuilder.ApplyConfiguration(new DocExpedienteAsignacionConfiguration());
         modelBuilder.ApplyConfiguration(new DocAutoridadCurricularConfiguration());
 
         // Módulos Curriculares Oficiales (Los 4 Documentos ISTPET)

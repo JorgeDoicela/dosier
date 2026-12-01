@@ -109,7 +109,6 @@ namespace dosier_tests.Curriculum
                 {
                     IdCarrera = 19,
                     IdMalla = 30,
-                    Version = "1.0",
                     DescripcionGeneral = "Intento no autorizado"
                 }, idUsuario: 50, esSuperAutoridad: false));
         }
@@ -126,7 +125,6 @@ namespace dosier_tests.Curriculum
             {
                 IdCarrera = 9,
                 IdMalla = 23,
-                Version = "2.0",
                 DescripcionGeneral = "Desarrolla software escalable bajo estándares de calidad."
             }, idUsuario: 50, esSuperAutoridad: false);
 

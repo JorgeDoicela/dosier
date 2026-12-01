@@ -1,12 +1,10 @@
 using System;
-using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using dosier_application.Security;
 using dosier_application.Security.DTOs;
 using dosier_domain.Identity.Enums;
-using dosier_api.Services;
 
 namespace dosier_api.Controllers;
 
@@ -16,17 +14,10 @@ namespace dosier_api.Controllers;
 public class AdminController : ControllerBase
 {
     private readonly IAdminService _adminService;
-    private readonly IBackupAdminService _backupAdminService;
-    private readonly BackupBackgroundService _backupService;
 
-    public AdminController(
-        IAdminService adminService,
-        IBackupAdminService backupAdminService,
-        BackupBackgroundService backupService)
+    public AdminController(IAdminService adminService)
     {
         _adminService = adminService;
-        _backupAdminService = backupAdminService;
-        _backupService = backupService;
     }
 
     [HttpGet("users")]
@@ -172,144 +163,4 @@ public class AdminController : ControllerBase
         return Ok(logs);
     }
 
-    /// <summary>
-    /// Lista el historial de copias de seguridad del sistema (Solo administradores).
-    /// </summary>
-    [HttpGet("backups")]
-    [Authorize(Roles = "DOSIER_ADMIN")]
-    public async Task<IActionResult> GetBackupLogs()
-    {
-        var logs = await _backupAdminService.GetBackupLogsAsync();
-        return Ok(logs);
-    }
-
-    /// <summary>
-    /// Obtiene información física del volumen de almacenamiento del servidor (Disco).
-    /// </summary>
-    [HttpGet("backups/disk-info")]
-    [Authorize(Roles = "DOSIER_ADMIN")]
-    public IActionResult GetDiskInfo()
-    {
-        try
-        {
-            var diskInfo = _backupAdminService.GetDiskInfo();
-            return Ok(diskInfo);
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(500, new { message = "Error al consultar la información del disco del servidor.", detalles = ex.Message });
-        }
-    }
-
-    /// <summary>
-    /// Desencadena manualmente una copia de seguridad local (Base de datos + Archivos).
-    /// </summary>
-    [HttpPost("backups/trigger")]
-    [Authorize(Roles = "DOSIER_ADMIN")]
-    public IActionResult TriggerBackup()
-    {
-        try
-        {
-            // Ejecutar el respaldo de forma asíncrona en segundo plano para no bloquear la respuesta HTTP
-            _ = Task.Run(async () => 
-            {
-                await _backupService.RunBackupAndRetentionAsync(CancellationToken.None);
-            });
-
-            return Ok(new { message = "Proceso de copia de seguridad iniciado en segundo plano." });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(500, new { error = "No se pudo iniciar el respaldo.", detalles = ex.Message });
-        }
-    }
-
-    /// <summary>
-    /// Descarga un archivo de copia de seguridad por su UUID de auditoría (Solo administradores).
-    /// </summary>
-    [HttpGet("backups/download/{uuid}")]
-    [Authorize(Roles = "DOSIER_ADMIN")]
-    public async Task<IActionResult> DownloadBackup(Guid uuid)
-    {
-        try
-        {
-            var (filePath, fileName) = await _backupAdminService.GetBackupFileForDownloadAsync(uuid);
-            if (string.IsNullOrEmpty(filePath) || string.IsNullOrEmpty(fileName))
-            {
-                return NotFound(new { message = fileName != null
-                    ? "El archivo físico de respaldo ya no existe o fue depurado por la política de retención (30 días)."
-                    : "Registro de copia de seguridad no encontrado." });
-            }
-
-            var fileBytes = await System.IO.File.ReadAllBytesAsync(filePath);
-            var contentType = "application/zip";
-            if (fileName.EndsWith(".sql.gz", StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase))
-            {
-                contentType = "application/gzip";
-            }
-            else if (fileName.EndsWith(".sql", StringComparison.OrdinalIgnoreCase))
-            {
-                contentType = "application/sql";
-            }
-
-            return File(fileBytes, contentType, fileName);
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(500, new { error = "Error al descargar el archivo de respaldo.", detalles = ex.Message });
-        }
-    }
-
-    /// <summary>
-    /// Re-verifica en vivo la integridad del hash SHA-256 de un archivo de respaldo.
-    /// </summary>
-    [HttpPost("backups/verify/{uuid}")]
-    [Authorize(Roles = "DOSIER_ADMIN")]
-    public async Task<IActionResult> VerifyBackupIntegrity(Guid uuid)
-    {
-        try
-        {
-            var result = await _backupAdminService.VerifyBackupIntegrityAsync(uuid);
-            if (!result.Success && result.Message == "Registro de respaldo no encontrado.")
-            {
-                return NotFound(new { success = false, message = result.Message });
-            }
-
-            return Ok(new
-            {
-                success = result.Success,
-                isMatch = result.IsMatch,
-                currentHash = result.CurrentHash,
-                recordedHash = result.RecordedHash,
-                message = result.Message
-            });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(500, new { success = false, message = "Error al verificar la integridad del archivo.", detalles = ex.Message });
-        }
-    }
-
-    /// <summary>
-    /// Elimina de forma permanente el archivo físico de un respaldo y actualiza su estado.
-    /// </summary>
-    [HttpDelete("backups/{uuid}")]
-    [Authorize(Roles = "DOSIER_ADMIN")]
-    public async Task<IActionResult> PurgeBackupFile(Guid uuid)
-    {
-        try
-        {
-            var purged = await _backupAdminService.PurgeBackupAsync(uuid);
-            if (!purged)
-            {
-                return NotFound(new { success = false, message = "Registro de respaldo no encontrado." });
-            }
-
-            return Ok(new { success = true, message = "El registro y el archivo físico de respaldo han sido eliminados de forma permanente de la base de datos y del disco." });
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(500, new { success = false, message = "Error al eliminar el respaldo.", detalles = ex.Message });
-        }
-    }
 }

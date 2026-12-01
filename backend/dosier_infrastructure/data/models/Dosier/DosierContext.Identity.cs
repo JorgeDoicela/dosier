@@ -128,7 +128,6 @@ public partial class DosierContext
             entity.Property(e => e.IdNotificacion).HasColumnName("idNotificacion");
             entity.Property(e => e.Uuid).HasColumnName("uuid").HasMaxLength(36).IsRequired();
             entity.HasIndex(e => e.Uuid).IsUnique().HasDatabaseName("uq_notif_uuid");
-            entity.Property(e => e.IdProyecto).HasColumnName("idProyecto");
             entity.Property(e => e.Destinatario).HasColumnName("destinatario");
             entity.Property(e => e.TipoDestinatario).HasColumnName("tipoDestinatario").HasColumnType("enum('Usuario','Profesor','Alumno')").HasDefaultValueSql("'Usuario'");
             entity.Property(e => e.Categoria).HasColumnName("categoria").HasMaxLength(50).HasDefaultValueSql("'SISTEMA'");
@@ -187,27 +186,6 @@ public partial class DosierContext
             
             entity.HasOne(d => d.UsuarioAfectado).WithMany()
                 .HasForeignKey(d => d.IdUsuarioAfectado).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_audit_datos_afectado");
-        });
-
-        modelBuilder.Entity<DocBackupLog>(entity =>
-        {
-            entity.HasKey(e => e.IdBackup).HasName("PRIMARY");
-            entity.ToTable("doc_backup_logs");
-            entity.Property(e => e.IdBackup).HasColumnName("idBackup");
-            entity.Property(e => e.Uuid).HasColumnName("uuid").HasMaxLength(36).IsRequired().HasConversion<string>();
-            entity.HasIndex(e => e.Uuid).IsUnique();
-            entity.Property(e => e.FechaBackup).HasColumnName("fechaBackup").HasDefaultValueSql("CURRENT_TIMESTAMP");
-            entity.Property(e => e.Tipo).HasColumnName("tipo").HasColumnType("enum('Completo','BaseDatos','Archivos')").IsRequired();
-            entity.Property(e => e.Destino).HasColumnName("destino").HasMaxLength(255).IsRequired();
-            entity.Property(e => e.NombreArchivo).HasColumnName("nombreArchivo").HasMaxLength(255).IsRequired();
-            entity.Property(e => e.TamanioBytes).HasColumnName("tamanioBytes").IsRequired();
-            entity.Property(e => e.Estado).HasColumnName("estado").HasColumnType("enum('Exitoso','Fallido','En_Proceso')").HasDefaultValue("En_Proceso");
-            entity.Property(e => e.HashVerificacion).HasColumnName("hashVerificacion").HasMaxLength(64);
-            entity.Property(e => e.ErrorMensaje).HasColumnName("errorMensaje").HasColumnType("text");
-            entity.Property(e => e.EjecutadoPor).HasColumnName("ejecutadoPor");
-
-            entity.HasOne(d => d.Ejecutor).WithMany()
-                .HasForeignKey(d => d.EjecutadoPor).OnDelete(DeleteBehavior.SetNull).HasConstraintName("fk_backup_ejecutor");
         });
 
         modelBuilder.Entity<DocAuditAdmin>(entity =>

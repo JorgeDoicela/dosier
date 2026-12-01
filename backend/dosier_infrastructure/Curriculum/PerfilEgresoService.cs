@@ -24,7 +24,7 @@ namespace dosier_infrastructure.Curriculum
                 .AsNoTracking()
                 .Include(p => p.Resultados.OrderBy(r => r.Orden))
                 .Where(p => p.IdCarrera == idCarrera && p.IdMalla == idMalla && p.Activo)
-                .OrderByDescending(p => p.Version)
+                .OrderByDescending(p => p.IdPerfilEgreso)
                 .FirstOrDefaultAsync();
 
             if (perfil == null)
@@ -34,7 +34,7 @@ namespace dosier_infrastructure.Curriculum
                     .AsNoTracking()
                     .Include(p => p.Resultados.OrderBy(r => r.Orden))
                     .Where(p => p.IdCarrera == idCarrera && p.Activo)
-                    .OrderByDescending(p => p.Version)
+                    .OrderByDescending(p => p.IdPerfilEgreso)
                     .FirstOrDefaultAsync();
             }
 
@@ -49,7 +49,6 @@ namespace dosier_infrastructure.Curriculum
                 IdCarrera = perfil.IdCarrera,
                 NombreCarrera = carrera?.Carrera1 ?? "Carrera",
                 IdMalla = perfil.IdMalla,
-                Version = perfil.Version,
                 DescripcionGeneral = perfil.DescripcionGeneral,
                 Activo = perfil.Activo,
                 Resultados = perfil.Resultados.Select(r => new PerfilEgresoResultadoDto

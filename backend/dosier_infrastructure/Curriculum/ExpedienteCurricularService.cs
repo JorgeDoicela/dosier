@@ -167,7 +167,7 @@ namespace dosier_infrastructure.Curriculum
             var perfilEgreso = await _context.DocPerfilesEgreso
                 .AsNoTracking()
                 .Where(p => p.IdCarrera == idCarrera && p.Activo)
-                .OrderByDescending(p => p.Version)
+                .OrderByDescending(p => p.IdPerfilEgreso)
                 .FirstOrDefaultAsync();
 
             // Generar código formal de expediente

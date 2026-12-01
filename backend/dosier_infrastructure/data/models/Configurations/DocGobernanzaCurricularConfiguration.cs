@@ -75,7 +75,6 @@ namespace dosier_infrastructure.data.models.Configurations
             builder.HasKey(e => e.IdPerfilEgreso);
 
             builder.Property(e => e.Uuid).IsRequired().HasMaxLength(36);
-            builder.Property(e => e.Version).IsRequired().HasMaxLength(20);
             builder.Property(e => e.DescripcionGeneral).IsRequired();
 
             builder.HasIndex(e => new { e.IdCarrera, e.IdMalla });
@@ -172,32 +171,6 @@ namespace dosier_infrastructure.data.models.Configurations
                    .WithOne(p => p.Expediente)
                    .HasForeignKey(p => p.IdExpediente)
                    .OnDelete(DeleteBehavior.SetNull);
-
-            builder.HasMany(e => e.Asignaciones)
-                   .WithOne(a => a.Expediente)
-                   .HasForeignKey(a => a.IdExpediente)
-                   .OnDelete(DeleteBehavior.Cascade);
-        }
-    }
-
-    public class DocExpedienteAsignacionConfiguration : IEntityTypeConfiguration<DocExpedienteAsignacion>
-    {
-        public void Configure(EntityTypeBuilder<DocExpedienteAsignacion> builder)
-        {
-            builder.ToTable("doc_expediente_asignaciones");
-            builder.HasKey(e => new { e.IdExpediente, e.IdAsignacion });
-            builder.Property(e => e.IdExpediente).HasColumnName("idExpediente");
-            builder.Property(e => e.IdAsignacion).HasColumnName("idAsignacion");
-
-            builder.Property(e => e.EsDocenteLider).HasColumnName("esDocenteLider").HasDefaultValue(false);
-            builder.Property(e => e.FechaAsignacion).HasColumnName("fechaAsignacion").HasDefaultValueSql("CURRENT_TIMESTAMP");
-
-            builder.HasIndex(e => e.IdAsignacion);
-
-            builder.HasOne(e => e.Expediente)
-                   .WithMany(exp => exp.Asignaciones)
-                   .HasForeignKey(e => e.IdExpediente)
-                   .OnDelete(DeleteBehavior.Cascade);
         }
     }
 

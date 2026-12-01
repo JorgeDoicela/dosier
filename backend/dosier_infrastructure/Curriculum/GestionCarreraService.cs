@@ -94,7 +94,7 @@ namespace dosier_infrastructure.Curriculum
                     {
                         var perfilMalla = perfiles
                             .Where(p => p.IdCarrera == c.IdCarrera && p.IdMalla == m.IdMalla)
-                            .OrderByDescending(p => p.Version)
+                            .OrderByDescending(p => p.IdPerfilEgreso)
                             .FirstOrDefault();
 
                         return new MallaCarreraDto
@@ -168,7 +168,7 @@ namespace dosier_infrastructure.Curriculum
                 .AsNoTracking()
                 .Include(p => p.Resultados.OrderBy(r => r.Orden))
                 .Where(p => p.IdCarrera == idCarrera && p.IdMalla == malla.IdMalla && p.Activo)
-                .OrderByDescending(p => p.Version)
+                .OrderByDescending(p => p.IdPerfilEgreso)
                 .FirstOrDefaultAsync();
 
             var asignaturasRaw = await (
@@ -333,7 +333,7 @@ namespace dosier_infrastructure.Curriculum
             var perfil = await _context.DocPerfilesEgreso
                 .Include(p => p.Resultados.OrderBy(r => r.Orden))
                 .Where(p => p.IdCarrera == request.IdCarrera && p.IdMalla == request.IdMalla && p.Activo)
-                .OrderByDescending(p => p.Version)
+                .OrderByDescending(p => p.IdPerfilEgreso)
                 .FirstOrDefaultAsync();
 
             if (perfil == null)
@@ -343,7 +343,6 @@ namespace dosier_infrastructure.Curriculum
                     Uuid = Guid.NewGuid().ToString(),
                     IdCarrera = request.IdCarrera,
                     IdMalla = request.IdMalla,
-                    Version = request.Version.Trim(),
                     DescripcionGeneral = request.DescripcionGeneral.Trim(),
                     Activo = request.Activo,
                     FechaRegistro = DateTime.UtcNow
@@ -352,7 +351,6 @@ namespace dosier_infrastructure.Curriculum
             }
             else
             {
-                perfil.Version = request.Version.Trim();
                 perfil.DescripcionGeneral = request.DescripcionGeneral.Trim();
                 perfil.Activo = request.Activo;
             }
@@ -376,7 +374,7 @@ namespace dosier_infrastructure.Curriculum
             var perfil = await _context.DocPerfilesEgreso
                 .Include(p => p.Resultados)
                 .Where(p => p.IdCarrera == idCarrera && p.IdMalla == idMalla && p.Activo)
-                .OrderByDescending(p => p.Version)
+                .OrderByDescending(p => p.IdPerfilEgreso)
                 .FirstOrDefaultAsync();
 
             if (perfil == null)
@@ -386,7 +384,6 @@ namespace dosier_infrastructure.Curriculum
                     Uuid = Guid.NewGuid().ToString(),
                     IdCarrera = idCarrera,
                     IdMalla = idMalla,
-                    Version = "1.0",
                     DescripcionGeneral = "Perfil de egreso en definición por Coordinación de Carrera.",
                     Activo = true,
                     FechaRegistro = DateTime.UtcNow
@@ -477,7 +474,7 @@ namespace dosier_infrastructure.Curriculum
             var perfil = await _context.DocPerfilesEgreso
                 .Include(p => p.Resultados)
                 .Where(p => p.IdCarrera == idCarrera && p.IdMalla == idMalla && p.Activo)
-                .OrderByDescending(p => p.Version)
+                .OrderByDescending(p => p.IdPerfilEgreso)
                 .FirstOrDefaultAsync();
 
             if (perfil == null)
@@ -944,7 +941,7 @@ namespace dosier_infrastructure.Curriculum
                     .AsNoTracking()
                     .Include(p => p.Resultados.OrderBy(r => r.Orden))
                     .Where(p => p.IdCarrera == idCarrera && p.IdMalla == idMalla.Value && p.Activo)
-                    .OrderByDescending(p => p.Version)
+                    .OrderByDescending(p => p.IdPerfilEgreso)
                     .FirstOrDefaultAsync();
             }
 
@@ -954,7 +951,7 @@ namespace dosier_infrastructure.Curriculum
                     .AsNoTracking()
                     .Include(p => p.Resultados.OrderBy(r => r.Orden))
                     .Where(p => p.IdCarrera == idCarrera && p.Activo)
-                    .OrderByDescending(p => p.Version)
+                    .OrderByDescending(p => p.IdPerfilEgreso)
                     .FirstOrDefaultAsync();
             }
 
@@ -1049,7 +1046,6 @@ namespace dosier_infrastructure.Curriculum
             IdCarrera = perfil.IdCarrera,
             NombreCarrera = nombreCarrera ?? "Carrera",
             IdMalla = perfil.IdMalla,
-            Version = perfil.Version,
             DescripcionGeneral = perfil.DescripcionGeneral,
             Activo = perfil.Activo,
             Resultados = perfil.Resultados

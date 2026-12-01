@@ -17,7 +17,6 @@ export const PerfilYRdasTab: React.FC<PerfilYRdasTabProps> = ({ resumen, onRefre
     const { addToast } = useNotifications();
     const { confirm } = useConfirm();
 
-    const [version, setVersion] = useState(resumen.perfil_egreso?.version ?? '1.0');
     const [descripcionGeneral, setDescripcionGeneral] = useState(resumen.perfil_egreso?.descripcion_general ?? '');
     const [savingPerfil, setSavingPerfil] = useState(false);
 
@@ -30,9 +29,8 @@ export const PerfilYRdasTab: React.FC<PerfilYRdasTabProps> = ({ resumen, onRefre
     const [reordering, setReordering] = useState(false);
 
     useEffect(() => {
-        setVersion(resumen.perfil_egreso?.version ?? '1.0');
         setDescripcionGeneral(resumen.perfil_egreso?.descripcion_general ?? '');
-    }, [resumen.id_carrera, resumen.id_malla, resumen.perfil_egreso?.version, resumen.perfil_egreso?.descripcion_general]);
+    }, [resumen.id_carrera, resumen.id_malla, resumen.perfil_egreso?.descripcion_general]);
 
     const resultados = resumen.perfil_egreso?.resultados ?? [];
 
@@ -56,7 +54,6 @@ export const PerfilYRdasTab: React.FC<PerfilYRdasTabProps> = ({ resumen, onRefre
             await carreraCurricularService.guardarPerfilEgreso({
                 id_carrera: resumen.id_carrera,
                 id_malla: resumen.id_malla,
-                version: version.trim() || '1.0',
                 descripcion_general: descripcionGeneral.trim(),
                 activo: true
             });
@@ -178,17 +175,6 @@ export const PerfilYRdasTab: React.FC<PerfilYRdasTabProps> = ({ resumen, onRefre
                         </p>
                     </div>
                     <div className="flex items-center gap-3">
-                        <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-zinc-400">
-                            <span className="font-mono text-[11px] uppercase tracking-wider text-slate-400">Versión</span>
-                            <input
-                                type="text"
-                                value={version}
-                                onChange={e => setVersion(e.target.value)}
-                                maxLength={20}
-                                className="w-20 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-[#0070f3]"
-                                placeholder="1.0"
-                            />
-                        </label>
                         <button
                             type="submit"
                             disabled={savingPerfil}

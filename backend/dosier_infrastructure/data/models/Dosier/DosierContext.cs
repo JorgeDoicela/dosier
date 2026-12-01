@@ -19,7 +19,6 @@ public partial class DosierContext : DbContext
     // ============================================================
     // TABLAS PROPIAS DOSIER (doc_) - Core Schema Curricular
     // ============================================================
-    public virtual DbSet<DocConfigWorkflow> DocConfigWorkflows { get; set; }
     public virtual DbSet<DocDocumentoSeccionMetadata> DocDocumentosSeccionesMetadata { get; set; }
     public virtual DbSet<DocCollaborationComment> DocCollaborationComments { get; set; }
 
@@ -32,7 +31,6 @@ public partial class DosierContext : DbContext
     public virtual DbSet<DocAuditAdmin>       DocAuditAdmin          { get; set; }
     public virtual DbSet<DocPasswordRecoveryToken> DocPasswordRecoveryTokens { get; set; }
     public virtual DbSet<DocConfigGeneral>    DocConfigsGenerales    { get; set; }
-    public virtual DbSet<DocBackupLog>        DocBackupLogs          { get; set; }
     public virtual DbSet<DocFeedbackReporte>  DocFeedbackReportes    { get; set; }
 
     // --- Módulo Calendario ---
@@ -62,7 +60,6 @@ public partial class DosierContext : DbContext
     public virtual DbSet<dosier_domain.Curriculum.Entities.DocPerfilEgresoResultado> DocPerfilEgresoResultados { get; set; }
     public virtual DbSet<dosier_domain.Curriculum.Entities.DocAsignaturaResultadoPerfil> DocAsignaturasResultadosPerfil { get; set; }
     public virtual DbSet<dosier_domain.Curriculum.Entities.DocExpedienteCurricular> DocExpedientesCurriculares { get; set; }
-    public virtual DbSet<dosier_domain.Curriculum.Entities.DocExpedienteAsignacion> DocExpedienteAsignaciones { get; set; }
     public virtual DbSet<dosier_domain.Curriculum.Entities.DocAutoridadCurricular> DocAutoridadesCurriculares { get; set; }
 
     // --- DOSIER Curricular (Los 4 Documentos Oficiales ISTPET) ---

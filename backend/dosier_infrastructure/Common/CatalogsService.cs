@@ -234,21 +234,5 @@ namespace dosier_infrastructure.Common
                 Periodoactivoinstituto = existing.Periodoactivoinstituto
             };
         }
-
-        public async Task<List<WorkflowEstadoConfigDto>> GetEstadosConfigAsync()
-        {
-            return await _context.DocConfigWorkflows
-                .AsNoTracking()
-                .Where(w => w.Activo)
-                .Select(w => new WorkflowEstadoConfigDto
-                {
-                    Estado = w.EstadoDestino,
-                    Etiqueta = w.EtiquetaUi ?? w.EstadoDestino,
-                    Color = w.ColorHex ?? "#94A3B8",
-                    EsFinal = w.EsEstadoFinal
-                })
-                .Distinct()
-                .ToListAsync();
-        }
     }
 }

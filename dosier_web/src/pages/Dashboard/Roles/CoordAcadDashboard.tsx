@@ -291,10 +291,6 @@ export const CoordAcadDashboard: React.FC = () => {
                                 <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-100">
                                     Asignaturas y Estado Curricular
                                 </h2>
-
-                                <span className="text-xs font-mono text-zinc-400">
-                                    {peasFiltrados.length} de {peas.length}
-                                </span>
                             </div>
 
                             {/* Pestañas Planas sobre Riel */}

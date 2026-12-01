@@ -3,37 +3,19 @@ import { documentMaintenanceService } from '../../../services/documentMaintenanc
 import { useNotifications } from '../../../api/NotificationsContext';
 import { useConfirm } from '../../../api/ConfirmContext';
 import { useRealtimeSync } from '../../../hooks/useRealtimeSync';
-import type { ObsoleteDoc, BackupLog, DiskInfo } from './documentMaintenanceTypes';
+import type { ObsoleteDoc } from './documentMaintenanceTypes';
 
 export const useDocumentMaintenance = () => {
-    const [activeSubTab, setActiveSubTab] = useState<'versiones' | 'backups'>('versiones');
-    
-    // Estados para Versiones Documentales Obsoletas
     const [docs, setDocs] = useState<ObsoleteDoc[]>([]);
     const [loadingDocs, setLoadingDocs] = useState(true);
     const [actionLoading, setActionLoading] = useState<string | null>(null);
     const [bulkLoading, setBulkLoading] = useState(false);
     const [searchTermDocs, setSearchTermDocs] = useState('');
 
-    // Estados para Copias de Seguridad (Backups)
-    const [backups, setBackups] = useState<BackupLog[]>([]);
-    const [loadingBackups, setLoadingBackups] = useState(true);
-    const [triggeringBackup, setTriggeringBackup] = useState(false);
-    const [downloadingUuid, setDownloadingUuid] = useState<string | null>(null);
-    const [verifyingUuid, setVerifyingUuid] = useState<string | null>(null);
-    const [purgingBackupUuid, setPurgingBackupUuid] = useState<string | null>(null);
-    const [copiedHash, setCopiedHash] = useState<string | null>(null);
-    const [searchTermBackups, setSearchTermBackups] = useState('');
-    const [filterStatusBackups, setFilterStatusBackups] = useState<'TODOS' | 'EN_DISCO' | 'PURGADOS'>('TODOS');
-
-    // Estado del Disco del Servidor
-    const [diskInfo, setDiskInfo] = useState<DiskInfo | null>(null);
-    const [loadingDiskInfo, setLoadingDiskInfo] = useState(false);
-
     const { addToast } = useNotifications();
     const confirm = useConfirm();
 
-    const fetchDiagnosis = async () => {
+    const fetchDiagnosis = useCallback(async () => {
         setLoadingDocs(true);
         try {
             const data = await documentMaintenanceService.getDiagnosis();
@@ -44,72 +26,17 @@ export const useDocumentMaintenance = () => {
         } finally {
             setLoadingDocs(false);
         }
-    };
-
-    const fetchBackups = async () => {
-        setLoadingBackups(true);
-        try {
-            const data = await documentMaintenanceService.getBackups();
-            setBackups(data || []);
-        } catch (err: any) {
-            console.error(err);
-            addToast("Error de Backups", "No se pudo obtener el historial de copias de seguridad.", "error");
-        } finally {
-            setLoadingBackups(false);
-        }
-    };
-
-    const fetchDiskInfo = async () => {
-        setLoadingDiskInfo(true);
-        try {
-            const data = await documentMaintenanceService.getDiskInfo();
-            setDiskInfo(data);
-        } catch (err: any) {
-            console.error(err);
-        } finally {
-            setLoadingDiskInfo(false);
-        }
-    };
+    }, [addToast]);
 
     useEffect(() => {
         fetchDiagnosis();
-        fetchBackups();
-        fetchDiskInfo();
-    }, []);
-
-    const syncAll = useCallback(() => {
-        fetchDiagnosis();
-        fetchBackups();
-        fetchDiskInfo();
-    }, []);
+    }, [fetchDiagnosis]);
 
     useRealtimeSync({
-        onSync: syncAll,
+        onSync: fetchDiagnosis,
         events: ['dosier-projects-changed'],
         heartbeatIntervalMs: 45000
     });
-
-    useEffect(() => {
-        const hasPending = backups.some(b => b.estado === 'En_Proceso');
-        if (!hasPending) return;
-
-        const interval = setInterval(async () => {
-            try {
-                const updatedLogs = await documentMaintenanceService.getBackups();
-                setBackups(updatedLogs || []);
-                fetchDiskInfo();
-
-                const stillPending = (updatedLogs || []).some(b => b.estado === 'En_Proceso');
-                if (!stillPending) {
-                    addToast("Respaldo Completado", "El proceso de copia de seguridad finalizó exitosamente.", "success");
-                }
-            } catch (e) {
-                console.error(e);
-            }
-        }, 3000);
-
-        return () => clearInterval(interval);
-    }, [backups]);
 
     const handlePurgeSingle = async (uuid: string) => {
         const doc = docs.find(d => d.uuid === uuid);
@@ -117,8 +44,8 @@ export const useDocumentMaintenance = () => {
 
         const approved = await confirm({
             title: doc.is_protected_by_retention
-                ? "¡Advertencia: Retención CACES!"
-                : (doc.is_backup_version ? "¡Advertencia: Archivo de Respaldo!" : "¿Purgar archivo físico?"),
+                ? "Advertencia: Retención CACES"
+                : (doc.is_backup_version ? "Advertencia: Archivo de Respaldo" : "¿Purgar archivo físico?"),
             message: doc.is_protected_by_retention
                 ? `Este archivo fue creado recientemente y está protegido por la política de retención obligatoria de evidencias del CACES (5 años). Eliminarlo puede constituir una observación en futuras auditorías de calidad institucional. ¿Deseas forzar su eliminación bajo tu responsabilidad?`
                 : (doc.is_backup_version
@@ -176,105 +103,6 @@ export const useDocumentMaintenance = () => {
         }
     };
 
-    const handleTriggerBackup = async () => {
-        const approved = await confirm({
-            title: "¿Ejecutar Copia de Seguridad?",
-            message: "Se iniciará un respaldo inmediato de la base de datos (tablas DOSIER) y del directorio de archivos adjuntos (uploads) en segundo plano.",
-            confirmText: "Iniciar Respaldo Ahora",
-            cancelText: "Cancelar",
-            variant: "primary"
-        });
-
-        if (!approved) return;
-
-        setTriggeringBackup(true);
-        try {
-            await documentMaintenanceService.triggerBackup();
-            addToast("Copia de Seguridad Iniciada", "El respaldo se está ejecutando en segundo plano. Se actualizará la lista al finalizar.", "info");
-            setTimeout(() => {
-                fetchBackups();
-                fetchDiskInfo();
-                setTriggeringBackup(false);
-            }, 3500);
-        } catch (err: any) {
-            console.error(err);
-            addToast("Error de Respaldo", err.response?.data?.error ?? "No se pudo iniciar el respaldo.", "error");
-            setTriggeringBackup(false);
-        }
-    };
-
-    const handleVerifyIntegrity = async (uuid: string) => {
-        setVerifyingUuid(uuid);
-        try {
-            const res = await documentMaintenanceService.verifyIntegrity(uuid);
-            if (res.isMatch) {
-                addToast("Integridad Confirmada", res.message, "success");
-            } else {
-                addToast("¡Advertencia de Integridad!", res.message, "error");
-            }
-        } catch (err: any) {
-            console.error(err);
-            addToast("Error de Verificación", "No se pudo verificar el hash del archivo en disco.", "error");
-        } finally {
-            setVerifyingUuid(null);
-        }
-    };
-
-    const handlePurgeBackup = async (uuid: string, filename: string) => {
-        const approved = await confirm({
-            title: "¡Eliminar Archivo de Respaldo!",
-            message: `¿Estás seguro de eliminar el archivo físico '${filename}' del disco del servidor? Esta acción es irreversible y se realiza bajo tu responsabilidad por emergencia de almacenamiento.`,
-            confirmText: "Sí, Purgar Respaldo",
-            cancelText: "Cancelar",
-            variant: "destructive"
-        });
-
-        if (!approved) return;
-
-        setPurgingBackupUuid(uuid);
-        try {
-            await documentMaintenanceService.purgeBackup(uuid);
-            addToast("Respaldo Purgado", "El archivo de copia de seguridad fue eliminado del disco con éxito.", "success");
-            fetchBackups();
-            fetchDiskInfo();
-        } catch (err: any) {
-            console.error(err);
-            addToast("Error al Purgar", "No se pudo purgar el archivo de respaldo.", "error");
-        } finally {
-            setPurgingBackupUuid(null);
-        }
-    };
-
-    const handleDownloadBackup = async (uuid: string, filename: string) => {
-        setDownloadingUuid(uuid);
-        try {
-            const blob = await documentMaintenanceService.downloadBackup(uuid);
-
-            const url = window.URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.setAttribute('download', filename);
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            window.URL.revokeObjectURL(url);
-
-            addToast("Descarga Iniciada", `El archivo ${filename} se ha descargado correctamente.`, "success");
-        } catch (err: any) {
-            console.error(err);
-            addToast("Error de Descarga", "No se pudo descargar el archivo de respaldo o ha sido purgado.", "error");
-        } finally {
-            setDownloadingUuid(null);
-        }
-    };
-
-    const copyToClipboard = (text: string) => {
-        navigator.clipboard.writeText(text);
-        setCopiedHash(text);
-        addToast("Copiado al Portapapeles", "Texto copiado con éxito.", "success");
-        setTimeout(() => setCopiedHash(null), 2500);
-    };
-
     const totalPhysicalBytesDocs = docs.reduce((acc, curr) => {
         const isPurged = curr.is_file_purged;
         const size = Number(curr.file_size_bytes || 0);
@@ -282,12 +110,6 @@ export const useDocumentMaintenance = () => {
     }, 0);
     const totalPendingCountDocs = docs.filter(d => !d.is_file_purged).length;
     const totalPurgedCountDocs = docs.filter(d => d.is_file_purged).length;
-
-    const totalBackupBytes = backups.reduce((acc, curr) => {
-        const size = Number(curr.tamanioBytes || 0);
-        return acc + (isNaN(size) ? 0 : size);
-    }, 0);
-    const successfulBackupsCount = backups.filter(b => b.estado === 'Exitoso').length;
 
     const formatSize = (bytes: number) => {
         const num = Number(bytes);
@@ -324,63 +146,21 @@ export const useDocumentMaintenance = () => {
             creator.toLowerCase().includes(searchTermDocs.toLowerCase());
     });
 
-    const filteredBackups = backups.filter(b => {
-        const name = b.nombreArchivo || '';
-        const tipo = b.tipo || '';
-        const matchesSearch = name.toLowerCase().includes(searchTermBackups.toLowerCase()) ||
-            tipo.toLowerCase().includes(searchTermBackups.toLowerCase());
-
-        if (!matchesSearch) return false;
-
-        if (filterStatusBackups === 'EN_DISCO') {
-            return b.estado === 'Exitoso' && b.isFilePresent !== false;
-        }
-        if (filterStatusBackups === 'PURGADOS') {
-            return b.isFilePresent === false || b.estado === 'Purgado';
-        }
-        return true;
-    });
-
     return {
-        activeSubTab,
-        setActiveSubTab,
         docs,
         loadingDocs,
         actionLoading,
         bulkLoading,
         searchTermDocs,
         setSearchTermDocs,
-        backups,
-        loadingBackups,
-        triggeringBackup,
-        downloadingUuid,
-        verifyingUuid,
-        purgingBackupUuid,
-        copiedHash,
-        searchTermBackups,
-        setSearchTermBackups,
-        filterStatusBackups,
-        setFilterStatusBackups,
-        diskInfo,
-        loadingDiskInfo,
         fetchDiagnosis,
-        fetchBackups,
-        fetchDiskInfo,
         handlePurgeSingle,
         handlePurgeAll,
-        handleTriggerBackup,
-        handleVerifyIntegrity,
-        handlePurgeBackup,
-        handleDownloadBackup,
-        copyToClipboard,
         totalPhysicalBytesDocs,
         totalPendingCountDocs,
         totalPurgedCountDocs,
-        totalBackupBytes,
-        successfulBackupsCount,
         formatSize,
         formatDate,
         filteredDocs,
-        filteredBackups,
     };
 };
