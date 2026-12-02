@@ -20,6 +20,7 @@ export interface CarreraGestionableDto {
     nombre_carrera: string;
     alias_carrera?: string | null;
     codigo_carrera?: string | null;
+    activa: boolean;
     coordinador_nombre?: string | null;
     mallas: MallaCarreraDto[];
 }
@@ -80,12 +81,67 @@ export interface ModalidadCarreraOpcionDto {
 }
 
 export interface DatosSigafiCarreraDto {
+    activa: boolean;
     codigo_cases?: string | null;
     alias_carrera?: string | null;
     numero_creditos?: number | null;
     director_carrera?: string | null;
     modalidades_activas: string[];
     modalidades_catalogo: ModalidadCarreraOpcionDto[];
+}
+
+export interface CrearCarreraSigafiPayload {
+    nombre_carrera: string;
+    alias_carrera: string;
+    codigo_cases?: string | null;
+    numero_creditos?: number | null;
+    director_carrera?: string | null;
+    modalidades_ids: number[];
+    numero_niveles: number;
+    crear_malla_inicial: boolean;
+    descripcion_malla_inicial?: string | null;
+    vigencia_malla_inicial?: number | null;
+}
+
+export interface CrearMallaSigafiPayload {
+    descripcion: string;
+    vigencia?: number | null;
+    creditos_minimo?: number | null;
+    creditos_maximo?: number | null;
+    activar_como_vigente: boolean;
+    id_malla_origen_clonar?: number | null;
+}
+
+export interface NivelCarreraOpcionDto {
+    id_nivel: number;
+    nombre: string;
+    alias_curso?: string | null;
+    orden: number;
+}
+
+export interface AsignaturaCatalogoItemDto {
+    id_asignatura: number;
+    codigo?: string | null;
+    nombre_asignatura: string;
+}
+
+export interface CatalogosMallaCarreraDto {
+    niveles: NivelCarreraOpcionDto[];
+    tipos_asignatura: TipoAsignaturaOpcionDto[];
+    asignaturas_catalogo: AsignaturaCatalogoItemDto[];
+}
+
+export interface AgregarMateriaMallaSigafiPayload {
+    id_asignatura_existente?: number | null;
+    nombre_asignatura?: string | null;
+    codigo_asignatura?: string | null;
+    id_nivel: number;
+    id_tipo_asignatura: number;
+    creditos: number;
+    horas: number;
+    horas_docente: number;
+    horas_practico_experimental: number;
+    prerrequisitos_ids: number[];
 }
 
 export interface ActualizarDatosSigafiPayload {
@@ -103,10 +159,25 @@ export interface GobernanzaCarreraResumenDto {
     codigo_carrera?: string | null;
     id_malla: number;
     descripcion_malla: string;
+    coordinador_actual?: CoordinadorCarreraActualDto | null;
     datos_sigafi?: DatosSigafiCarreraDto;
     perfil_egreso: PerfilEgresoCarreraDto | null;
     asignaturas: AsignaturaMallaCurricularDto[];
     tipos_asignatura_catalogo?: TipoAsignaturaOpcionDto[];
+}
+
+export interface CandidatoCoordinadorDto {
+    id_sigafi: string;
+    nombre_completo: string;
+    email_institucional?: string | null;
+    carreras_actuales: string[];
+}
+
+export interface CoordinadorCarreraActualDto {
+    id_autoridad: number;
+    id_sigafi: string;
+    nombre_completo: string;
+    fecha_designacion: string;
 }
 
 export interface RdaOficialPeaItem {
@@ -162,6 +233,7 @@ const mapCarreraGestionable = (raw: Record<string, unknown>): CarreraGestionable
     nombre_carrera: String(raw.nombre_carrera ?? raw.nombreCarrera ?? ''),
     alias_carrera: (raw.alias_carrera ?? raw.aliasCarrera ?? null) as string | null,
     codigo_carrera: (raw.codigo_carrera ?? raw.codigoCarrera ?? null) as string | null,
+    activa: raw.activa !== undefined && raw.activa !== null ? Boolean(raw.activa) : true,
     coordinador_nombre: (raw.coordinador_nombre ?? raw.coordinadorNombre ?? null) as string | null,
     mallas: Array.isArray(raw.mallas)
         ? (raw.mallas as Record<string, unknown>[]).map(mapMalla)
@@ -222,11 +294,154 @@ const mapAsignatura = (raw: Record<string, unknown>): AsignaturaMallaCurricularD
 // =============================================================================
 
 export const carreraCurricularService = {
-    async getMisCarrerasGestionables(): Promise<CarreraGestionableDto[]> {
-        const res = await api.get('/carrera-curricular/mis-carreras');
+    async getMisCarrerasGestionables(incluirInactivas = false): Promise<CarreraGestionableDto[]> {
+        const res = await api.get('/carrera-curricular/mis-carreras', {
+            params: incluirInactivas ? { incluirInactivas: true } : undefined
+        });
         return Array.isArray(res.data)
             ? (res.data as Record<string, unknown>[]).map(mapCarreraGestionable)
             : [];
+    },
+
+    async getCatalogoModalidades(): Promise<ModalidadCarreraOpcionDto[]> {
+        const res = await api.get('/carrera-curricular/modalidades');
+        return Array.isArray(res.data)
+            ? (res.data as Record<string, unknown>[]).map(m => ({
+                  id_modalidad: Number(m.id_modalidad ?? m.idModalidad ?? 0),
+                  nombre: String(m.nombre ?? ''),
+                  sufijo: (m.sufijo ?? null) as string | null,
+                  activa: Boolean(m.activa)
+              }))
+            : [];
+    },
+
+    async crearCarreraSigafi(payload: CrearCarreraSigafiPayload): Promise<CarreraGestionableDto> {
+        const res = await api.post('/carrera-curricular/carreras', {
+            nombre_carrera: payload.nombre_carrera,
+            alias_carrera: payload.alias_carrera,
+            codigo_cases: payload.codigo_cases || null,
+            numero_creditos: payload.numero_creditos ?? null,
+            director_carrera: payload.director_carrera || null,
+            modalidades_ids: payload.modalidades_ids,
+            numero_niveles: payload.numero_niveles,
+            crear_malla_inicial: payload.crear_malla_inicial,
+            descripcion_malla_inicial: payload.descripcion_malla_inicial || null,
+            vigencia_malla_inicial: payload.vigencia_malla_inicial ?? null
+        });
+        return mapCarreraGestionable(res.data as Record<string, unknown>);
+    },
+
+    async cambiarEstadoCarreraSigafi(idCarrera: number, activa: boolean): Promise<CarreraGestionableDto> {
+        const res = await api.patch(`/carrera-curricular/${idCarrera}/estado`, { activa });
+        return mapCarreraGestionable(res.data as Record<string, unknown>);
+    },
+
+    async crearMallaSigafi(idCarrera: number, payload: CrearMallaSigafiPayload): Promise<MallaCarreraDto> {
+        const res = await api.post(`/carrera-curricular/${idCarrera}/mallas`, {
+            descripcion: payload.descripcion,
+            vigencia: payload.vigencia ?? null,
+            creditos_minimo: payload.creditos_minimo ?? null,
+            creditos_maximo: payload.creditos_maximo ?? null,
+            activar_como_vigente: payload.activar_como_vigente,
+            id_malla_origen_clonar: payload.id_malla_origen_clonar ?? null
+        });
+        return mapMalla(res.data as Record<string, unknown>);
+    },
+
+    async activarMallaSigafi(idCarrera: number, idMalla: number): Promise<MallaCarreraDto> {
+        const res = await api.patch(`/carrera-curricular/${idCarrera}/mallas/${idMalla}/activar`);
+        return mapMalla(res.data as Record<string, unknown>);
+    },
+
+    async getCatalogosMalla(idCarrera: number, q?: string): Promise<CatalogosMallaCarreraDto> {
+        const res = await api.get(`/carrera-curricular/${idCarrera}/catalogos-malla`, {
+            params: q && q.trim() ? { q: q.trim() } : undefined
+        });
+        const raw = res.data as Record<string, unknown>;
+        return {
+            niveles: Array.isArray(raw.niveles)
+                ? (raw.niveles as Record<string, unknown>[]).map(n => ({
+                      id_nivel: Number(n.id_nivel ?? n.idNivel ?? 0),
+                      nombre: String(n.nombre ?? ''),
+                      alias_curso: (n.alias_curso ?? n.aliasCurso ?? null) as string | null,
+                      orden: Number(n.orden ?? 0)
+                  }))
+                : [],
+            tipos_asignatura: Array.isArray(raw.tipos_asignatura ?? raw.tiposAsignatura)
+                ? ((raw.tipos_asignatura ?? raw.tiposAsignatura) as Record<string, unknown>[]).map(t => ({
+                      id_tipo_asignatura: Number(t.id_tipo_asignatura ?? t.idTipoAsignatura ?? 0),
+                      nombre: String(t.nombre ?? '')
+                  }))
+                : [],
+            asignaturas_catalogo: Array.isArray(raw.asignaturas_catalogo ?? raw.asignaturasCatalogo)
+                ? ((raw.asignaturas_catalogo ?? raw.asignaturasCatalogo) as Record<string, unknown>[]).map(a => ({
+                      id_asignatura: Number(a.id_asignatura ?? a.idAsignatura ?? 0),
+                      codigo: (a.codigo ?? null) as string | null,
+                      nombre_asignatura: String(a.nombre_asignatura ?? a.nombreAsignatura ?? '')
+                  }))
+                : []
+        };
+    },
+
+    async agregarMateriaMallaSigafi(
+        idCarrera: number,
+        idMalla: number,
+        payload: AgregarMateriaMallaSigafiPayload
+    ): Promise<AsignaturaMallaCurricularDto> {
+        const res = await api.post(`/carrera-curricular/${idCarrera}/mallas/${idMalla}/materias`, {
+            id_asignatura_existente: payload.id_asignatura_existente ?? null,
+            nombre_asignatura: payload.nombre_asignatura || null,
+            codigo_asignatura: payload.codigo_asignatura || null,
+            id_nivel: payload.id_nivel,
+            id_tipo_asignatura: payload.id_tipo_asignatura,
+            creditos: payload.creditos,
+            horas: payload.horas,
+            horas_docente: payload.horas_docente,
+            horas_practico_experimental: payload.horas_practico_experimental,
+            prerrequisitos_ids: payload.prerrequisitos_ids
+        });
+        return mapAsignatura(res.data as Record<string, unknown>);
+    },
+
+    async anularMateriaMallaSigafi(
+        idCarrera: number,
+        idMalla: number,
+        idDetalleMalla: number
+    ): Promise<void> {
+        await api.delete(`/carrera-curricular/${idCarrera}/mallas/${idMalla}/materias/${idDetalleMalla}`);
+    },
+
+    async buscarCandidatosCoordinador(q?: string): Promise<CandidatoCoordinadorDto[]> {
+        const res = await api.get('/carrera-curricular/candidatos-coordinador', {
+            params: q && q.trim() ? { q: q.trim() } : undefined
+        });
+        return Array.isArray(res.data)
+            ? (res.data as Record<string, unknown>[]).map(c => ({
+                  id_sigafi: String(c.id_sigafi ?? c.idSigafi ?? ''),
+                  nombre_completo: String(c.nombre_completo ?? c.nombreCompleto ?? ''),
+                  email_institucional: (c.email_institucional ?? c.emailInstitucional ?? null) as string | null,
+                  carreras_actuales: Array.isArray(c.carreras_actuales ?? c.carrerasActuales)
+                      ? ((c.carreras_actuales ?? c.carrerasActuales) as unknown[]).map(String)
+                      : []
+              }))
+            : [];
+    },
+
+    async designarCoordinadorCarrera(
+        idCarrera: number,
+        payload: { id_sigafi: string; nombre_completo?: string | null }
+    ): Promise<CoordinadorCarreraActualDto> {
+        const res = await api.put(`/carrera-curricular/${idCarrera}/coordinador`, {
+            id_sigafi: payload.id_sigafi,
+            nombre_completo: payload.nombre_completo || null
+        });
+        const raw = res.data as Record<string, unknown>;
+        return {
+            id_autoridad: Number(raw.id_autoridad ?? raw.idAutoridad ?? 0),
+            id_sigafi: String(raw.id_sigafi ?? raw.idSigafi ?? ''),
+            nombre_completo: String(raw.nombre_completo ?? raw.nombreCompleto ?? ''),
+            fecha_designacion: String(raw.fecha_designacion ?? raw.fechaDesignacion ?? '')
+        };
     },
 
     async getResumenCarrera(idCarrera: number, idMalla?: number): Promise<GobernanzaCarreraResumenDto> {
@@ -235,14 +450,27 @@ export const carreraCurricularService = {
         });
         const raw = res.data as Record<string, unknown>;
         const rawSigafi = (raw.datos_sigafi ?? raw.datosSigafi) as Record<string, unknown> | undefined;
+        const rawCoord = (raw.coordinador_actual ?? raw.coordinadorActual) as Record<string, unknown> | undefined;
         return {
             id_carrera: Number(raw.id_carrera ?? raw.idCarrera ?? idCarrera),
             nombre_carrera: String(raw.nombre_carrera ?? raw.nombreCarrera ?? ''),
             codigo_carrera: (raw.codigo_carrera ?? raw.codigoCarrera ?? null) as string | null,
             id_malla: Number(raw.id_malla ?? raw.idMalla ?? 0),
             descripcion_malla: String(raw.descripcion_malla ?? raw.descripcionMalla ?? ''),
+            coordinador_actual: rawCoord
+                ? {
+                      id_autoridad: Number(rawCoord.id_autoridad ?? rawCoord.idAutoridad ?? 0),
+                      id_sigafi: String(rawCoord.id_sigafi ?? rawCoord.idSigafi ?? ''),
+                      nombre_completo: String(rawCoord.nombre_completo ?? rawCoord.nombreCompleto ?? ''),
+                      fecha_designacion: String(rawCoord.fecha_designacion ?? rawCoord.fechaDesignacion ?? '')
+                  }
+                : null,
             datos_sigafi: rawSigafi
                 ? {
+                      activa:
+                          rawSigafi.activa !== undefined && rawSigafi.activa !== null
+                              ? Boolean(rawSigafi.activa)
+                              : true,
                       codigo_cases: (rawSigafi.codigo_cases ?? rawSigafi.codigoCases ?? null) as string | null,
                       alias_carrera: (rawSigafi.alias_carrera ?? rawSigafi.aliasCarrera ?? null) as string | null,
                       numero_creditos:
@@ -331,6 +559,10 @@ export const carreraCurricularService = {
         });
         const rawSigafi = res.data as Record<string, unknown>;
         return {
+            activa:
+                rawSigafi.activa !== undefined && rawSigafi.activa !== null
+                    ? Boolean(rawSigafi.activa)
+                    : true,
             codigo_cases: (rawSigafi.codigo_cases ?? rawSigafi.codigoCases ?? null) as string | null,
             alias_carrera: (rawSigafi.alias_carrera ?? rawSigafi.aliasCarrera ?? null) as string | null,
             numero_creditos:

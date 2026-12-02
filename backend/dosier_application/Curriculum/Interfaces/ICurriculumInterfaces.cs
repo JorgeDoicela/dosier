@@ -26,7 +26,17 @@ namespace dosier_application.Curriculum.Interfaces
 
     public interface IGestionCarreraService
     {
-        Task<List<CarreraGestionableDto>> GetCarrerasGestionablesAsync(int idUsuario, bool esSuperAutoridad);
+        Task<List<CarreraGestionableDto>> GetCarrerasGestionablesAsync(int idUsuario, bool esSuperAutoridad, bool incluirInactivas = false);
+        Task<List<ModalidadCarreraOpcionDto>> GetCatalogoModalidadesAsync();
+        Task<CarreraGestionableDto> CrearCarreraSigafiAsync(CrearCarreraSigafiRequest request, int idUsuario);
+        Task<CarreraGestionableDto> CambiarEstadoCarreraSigafiAsync(int idCarrera, bool activa, int idUsuario);
+        Task<MallaCarreraDto> CrearMallaSigafiAsync(int idCarrera, CrearMallaSigafiRequest request, int idUsuario);
+        Task<MallaCarreraDto> ActivarMallaSigafiAsync(int idCarrera, int idMalla, int idUsuario);
+        Task<CatalogosMallaCarreraDto> GetCatalogosMallaCarreraAsync(int idCarrera, string? busquedaAsignatura = null);
+        Task<AsignaturaMallaCurricularDto> AgregarMateriaMallaSigafiAsync(int idCarrera, int idMalla, AgregarMateriaMallaSigafiRequest request, int idUsuario);
+        Task<bool> AnularMateriaMallaSigafiAsync(int idCarrera, int idMalla, int idDetalleMalla, int idUsuario);
+        Task<List<CandidatoCoordinadorDto>> BuscarCandidatosCoordinadorAsync(string? q = null);
+        Task<CoordinadorCarreraActualDto> DesignarCoordinadorCarreraAsync(int idCarrera, DesignarCoordinadorCarreraRequest request, int idUsuario);
         Task<GobernanzaCarreraResumenDto?> GetGobernanzaCarreraAsync(int idCarrera, int? idMalla, int idUsuario, bool esSuperAutoridad);
         Task<PerfilEgresoDto> GuardarPerfilEgresoAsync(GuardarPerfilEgresoRequest request, int idUsuario, bool esSuperAutoridad);
         Task<PerfilEgresoResultadoDto> GuardarResultadoPerfilAsync(int idCarrera, int idMalla, GuardarResultadoPerfilRequest request, int idUsuario, bool esSuperAutoridad);

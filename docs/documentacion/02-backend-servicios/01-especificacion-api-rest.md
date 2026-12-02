@@ -418,21 +418,29 @@ Comprobación de estado y disponibilidad del servicio API.
 ---
 
 ### 3.22. `CarreraCurricularController` (`/api/carrera-curricular`)
-Gobernanza curricular propia de cada carrera y malla (Perfil de Egreso, Resultados de Aprendizaje de la Carrera, Matriz de Tributación Curricular y Proyecto Curricular CES). Aplica aislamiento por carrera validando la designación activa en `doc_autoridades_curriculares` para `DOSIER_COORD_CARRERA`, y alcance institucional para `DOSIER_ADMIN`, `DOSIER_COORD_ACAD` y `DOSIER_VICERRECTOR`.
+Gobernanza curricular y administración estructural de carreras y mallas (creación/estado de carreras, mallas curriculares, asignaturas en `detallemallas`, designación de coordinadores con sincronización RBAC, Perfil de Egreso y Resultados de Aprendizaje de la Carrera). Aplica aislamiento por carrera validando la designación activa en `doc_autoridades_curriculares` para `DOSIER_COORD_CARRERA`, alcance curricular transversal para `DOSIER_COORD_ACAD`, y potestad estructural exclusiva (creación/inactivación de carreras, mallas, alta/baja lógica de asignaturas y designación de coordinadores) para `DOSIER_ADMIN` y `DOSIER_VICERRECTOR`.
 
 | Método | Ruta | Autorización | Descripción |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/mis-carreras` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Lista las carreras gestionables por el usuario autenticado junto con sus mallas SIGAFI y conteo de RDAs. |
-| `GET` | `/{idCarrera:int}/resumen` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Retorna el resumen consolidado de la carrera y malla (`idMalla` opcional): proyecto CES, perfil de egreso, RDAs, asignaturas de la malla y matriz de tributación. |
+| `GET` | `/mis-carreras` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Lista las carreras gestionables por el usuario autenticado junto con sus mallas SIGAFI y conteo de RDAs (`incluirInactivas=true` habilitado solo para `DOSIER_ADMIN` y `DOSIER_VICERRECTOR`). |
+| `GET` | `/modalidades` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Retorna el catálogo oficial de modalidades registradas en SIGAFI (`modalidades`). |
+| `POST` | `/carreras` | `DOSIER_ADMIN, DOSIER_VICERRECTOR` | Alta transaccional ACID de una nueva carrera institucional (`carreras` con `esInstituto = 1`, `modalidades_carreras`, niveles académicos en `cursos`, malla inicial opcional en `mallas` y auditoría en `doc_audit_admin`). |
+| `PATCH` | `/{idCarrera:int}/estado` | `DOSIER_ADMIN, DOSIER_VICERRECTOR` | Activación o inactivación lógica de la carrera (`carreras.activa`) preservando integridad histórica y registrando auditoría. |
+| `POST` | `/{idCarrera:int}/mallas` | `DOSIER_ADMIN, DOSIER_VICERRECTOR` | Crea una nueva malla curricular en `mallas`, con opción de clonación transaccional de asignaturas y prerrequisitos desde una malla previa y activación como vigente. |
+| `PATCH` | `/{idCarrera:int}/mallas/{idMalla:int}/activar` | `DOSIER_ADMIN, DOSIER_VICERRECTOR` | Conmuta de forma atómica la vigencia exclusiva (`activa = 1`) hacia la malla indicada. |
+| `GET` | `/{idCarrera:int}/catalogos-malla` | `DOSIER_ADMIN, DOSIER_VICERRECTOR` | Retorna niveles de `cursos` de la carrera, `tipos_asignatura` y catálogo buscable de `asignaturas`. |
+| `POST` | `/{idCarrera:int}/mallas/{idMalla:int}/materias` | `DOSIER_ADMIN, DOSIER_VICERRECTOR` | Alta transaccional de una asignatura (nueva o existente del catálogo) en `detallemallas`, validando nivel, unicidad en la malla, horas RRA Art. 21 y prerrequisitos. |
+| `DELETE` | `/{idCarrera:int}/mallas/{idMalla:int}/materias/{idDetalleMalla:int}` | `DOSIER_ADMIN, DOSIER_VICERRECTOR` | Baja lógica (`detallemallas.anulada = 1`) de la asignatura en la malla, desactivando sus prerrequisitos asociados y registrando auditoría. |
+| `GET` | `/candidatos-coordinador` | `DOSIER_ADMIN, DOSIER_VICERRECTOR` | Busca docentes y funcionarios elegibles para coordinación de carrera con detalle de carreras actualmente coordinadas. |
+| `PUT` | `/{idCarrera:int}/coordinador` | `DOSIER_ADMIN, DOSIER_VICERRECTOR` | Designa o releva al Coordinador de Carrera en transacción: actualiza `doc_autoridades_curriculares`, sincroniza `carreras.directorCarrera` y el rol `dosier_coord_carrera` en `rbac_usuario_rol` (preservando el rol al saliente si coordina otra carrera activa). |
+| `GET` | `/{idCarrera:int}/resumen` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Retorna el resumen consolidado de la carrera y malla (`idMalla` opcional): autoridad vigente, datos SIGAFI, perfil de egreso, RDAs y asignaturas de la malla. |
 | `PUT` | `/perfil-egreso` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Crea o actualiza el perfil de egreso oficial (`doc_perfiles_egreso`) de la carrera y malla. |
 | `POST` | `/{idCarrera:int}/mallas/{idMalla:int}/rdas` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Crea o actualiza un resultado de aprendizaje oficial de carrera (`doc_perfil_egreso_resultados`). |
-| `DELETE` | `/rdas/{idResultadoPerfil:int}` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Elimina un resultado de aprendizaje de carrera y sus vínculos en la matriz de tributación. |
+| `DELETE` | `/rdas/{idResultadoPerfil:int}` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Elimina un resultado de aprendizaje de carrera. |
 | `PUT` | `/{idCarrera:int}/mallas/{idMalla:int}/rdas/reordenar` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Actualiza el orden secuencial de los RDAs del perfil de egreso. |
 | `PUT` | `/datos-sigafi` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Actualiza directamente en SIGAFI (`carreras` y `modalidades_carreras`) el código CACES, sigla/alias, créditos, director de carrera y modalidades activas, registrando auditoría en `doc_audit_admin` e invalidando el caché de carreras. |
 | `PUT` | `/materia-sigafi` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Actualiza directamente en SIGAFI (`asignaturas`, `detallemallas` y `prerequisitos`) el código de asignatura, unidad de organización curricular, horas base (CD/APE) y prerrequisitos oficiales, validando consistencia horaria y registrando auditoría en `doc_audit_admin`. |
-| `PUT` | `/tributacion/celda` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Asigna, actualiza (`Introductorio`, `Medio`, `Avanzado`) o elimina (`null`) una relación asignatura-RDA en `doc_asignatura_resultado_perfil`. |
-| `PUT` | `/tributacion/asignatura` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Reemplaza en bloque los RDAs tributados por una asignatura de la malla. |
-| `GET` | `/pea-rdas` | Autenticado | Consulta de referencia para el editor PEA (Sección D): retorna los RDAs oficiales de la carrera indicando cuáles tributan a la asignatura indicada (`idCarrera`, `idMalla`, `idAsignatura`). |
+| `GET` | `/pea-rdas` | Autenticado | Consulta de referencia para el editor PEA (Sección D): retorna los RDAs oficiales de la carrera (`idCarrera`, `idMalla`, `idAsignatura`). |
 
 ---
 

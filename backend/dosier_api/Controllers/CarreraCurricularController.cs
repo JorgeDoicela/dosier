@@ -15,6 +15,7 @@ namespace dosier_api.Controllers
     public class CarreraCurricularController : ControllerBase
     {
         private const string RolesGestionCarrera = "dosier_admin,dosier_coord_carrera,dosier_coord_acad,dosier_vicerrector";
+        private const string RolesAutoridadEstructural = "dosier_admin,dosier_vicerrector";
 
         private readonly IGestionCarreraService _gestionCarreraService;
 
@@ -39,13 +40,209 @@ namespace dosier_api.Controllers
                 || string.Equals(User.FindFirstValue("administrador"), "true", StringComparison.OrdinalIgnoreCase);
         }
 
+        private bool EsAutoridadEstructural()
+        {
+            return User.IsInRole("dosier_admin")
+                || User.IsInRole("dosier_vicerrector")
+                || string.Equals(User.FindFirstValue("administrador"), "true", StringComparison.OrdinalIgnoreCase);
+        }
+
         [HttpGet("mis-carreras")]
         [Authorize(Roles = RolesGestionCarrera)]
-        public async Task<IActionResult> GetMisCarreras()
+        public async Task<IActionResult> GetMisCarreras([FromQuery] bool incluirInactivas = false)
         {
             var idUsuario = ObtenerIdUsuario();
-            var list = await _gestionCarreraService.GetCarrerasGestionablesAsync(idUsuario, EsSuperAutoridad());
+            var puedeVerInactivas = incluirInactivas && EsAutoridadEstructural();
+            var list = await _gestionCarreraService.GetCarrerasGestionablesAsync(idUsuario, EsSuperAutoridad(), puedeVerInactivas);
             return Ok(list);
+        }
+
+        [HttpGet("modalidades")]
+        [Authorize(Roles = RolesGestionCarrera)]
+        public async Task<IActionResult> GetCatalogoModalidades()
+        {
+            var modalidades = await _gestionCarreraService.GetCatalogoModalidadesAsync();
+            return Ok(modalidades);
+        }
+
+        [HttpPost("carreras")]
+        [Authorize(Roles = RolesAutoridadEstructural)]
+        public async Task<IActionResult> CrearCarrera([FromBody] CrearCarreraSigafiRequest request)
+        {
+            try
+            {
+                var creada = await _gestionCarreraService.CrearCarreraSigafiAsync(request, ObtenerIdUsuario());
+                return CreatedAtAction(
+                    nameof(GetResumenCarrera),
+                    new { idCarrera = creada.IdCarrera },
+                    creada);
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { error = ex.Message });
+            }
+        }
+
+        [HttpPatch("{idCarrera:int}/estado")]
+        [Authorize(Roles = RolesAutoridadEstructural)]
+        public async Task<IActionResult> CambiarEstadoCarrera(int idCarrera, [FromBody] CambiarEstadoCarreraRequest request)
+        {
+            try
+            {
+                var actualizada = await _gestionCarreraService.CambiarEstadoCarreraSigafiAsync(
+                    idCarrera,
+                    request.Activa,
+                    ObtenerIdUsuario());
+                return Ok(actualizada);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { error = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { error = ex.Message });
+            }
+        }
+
+        [HttpPost("{idCarrera:int}/mallas")]
+        [Authorize(Roles = RolesAutoridadEstructural)]
+        public async Task<IActionResult> CrearMalla(int idCarrera, [FromBody] CrearMallaSigafiRequest request)
+        {
+            try
+            {
+                var creada = await _gestionCarreraService.CrearMallaSigafiAsync(idCarrera, request, ObtenerIdUsuario());
+                return CreatedAtAction(
+                    nameof(GetResumenCarrera),
+                    new { idCarrera, idMalla = creada.IdMalla },
+                    creada);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { error = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { error = ex.Message });
+            }
+        }
+
+        [HttpPatch("{idCarrera:int}/mallas/{idMalla:int}/activar")]
+        [Authorize(Roles = RolesAutoridadEstructural)]
+        public async Task<IActionResult> ActivarMalla(int idCarrera, int idMalla)
+        {
+            try
+            {
+                var activada = await _gestionCarreraService.ActivarMallaSigafiAsync(idCarrera, idMalla, ObtenerIdUsuario());
+                return Ok(activada);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { error = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { error = ex.Message });
+            }
+        }
+
+        [HttpGet("{idCarrera:int}/catalogos-malla")]
+        [Authorize(Roles = RolesAutoridadEstructural)]
+        public async Task<IActionResult> GetCatalogosMalla(int idCarrera, [FromQuery] string? q = null)
+        {
+            try
+            {
+                var catalogos = await _gestionCarreraService.GetCatalogosMallaCarreraAsync(idCarrera, q);
+                return Ok(catalogos);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { error = ex.Message });
+            }
+        }
+
+        [HttpPost("{idCarrera:int}/mallas/{idMalla:int}/materias")]
+        [Authorize(Roles = RolesAutoridadEstructural)]
+        public async Task<IActionResult> AgregarMateriaMalla(
+            int idCarrera,
+            int idMalla,
+            [FromBody] AgregarMateriaMallaSigafiRequest request)
+        {
+            try
+            {
+                var creada = await _gestionCarreraService.AgregarMateriaMallaSigafiAsync(
+                    idCarrera,
+                    idMalla,
+                    request,
+                    ObtenerIdUsuario());
+                return Ok(creada);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { error = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { error = ex.Message });
+            }
+        }
+
+        [HttpDelete("{idCarrera:int}/mallas/{idMalla:int}/materias/{idDetalleMalla:int}")]
+        [Authorize(Roles = RolesAutoridadEstructural)]
+        public async Task<IActionResult> AnularMateriaMalla(int idCarrera, int idMalla, int idDetalleMalla)
+        {
+            try
+            {
+                var anulada = await _gestionCarreraService.AnularMateriaMallaSigafiAsync(
+                    idCarrera,
+                    idMalla,
+                    idDetalleMalla,
+                    ObtenerIdUsuario());
+                if (!anulada)
+                    return NotFound(new { error = "No se encontró la asignatura activa en la malla especificada." });
+
+                return Ok(new { deleted = true, id_detalle_malla = idDetalleMalla });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { error = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { error = ex.Message });
+            }
+        }
+
+        [HttpGet("candidatos-coordinador")]
+        [Authorize(Roles = RolesAutoridadEstructural)]
+        public async Task<IActionResult> BuscarCandidatosCoordinador([FromQuery] string? q = null)
+        {
+            var candidatos = await _gestionCarreraService.BuscarCandidatosCoordinadorAsync(q);
+            return Ok(candidatos);
+        }
+
+        [HttpPut("{idCarrera:int}/coordinador")]
+        [Authorize(Roles = RolesAutoridadEstructural)]
+        public async Task<IActionResult> DesignarCoordinadorCarrera(
+            int idCarrera,
+            [FromBody] DesignarCoordinadorCarreraRequest request)
+        {
+            try
+            {
+                var designado = await _gestionCarreraService.DesignarCoordinadorCarreraAsync(
+                    idCarrera,
+                    request,
+                    ObtenerIdUsuario());
+                return Ok(designado);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { error = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { error = ex.Message });
+            }
         }
 
         [HttpGet("{idCarrera:int}/resumen")]

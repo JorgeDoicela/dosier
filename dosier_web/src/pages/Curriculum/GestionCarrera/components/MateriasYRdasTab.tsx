@@ -1,11 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Search, X } from 'lucide-react';
-import type { GobernanzaCarreraResumenDto } from '../../../../services/carreraCurricularService';
+import {
+    carreraCurricularService,
+    type AsignaturaMallaCurricularDto,
+    type GobernanzaCarreraResumenDto
+} from '../../../../services/carreraCurricularService';
+import { useNotifications } from '../../../../api/NotificationsContext';
 import { EditarMateriaSigafiModal } from './EditarMateriaSigafiModal';
+import { AgregarMateriaMallaModal } from './AgregarMateriaMallaModal';
 
 interface MateriasYRdasTabProps {
     resumen: GobernanzaCarreraResumenDto;
     onRefresh: () => Promise<void>;
+    canManageStructure?: boolean;
 }
 
 const normalizeText = (value: string): string =>
@@ -16,13 +23,18 @@ const normalizeText = (value: string): string =>
 
 export const MateriasYRdasTab: React.FC<MateriasYRdasTabProps> = ({
     resumen,
-    onRefresh
+    onRefresh,
+    canManageStructure = false
 }) => {
+    const { addToast } = useNotifications();
     const [search, setSearch] = useState('');
     const [semestreFiltro, setSemestreFiltro] = useState<string>(
         () => resumen.asignaturas[0]?.semestre ?? 'todos'
     );
     const [expandedDetalleId, setExpandedDetalleId] = useState<number | null>(null);
+    const [isAgregarOpen, setIsAgregarOpen] = useState(false);
+    const [materiaAAnular, setMateriaAAnular] = useState<AsignaturaMallaCurricularDto | null>(null);
+    const [anulando, setAnulando] = useState(false);
 
     const semestresDisponibles = useMemo(() => {
         const list: string[] = [];
@@ -64,6 +76,35 @@ export const MateriasYRdasTab: React.FC<MateriasYRdasTabProps> = ({
 
     const toggleEditar = (idDetalleMalla: number) => {
         setExpandedDetalleId(prev => (prev === idDetalleMalla ? null : idDetalleMalla));
+    };
+
+    const handleConfirmarAnular = async () => {
+        if (!materiaAAnular) return;
+        setAnulando(true);
+        try {
+            await carreraCurricularService.anularMateriaMallaSigafi(
+                resumen.id_carrera,
+                resumen.id_malla,
+                materiaAAnular.id_detalle_malla
+            );
+            addToast(
+                'Asignatura retirada',
+                `${materiaAAnular.nombre_asignatura} fue marcada como anulada en la malla.`,
+                'success'
+            );
+            setMateriaAAnular(null);
+            if (expandedDetalleId === materiaAAnular.id_detalle_malla) {
+                setExpandedDetalleId(null);
+            }
+            await onRefresh();
+        } catch (err: unknown) {
+            const msg =
+                (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
+                'No se pudo retirar la asignatura de la malla.';
+            addToast('Error al retirar asignatura', msg, 'error');
+        } finally {
+            setAnulando(false);
+        }
     };
 
     return (
@@ -123,9 +164,20 @@ export const MateriasYRdasTab: React.FC<MateriasYRdasTabProps> = ({
                         </button>
                     </div>
 
-                    <span className="font-mono text-[11px] text-slate-400 shrink-0">
-                        Malla vigente · {totalHoras} h · {totalCreditos} créditos
-                    </span>
+                    <div className="flex items-center gap-3 shrink-0">
+                        <span className="font-mono text-[11px] text-slate-400">
+                            {resumen.descripcion_malla} · {totalHoras} h · {totalCreditos} créditos
+                        </span>
+                        {canManageStructure && resumen.id_malla > 0 && (
+                            <button
+                                type="button"
+                                onClick={() => setIsAgregarOpen(true)}
+                                className="btn-brand !px-3 !py-1.5"
+                            >
+                                Agregar asignatura
+                            </button>
+                        )}
+                    </div>
                 </div>
             </div>
 
@@ -189,15 +241,26 @@ export const MateriasYRdasTab: React.FC<MateriasYRdasTabProps> = ({
                                                 {m.horas} h · {m.creditos} cr
                                             </td>
                                             <td className="py-3.5 pl-3 pr-5 text-right whitespace-nowrap">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => toggleEditar(m.id_detalle_malla)}
-                                                    className={`btn-vercel-secondary !px-3 !py-1.5 ${
-                                                        isExpanded ? '!border-[#0070f3] !text-[#0070f3] !bg-blue-50/50 dark:!bg-blue-950/30' : ''
-                                                    }`}
-                                                >
-                                                    Editar
-                                                </button>
+                                                <div className="inline-flex items-center justify-end gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => toggleEditar(m.id_detalle_malla)}
+                                                        className={`btn-vercel-secondary !px-3 !py-1.5 ${
+                                                            isExpanded ? '!border-[#0070f3] !text-[#0070f3] !bg-blue-50/50 dark:!bg-blue-950/30' : ''
+                                                        }`}
+                                                    >
+                                                        Editar
+                                                    </button>
+                                                    {canManageStructure && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setMateriaAAnular(m)}
+                                                            className="btn-vercel-secondary !px-3 !py-1.5 !text-rose-600 dark:!text-rose-400 hover:!border-rose-300 dark:hover:!border-rose-800"
+                                                        >
+                                                            Retirar
+                                                        </button>
+                                                    )}
+                                                </div>
                                             </td>
                                         </tr>
 
@@ -222,6 +285,63 @@ export const MateriasYRdasTab: React.FC<MateriasYRdasTabProps> = ({
                     </tbody>
                 </table>
             </div>
+
+            {canManageStructure && resumen.id_malla > 0 && (
+                <AgregarMateriaMallaModal
+                    isOpen={isAgregarOpen}
+                    idCarrera={resumen.id_carrera}
+                    idMalla={resumen.id_malla}
+                    nombreCarrera={resumen.nombre_carrera}
+                    descripcionMalla={resumen.descripcion_malla}
+                    materiasExistentesEnMalla={resumen.asignaturas}
+                    onClose={() => setIsAgregarOpen(false)}
+                    onAdded={onRefresh}
+                />
+            )}
+
+            {canManageStructure && materiaAAnular && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 animate-in fade-in duration-200"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="confirm-anular-materia-title"
+                >
+                    <div className="w-full max-w-md rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-2xl overflow-hidden animate-in zoom-in-95">
+                        <div className="px-6 py-4 bg-zinc-50 dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800">
+                            <h3
+                                id="confirm-anular-materia-title"
+                                className="text-base font-semibold text-slate-900 dark:text-zinc-100"
+                            >
+                                Retirar asignatura de la malla
+                            </h3>
+                        </div>
+                        <div className="px-6 py-5 text-xs text-slate-600 dark:text-zinc-300 space-y-2">
+                            <p>
+                                Se aplicará baja lógica sobre <strong>{materiaAAnular.nombre_asignatura}</strong> en la malla{' '}
+                                <strong>{resumen.descripcion_malla}</strong>. Los registros históricos y PEAs previos se conservarán íntegros.
+                            </p>
+                        </div>
+                        <div className="px-6 py-4 bg-zinc-50 dark:bg-zinc-900 border-t border-slate-200 dark:border-zinc-800 flex items-center justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setMateriaAAnular(null)}
+                                disabled={anulando}
+                                className="btn-vercel-secondary"
+                            >
+                                Cancelar
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleConfirmarAnular}
+                                disabled={anulando}
+                                className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-rose-600 text-white hover:bg-rose-700 transition-colors disabled:opacity-40 cursor-pointer"
+                            >
+                                {anulando ? 'Retirando...' : 'Confirmar retiro'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
+using dosier_api.Controllers;
 using dosier_application.Curriculum.Dtos;
 using dosier_domain.Curriculum.Entities;
 using dosier_domain.Identity.Entities;
@@ -267,6 +270,484 @@ namespace dosier_tests.Curriculum
                     HorasPracticoExperimental = 60,
                     PrerrequisitosIds = new List<int>()
                 }, idUsuario: 50, esSuperAutoridad: false));
+        }
+
+        [Fact]
+        public async Task CrearCarreraSigafi_CreaCarreraModalidadesNivelesMallaYAuditoria()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(CrearCarreraSigafi_CreaCarreraModalidadesNivelesMallaYAuditoria));
+            await SeedBaseAsync(ctx);
+            ctx.Modalidades.AddRange(
+                new Modalidad { IdModalidad = 1, Modalidad1 = "PRESENCIAL", ModalidadImpresion = "Presencial", Sufijo = "P" },
+                new Modalidad { IdModalidad = 2, Modalidad1 = "EN LINEA", ModalidadImpresion = "En línea", Sufijo = "L" }
+            );
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+
+            var creada = await service.CrearCarreraSigafiAsync(new CrearCarreraSigafiRequest
+            {
+                NombreCarrera = "ciberseguridad",
+                AliasCarrera = "cib",
+                CodigoCases = "550619a-p-01",
+                NumeroCreditos = 60,
+                DirectorCarrera = "MGS. CARLOS PEREZ",
+                ModalidadesIds = new List<int> { 1, 2 },
+                NumeroNiveles = 4,
+                CrearMallaInicial = true,
+                DescripcionMallaInicial = "Malla 2026 Ciberseguridad",
+                VigenciaMallaInicial = 4
+            }, idUsuario: 2);
+
+            Assert.True(creada.IdCarrera > 0);
+            Assert.Equal("CIBERSEGURIDAD", creada.NombreCarrera);
+            Assert.Equal("CIB", creada.AliasCarrera);
+            Assert.Equal("550619A-P-01", creada.CodigoCarrera);
+            Assert.True(creada.Activa);
+            Assert.Single(creada.Mallas);
+            Assert.Equal("MALLA 2026 CIBERSEGURIDAD", creada.Mallas[0].Descripcion);
+            Assert.True(creada.Mallas[0].Activa);
+
+            var carreraDb = await ctx.Carreras.FirstAsync(c => c.IdCarrera == creada.IdCarrera);
+            Assert.Equal((sbyte)1, carreraDb.EsInstituto);
+            Assert.True(carreraDb.Activa);
+
+            var modalidadesDb = await ctx.ModalidadesCarreras
+                .Where(mc => mc.IdCarrera == creada.IdCarrera && mc.EsActivo == 1)
+                .ToListAsync();
+            Assert.Equal(2, modalidadesDb.Count);
+
+            var cursosDb = await ctx.Cursos
+                .Where(c => c.IdCarrera == creada.IdCarrera)
+                .OrderBy(c => c.Orden)
+                .ToListAsync();
+            Assert.Equal(4, cursosDb.Count);
+            Assert.Equal("PRIMERO", cursosDb[0].Nivel);
+            Assert.Equal("1ERO", cursosDb[0].AliasCurso);
+            Assert.Equal(cursosDb[1].IdNivel, cursosDb[0].Jerarquia);
+            Assert.Equal("CUARTO", cursosDb[3].Nivel);
+            Assert.Equal(cursosDb[3].IdNivel, cursosDb[3].Jerarquia);
+
+            var auditCount = await ctx.DocAuditAdmin.CountAsync(a => a.Accion == "CREAR_CARRERA_SIGAFI");
+            Assert.Equal(1, auditCount);
+        }
+
+        [Fact]
+        public async Task CrearCarreraSigafi_AliasONombreDuplicado_LanzaArgumentException()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(CrearCarreraSigafi_AliasONombreDuplicado_LanzaArgumentException));
+            await SeedBaseAsync(ctx);
+            ctx.Modalidades.Add(new Modalidad { IdModalidad = 1, Modalidad1 = "PRESENCIAL", ModalidadImpresion = "Presencial", Sufijo = "P" });
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                service.CrearCarreraSigafiAsync(new CrearCarreraSigafiRequest
+                {
+                    NombreCarrera = "Desarrollo de Software",
+                    AliasCarrera = "NUE",
+                    ModalidadesIds = new List<int> { 1 },
+                    NumeroNiveles = 4
+                }, idUsuario: 2));
+
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                service.CrearCarreraSigafiAsync(new CrearCarreraSigafiRequest
+                {
+                    NombreCarrera = "Inteligencia Artificial",
+                    AliasCarrera = "sof",
+                    ModalidadesIds = new List<int> { 1 },
+                    NumeroNiveles = 4
+                }, idUsuario: 2));
+        }
+
+        [Fact]
+        public async Task CambiarEstadoCarreraSigafi_InactivaYReactivaConAuditoriaYVisibilidadControlada()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(CambiarEstadoCarreraSigafi_InactivaYReactivaConAuditoriaYVisibilidadControlada));
+            await SeedBaseAsync(ctx);
+            var service = new GestionCarreraService(ctx);
+
+            var inactivada = await service.CambiarEstadoCarreraSigafiAsync(19, false, idUsuario: 2);
+            Assert.False(inactivada.Activa);
+
+            var soloActivas = await service.GetCarrerasGestionablesAsync(idUsuario: 2, esSuperAutoridad: true, incluirInactivas: false);
+            Assert.DoesNotContain(soloActivas, c => c.IdCarrera == 19);
+
+            var todasConInactivas = await service.GetCarrerasGestionablesAsync(idUsuario: 2, esSuperAutoridad: true, incluirInactivas: true);
+            Assert.Contains(todasConInactivas, c => c.IdCarrera == 19 && !c.Activa);
+
+            var reactivada = await service.CambiarEstadoCarreraSigafiAsync(19, true, idUsuario: 2);
+            Assert.True(reactivada.Activa);
+
+            Assert.Equal(1, await ctx.DocAuditAdmin.CountAsync(a => a.Accion == "INACTIVAR_CARRERA_SIGAFI"));
+            Assert.Equal(1, await ctx.DocAuditAdmin.CountAsync(a => a.Accion == "ACTIVAR_CARRERA_SIGAFI"));
+        }
+
+        [Fact]
+        public async Task GetGobernanzaCarrera_CarreraSinMalla_DevuelveResumenValidoSinError()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(GetGobernanzaCarrera_CarreraSinMalla_DevuelveResumenValidoSinError));
+            await SeedBaseAsync(ctx);
+            ctx.Carreras.Add(new Carrera
+            {
+                IdCarrera = 45,
+                Carrera1 = "MECATRONICA",
+                AliasCarrera = "MCT",
+                EsInstituto = 1,
+                Activa = true
+            });
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+            var resumen = await service.GetGobernanzaCarreraAsync(45, null, idUsuario: 2, esSuperAutoridad: true);
+
+            Assert.NotNull(resumen);
+            Assert.Equal(45, resumen!.IdCarrera);
+            Assert.Equal(0, resumen.IdMalla);
+            Assert.Empty(resumen.Asignaturas);
+            Assert.True(resumen.DatosSigafi.Activa);
+        }
+
+        [Fact]
+        public void CarreraCurricularController_AccionesEstructurales_RestringidasAVicerrectorYAdmin()
+        {
+            var crearMethod = typeof(CarreraCurricularController).GetMethod(nameof(CarreraCurricularController.CrearCarrera));
+            var estadoMethod = typeof(CarreraCurricularController).GetMethod(nameof(CarreraCurricularController.CambiarEstadoCarrera));
+
+            Assert.NotNull(crearMethod);
+            Assert.NotNull(estadoMethod);
+
+            var crearAuth = crearMethod!.GetCustomAttribute<AuthorizeAttribute>();
+            var estadoAuth = estadoMethod!.GetCustomAttribute<AuthorizeAttribute>();
+
+            Assert.NotNull(crearAuth);
+            Assert.NotNull(estadoAuth);
+            Assert.Equal("dosier_admin,dosier_vicerrector", crearAuth!.Roles);
+            Assert.Equal("dosier_admin,dosier_vicerrector", estadoAuth!.Roles);
+        }
+
+        [Fact]
+        public async Task CrearMallaSigafi_ClonaAsignaturasYPrerrequisitosYConmutaVigencia()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(CrearMallaSigafi_ClonaAsignaturasYPrerrequisitosYConmutaVigencia));
+            await SeedBaseAsync(ctx);
+            ctx.Prerequisitos.Add(new Prerequisito { IdDetalleMalla = 2, IdAsignatura = 101, Activa = 1 });
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+
+            var nueva = await service.CrearMallaSigafiAsync(9, new CrearMallaSigafiRequest
+            {
+                Descripcion = "Malla Rediseño 2026",
+                Vigencia = 4,
+                CreditosMinimo = 54,
+                CreditosMaximo = 60,
+                ActivarComoVigente = true,
+                IdMallaOrigenClonar = 23
+            }, idUsuario: 2);
+
+            Assert.True(nueva.IdMalla > 0);
+            Assert.Equal("MALLA REDISEÑO 2026", nueva.Descripcion);
+            Assert.True(nueva.Activa);
+            Assert.Equal(2, nueva.TotalAsignaturas);
+
+            var mallaAnterior = await ctx.Mallas.FirstAsync(m => m.IdMalla == 23);
+            Assert.False(mallaAnterior.Activa);
+
+            var detallesClonados = await ctx.DetalleMallas
+                .Where(dm => dm.IdMalla == nueva.IdMalla && (dm.Anulada == false || dm.Anulada == null))
+                .ToListAsync();
+            Assert.Equal(2, detallesClonados.Count);
+
+            var detalle201 = detallesClonados.First(d => d.IdAsignatura == 102);
+            var prereqClonado = await ctx.Prerequisitos
+                .FirstOrDefaultAsync(p => p.IdDetalleMalla == detalle201.IdDetalleMalla && p.IdAsignatura == 101);
+            Assert.NotNull(prereqClonado);
+            Assert.Equal((sbyte)1, prereqClonado!.Activa);
+
+            Assert.Equal(1, await ctx.DocAuditAdmin.CountAsync(a => a.Accion == "CREAR_MALLA_SIGAFI"));
+        }
+
+        [Fact]
+        public async Task CrearMallaSigafi_DescripcionDuplicada_LanzaArgumentException()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(CrearMallaSigafi_DescripcionDuplicada_LanzaArgumentException));
+            await SeedBaseAsync(ctx);
+            var service = new GestionCarreraService(ctx);
+
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                service.CrearMallaSigafiAsync(9, new CrearMallaSigafiRequest
+                {
+                    Descripcion = "malla rediseño 2024",
+                    Vigencia = 4,
+                    ActivarComoVigente = false
+                }, idUsuario: 2));
+        }
+
+        [Fact]
+        public async Task ActivarMallaSigafi_ConmutaVigenciaExclusivaYRegistraAuditoria()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(ActivarMallaSigafi_ConmutaVigenciaExclusivaYRegistraAuditoria));
+            await SeedBaseAsync(ctx);
+            ctx.Mallas.Add(new Malla { IdMalla = 40, IdCarrera = 9, Descripcion = "Malla Alterna 2025", Vigencia = 4, Activa = false });
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+            var activada = await service.ActivarMallaSigafiAsync(9, 40, idUsuario: 2);
+
+            Assert.Equal(40, activada.IdMalla);
+            Assert.True(activada.Activa);
+
+            var malla23 = await ctx.Mallas.FirstAsync(m => m.IdMalla == 23);
+            var malla40 = await ctx.Mallas.FirstAsync(m => m.IdMalla == 40);
+            Assert.False(malla23.Activa);
+            Assert.True(malla40.Activa);
+
+            Assert.Equal(1, await ctx.DocAuditAdmin.CountAsync(a => a.Accion == "ACTIVAR_MALLA_SIGAFI"));
+        }
+
+        [Fact]
+        public void CarreraCurricularController_AccionesMallas_RestringidasAVicerrectorYAdmin()
+        {
+            var crearMalla = typeof(CarreraCurricularController).GetMethod(nameof(CarreraCurricularController.CrearMalla));
+            var activarMalla = typeof(CarreraCurricularController).GetMethod(nameof(CarreraCurricularController.ActivarMalla));
+
+            Assert.NotNull(crearMalla);
+            Assert.NotNull(activarMalla);
+
+            var crearAuth = crearMalla!.GetCustomAttribute<AuthorizeAttribute>();
+            var activarAuth = activarMalla!.GetCustomAttribute<AuthorizeAttribute>();
+
+            Assert.Equal("dosier_admin,dosier_vicerrector", crearAuth?.Roles);
+            Assert.Equal("dosier_admin,dosier_vicerrector", activarAuth?.Roles);
+        }
+
+        [Fact]
+        public async Task AgregarMateriaMallaSigafi_CreaNuevaAsignaturaConPrerrequisitosYAuditoria()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(AgregarMateriaMallaSigafi_CreaNuevaAsignaturaConPrerrequisitosYAuditoria));
+            await SeedBaseAsync(ctx);
+            ctx.Cursos.Add(new Curso { IdNivel = 50, IdCarrera = 9, Nivel = "TERCERO", AliasCurso = "3RO", Orden = 3, EsRecuperacion = 0 });
+            ctx.TiposAsignatura.Add(new TipoAsignatura { IdTipoAsignatura = 2, TipoAsignatura1 = "PROFESIONAL", Activo = 1, NoDefinida = 0 });
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+
+            var agregada = await service.AgregarMateriaMallaSigafiAsync(9, 23, new AgregarMateriaMallaSigafiRequest
+            {
+                NombreAsignatura = "Arquitectura de Software",
+                CodigoAsignatura = "sof-301",
+                IdNivel = 50,
+                IdTipoAsignatura = 2,
+                Creditos = 3,
+                Horas = 144,
+                HorasDocente = 48,
+                HorasPracticoExperimental = 32,
+                PrerrequisitosIds = new List<int> { 101, 102 }
+            }, idUsuario: 2);
+
+            Assert.True(agregada.IdDetalleMalla > 0);
+            Assert.True(agregada.IdAsignatura > 0);
+            Assert.Equal("ARQUITECTURA DE SOFTWARE", agregada.NombreAsignatura);
+            Assert.Equal("SOF-301", agregada.Codigo);
+            Assert.Equal("Unidad Profesional", agregada.UnidadOrganizacion);
+            Assert.Equal(64, agregada.HorasAutonomas);
+            Assert.Equal(2, agregada.Prerrequisitos.Count);
+
+            Assert.Equal(1, await ctx.DocAuditAdmin.CountAsync(a => a.Accion == "AGREGAR_MATERIA_MALLA_SIGAFI"));
+        }
+
+        [Fact]
+        public async Task AgregarMateriaMallaSigafi_ReutilizaAsignaturaExistenteYRechazaDuplicadoEnMalla()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(AgregarMateriaMallaSigafi_ReutilizaAsignaturaExistenteYRechazaDuplicadoEnMalla));
+            await SeedBaseAsync(ctx);
+            ctx.Cursos.Add(new Curso { IdNivel = 51, IdCarrera = 19, Nivel = "PRIMERO", AliasCurso = "1ERO", Orden = 1, EsRecuperacion = 0 });
+            ctx.TiposAsignatura.Add(new TipoAsignatura { IdTipoAsignatura = 1, TipoAsignatura1 = "BASICA", Activo = 1, NoDefinida = 0 });
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+
+            var agregada = await service.AgregarMateriaMallaSigafiAsync(19, 30, new AgregarMateriaMallaSigafiRequest
+            {
+                IdAsignaturaExistente = 101,
+                IdNivel = 51,
+                IdTipoAsignatura = 1,
+                Creditos = 2,
+                Horas = 96,
+                HorasDocente = 32,
+                HorasPracticoExperimental = 16
+            }, idUsuario: 2);
+
+            Assert.Equal(101, agregada.IdAsignatura);
+
+            // Re-agregar la misma asignatura en la misma malla debe fallar
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                service.AgregarMateriaMallaSigafiAsync(19, 30, new AgregarMateriaMallaSigafiRequest
+                {
+                    IdAsignaturaExistente = 101,
+                    IdNivel = 51,
+                    IdTipoAsignatura = 1,
+                    Creditos = 2,
+                    Horas = 96,
+                    HorasDocente = 32,
+                    HorasPracticoExperimental = 16
+                }, idUsuario: 2));
+        }
+
+        [Fact]
+        public async Task AgregarMateriaMallaSigafi_HorasExcedidas_LanzaArgumentException()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(AgregarMateriaMallaSigafi_HorasExcedidas_LanzaArgumentException));
+            await SeedBaseAsync(ctx);
+            ctx.Cursos.Add(new Curso { IdNivel = 50, IdCarrera = 9, Nivel = "TERCERO", AliasCurso = "3RO", Orden = 3, EsRecuperacion = 0 });
+            ctx.TiposAsignatura.Add(new TipoAsignatura { IdTipoAsignatura = 2, TipoAsignatura1 = "PROFESIONAL", Activo = 1, NoDefinida = 0 });
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                service.AgregarMateriaMallaSigafiAsync(9, 23, new AgregarMateriaMallaSigafiRequest
+                {
+                    NombreAsignatura = "Redes Avanzadas",
+                    IdNivel = 50,
+                    IdTipoAsignatura = 2,
+                    Creditos = 2,
+                    Horas = 96,
+                    HorasDocente = 60,
+                    HorasPracticoExperimental = 50
+                }, idUsuario: 2));
+        }
+
+        [Fact]
+        public async Task AnularMateriaMallaSigafi_BajaLogicaDesactivaPrerrequisitosYAudita()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(AnularMateriaMallaSigafi_BajaLogicaDesactivaPrerrequisitosYAudita));
+            await SeedBaseAsync(ctx);
+            ctx.Prerequisitos.Add(new Prerequisito { IdDetalleMalla = 2, IdAsignatura = 101, Activa = 1 });
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+
+            var anulada = await service.AnularMateriaMallaSigafiAsync(9, 23, 2, idUsuario: 2);
+            Assert.True(anulada);
+
+            var detalle = await ctx.DetalleMallas.FirstAsync(dm => dm.IdDetalleMalla == 2);
+            Assert.True(detalle.Anulada);
+
+            var prereq = await ctx.Prerequisitos.FirstAsync(p => p.IdDetalleMalla == 2 && p.IdAsignatura == 101);
+            Assert.Equal((sbyte)0, prereq.Activa);
+
+            Assert.Equal(1, await ctx.DocAuditAdmin.CountAsync(a => a.Accion == "ANULAR_MATERIA_MALLA_SIGAFI"));
+        }
+
+        [Fact]
+        public void CarreraCurricularController_AccionesMateriasEstructurales_RestringidasAVicerrectorYAdmin()
+        {
+            var catalogos = typeof(CarreraCurricularController).GetMethod(nameof(CarreraCurricularController.GetCatalogosMalla));
+            var agregar = typeof(CarreraCurricularController).GetMethod(nameof(CarreraCurricularController.AgregarMateriaMalla));
+            var anular = typeof(CarreraCurricularController).GetMethod(nameof(CarreraCurricularController.AnularMateriaMalla));
+
+            Assert.Equal("dosier_admin,dosier_vicerrector", catalogos?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
+            Assert.Equal("dosier_admin,dosier_vicerrector", agregar?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
+            Assert.Equal("dosier_admin,dosier_vicerrector", anular?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
+        }
+
+        [Fact]
+        public async Task DesignarCoordinadorCarrera_RelevaAnteriorSincronizaDirectorYRbacYAudita()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(DesignarCoordinadorCarrera_RelevaAnteriorSincronizaDirectorYRbacYAudita));
+            await SeedBaseAsync(ctx);
+
+            ctx.Roles.Add(new Role { IdRol = 10, CodigoRol = "dosier_coord_carrera", Nombre = "Coordinador de Carrera", EsActivo = true });
+            ctx.Users.Add(new User { IdUsuario = 51, IdSigafi = "1711111111", Nombre = "MARIA LOPEZ", Activo = true, TablaSigafi = "profesor", EmailInstitucional = "mlopez@istpet.edu.ec" });
+            ctx.UserRoles.Add(new UserRole { IdUsuarioRol = 1, IdUsuario = 50, IdRol = 10, EsActivo = true, FechaCreacion = new DateOnly(2024, 1, 1) });
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+
+            var designado = await service.DesignarCoordinadorCarreraAsync(9, new DesignarCoordinadorCarreraRequest
+            {
+                IdSigafi = "1711111111"
+            }, idUsuario: 2);
+
+            Assert.Equal("1711111111", designado.IdSigafi);
+            Assert.Equal("MARIA LOPEZ", designado.NombreCompleto);
+
+            var carreraDb = await ctx.Carreras.FirstAsync(c => c.IdCarrera == 9);
+            Assert.Equal("MARIA LOPEZ", carreraDb.DirectorCarrera);
+
+            var autAnterior = await ctx.DocAutoridadesCurriculares.FirstAsync(a => a.IdSigafi == "1709890626" && a.IdCarrera == 9);
+            Assert.False(autAnterior.EsActivo);
+
+            var autNueva = await ctx.DocAutoridadesCurriculares.FirstAsync(a => a.IdSigafi == "1711111111" && a.IdCarrera == 9);
+            Assert.True(autNueva.EsActivo);
+
+            // RBAC: anterior pierde rol (no coordina otra carrera), nueva gana rol
+            var rolAnterior = await ctx.UserRoles.FirstAsync(ur => ur.IdUsuario == 50 && ur.IdRol == 10);
+            Assert.False(rolAnterior.EsActivo);
+
+            var rolNuevo = await ctx.UserRoles.FirstAsync(ur => ur.IdUsuario == 51 && ur.IdRol == 10);
+            Assert.True(rolNuevo.EsActivo);
+
+            Assert.Equal(1, await ctx.DocAuditAdmin.CountAsync(a => a.Accion == "DESIGNAR_COORDINADOR_CARRERA"));
+        }
+
+        [Fact]
+        public async Task DesignarCoordinadorCarrera_NoRevocaRolSiCoordinaOtraCarreraActiva()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(DesignarCoordinadorCarrera_NoRevocaRolSiCoordinaOtraCarreraActiva));
+            await SeedBaseAsync(ctx);
+
+            ctx.Roles.Add(new Role { IdRol = 10, CodigoRol = "dosier_coord_carrera", Nombre = "Coordinador de Carrera", EsActivo = true });
+            ctx.Users.Add(new User { IdUsuario = 51, IdSigafi = "1711111111", Nombre = "MARIA LOPEZ", Activo = true, TablaSigafi = "profesor" });
+            ctx.UserRoles.Add(new UserRole { IdUsuarioRol = 1, IdUsuario = 50, IdRol = 10, EsActivo = true, FechaCreacion = new DateOnly(2024, 1, 1) });
+            // Usuario 50 también coordina la carrera 19
+            ctx.DocAutoridadesCurriculares.Add(new DocAutoridadCurricular
+            {
+                Uuid = Guid.NewGuid().ToString(),
+                IdSigafi = "1709890626",
+                NombreCompleto = "WILFRIDO TRUJILLO",
+                CargoCurricular = "COORD_CARRERA",
+                IdCarrera = 19,
+                EsActivo = true,
+                FechaDesignacion = new DateOnly(2024, 1, 1)
+            });
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+            await service.DesignarCoordinadorCarreraAsync(9, new DesignarCoordinadorCarreraRequest
+            {
+                IdSigafi = "1711111111"
+            }, idUsuario: 2);
+
+            // Como sigue coordinando la carrera 19, conserva el rol dosier_coord_carrera activo
+            var rolAnterior = await ctx.UserRoles.FirstAsync(ur => ur.IdUsuario == 50 && ur.IdRol == 10);
+            Assert.True(rolAnterior.EsActivo);
+        }
+
+        [Fact]
+        public async Task BuscarCandidatosCoordinador_FiltraYIncluyeCarrerasActuales()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(BuscarCandidatosCoordinador_FiltraYIncluyeCarrerasActuales));
+            await SeedBaseAsync(ctx);
+            var service = new GestionCarreraService(ctx);
+
+            var candidatos = await service.BuscarCandidatosCoordinadorAsync("1709890626");
+            Assert.Single(candidatos);
+            Assert.Equal("1709890626", candidatos[0].IdSigafi);
+            Assert.Contains("Desarrollo de Software", candidatos[0].CarrerasActuales);
+        }
+
+        [Fact]
+        public void CarreraCurricularController_AccionesCoordinador_RestringidasAVicerrectorYAdmin()
+        {
+            var buscar = typeof(CarreraCurricularController).GetMethod(nameof(CarreraCurricularController.BuscarCandidatosCoordinador));
+            var designar = typeof(CarreraCurricularController).GetMethod(nameof(CarreraCurricularController.DesignarCoordinadorCarrera));
+
+            Assert.Equal("dosier_admin,dosier_vicerrector", buscar?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
+            Assert.Equal("dosier_admin,dosier_vicerrector", designar?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
         }
     }
 }

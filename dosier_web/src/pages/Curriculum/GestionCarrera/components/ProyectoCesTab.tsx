@@ -4,13 +4,21 @@ import {
     type GobernanzaCarreraResumenDto
 } from '../../../../services/carreraCurricularService';
 import { useNotifications } from '../../../../api/NotificationsContext';
+import { DesignarCoordinadorModal } from './DesignarCoordinadorModal';
 
 interface ProyectoCesTabProps {
     resumen: GobernanzaCarreraResumenDto;
     onRefresh: () => Promise<void>;
+    canManageStructure?: boolean;
+    onEstadoCarreraChanged?: () => Promise<void>;
 }
 
-export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({ resumen, onRefresh }) => {
+export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({
+    resumen,
+    onRefresh,
+    canManageStructure = false,
+    onEstadoCarreraChanged
+}) => {
     const { addToast } = useNotifications();
 
     const [editing, setEditing] = useState(false);
@@ -20,6 +28,9 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({ resumen, onRefre
     const [directorCarrera, setDirectorCarrera] = useState('');
     const [modalidadesIds, setModalidadesIds] = useState<number[]>([]);
     const [savingSigafi, setSavingSigafi] = useState(false);
+    const [confirmEstadoOpen, setConfirmEstadoOpen] = useState(false);
+    const [togglingEstado, setTogglingEstado] = useState(false);
+    const [isDesignarCoordOpen, setIsDesignarCoordOpen] = useState(false);
 
     const syncFromResumen = () => {
         const s = resumen.datos_sigafi;
@@ -95,16 +106,54 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({ resumen, onRefre
 
     const catalogoModalidades = resumen.datos_sigafi?.modalidades_catalogo ?? [];
     const modalidadesActivas = catalogoModalidades.filter(m => m.activa);
+    const isActiva = resumen.datos_sigafi?.activa ?? true;
+
+    const handleConfirmarCambioEstado = async () => {
+        setTogglingEstado(true);
+        try {
+            const nuevoEstado = !isActiva;
+            await carreraCurricularService.cambiarEstadoCarreraSigafi(resumen.id_carrera, nuevoEstado);
+            addToast(
+                nuevoEstado ? 'Carrera reactivada' : 'Carrera inactivada',
+                `${resumen.nombre_carrera} ahora se encuentra ${nuevoEstado ? 'activa' : 'inactiva'} en SIGAFI.`,
+                'success'
+            );
+            setConfirmEstadoOpen(false);
+            if (onEstadoCarreraChanged) {
+                await onEstadoCarreraChanged();
+            } else {
+                await onRefresh();
+            }
+        } catch (err: unknown) {
+            const msg =
+                (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
+                'No se pudo actualizar el estado de la carrera.';
+            addToast('Error al cambiar estado', msg, 'error');
+        } finally {
+            setTogglingEstado(false);
+        }
+    };
 
     return (
+        <>
         <form
             onSubmit={handleGuardarSigafi}
             className="bento-card static p-6 space-y-6"
         >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <h2 className="text-base font-semibold text-text-main">
-                    Datos de la carrera
-                </h2>
+                <div className="flex items-center gap-3">
+                    <h2 className="text-base font-semibold text-text-main">
+                        Datos de la carrera
+                    </h2>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-text-dim">
+                        <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                                isActiva ? 'bg-emerald-500' : 'bg-slate-400 dark:bg-zinc-500'
+                            }`}
+                        />
+                        <span>{isActiva ? 'Activa' : 'Inactiva'}</span>
+                    </span>
+                </div>
                 <div className="flex items-center gap-2 shrink-0">
                     {editing ? (
                         <>
@@ -125,13 +174,33 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({ resumen, onRefre
                             </button>
                         </>
                     ) : (
-                        <button
-                            type="button"
-                            onClick={() => setEditing(true)}
-                            className="btn-vercel-secondary"
-                        >
-                            Editar
-                        </button>
+                        <>
+                            {canManageStructure && (
+                                <>
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsDesignarCoordOpen(true)}
+                                        className="btn-vercel-secondary"
+                                    >
+                                        {resumen.coordinador_actual ? 'Cambiar coordinador' : 'Designar coordinador'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setConfirmEstadoOpen(true)}
+                                        className="btn-vercel-secondary"
+                                    >
+                                        {isActiva ? 'Inactivar carrera' : 'Reactivar carrera'}
+                                    </button>
+                                </>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => setEditing(true)}
+                                className="btn-vercel-secondary"
+                            >
+                                Editar
+                            </button>
+                        </>
                     )}
                 </div>
             </div>
@@ -256,10 +325,20 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({ resumen, onRefre
                     </div>
                     <div className="space-y-1">
                         <dt className="font-mono text-[11px] uppercase tracking-wider text-slate-400 dark:text-zinc-500">
-                            Director / Coordinador
+                            Coordinador de carrera (autoridad oficial)
                         </dt>
-                        <dd className="font-medium text-text-main">
-                            {resumen.datos_sigafi?.director_carrera || 'No registrado'}
+                        <dd className="space-y-0.5">
+                            <div className="font-medium text-text-main">
+                                {resumen.coordinador_actual?.nombre_completo ||
+                                    resumen.datos_sigafi?.director_carrera ||
+                                    'Sin designación activa'}
+                            </div>
+                            {resumen.coordinador_actual && (
+                                <div className="font-mono text-[11px] text-slate-400 dark:text-zinc-500">
+                                    CI {resumen.coordinador_actual.id_sigafi} · Designado el{' '}
+                                    {resumen.coordinador_actual.fecha_designacion}
+                                </div>
+                            )}
                         </dd>
                     </div>
                     {catalogoModalidades.length > 0 && (
@@ -287,5 +366,72 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({ resumen, onRefre
                 </dl>
             )}
         </form>
+
+        {canManageStructure && (
+            <DesignarCoordinadorModal
+                isOpen={isDesignarCoordOpen}
+                idCarrera={resumen.id_carrera}
+                nombreCarrera={resumen.nombre_carrera}
+                coordinadorActualSigafi={resumen.coordinador_actual?.id_sigafi ?? null}
+                onClose={() => setIsDesignarCoordOpen(false)}
+                onDesignated={async () => {
+                    if (onEstadoCarreraChanged) {
+                        await onEstadoCarreraChanged();
+                    } else {
+                        await onRefresh();
+                    }
+                }}
+            />
+        )}
+
+        {confirmEstadoOpen && (
+            <div
+                className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 animate-in fade-in duration-200"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="confirm-estado-carrera-title"
+            >
+                <div className="w-full max-w-md rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-2xl overflow-hidden animate-in zoom-in-95">
+                    <div className="px-6 py-4 bg-zinc-50 dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800">
+                        <h3
+                            id="confirm-estado-carrera-title"
+                            className="text-base font-semibold text-slate-900 dark:text-zinc-100"
+                        >
+                            {isActiva ? 'Inactivar carrera institucional' : 'Reactivar carrera institucional'}
+                        </h3>
+                    </div>
+                    <div className="px-6 py-5 space-y-2 text-xs text-slate-600 dark:text-zinc-300">
+                        <p>
+                            {isActiva
+                                ? `Se marcará la carrera ${resumen.nombre_carrera} como inactiva en SIGAFI. No se eliminará ningún registro histórico ni PEA existente.`
+                                : `Se reactivará la carrera ${resumen.nombre_carrera} en SIGAFI para que vuelva a figurar en el catálogo institucional vigente.`}
+                        </p>
+                    </div>
+                    <div className="px-6 py-4 bg-zinc-50 dark:bg-zinc-900 border-t border-slate-200 dark:border-zinc-800 flex items-center justify-end gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setConfirmEstadoOpen(false)}
+                            disabled={togglingEstado}
+                            className="btn-vercel-secondary"
+                        >
+                            Cancelar
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleConfirmarCambioEstado}
+                            disabled={togglingEstado}
+                            className="btn-brand disabled:opacity-40"
+                        >
+                            {togglingEstado
+                                ? 'Actualizando...'
+                                : isActiva
+                                ? 'Confirmar inactivación'
+                                : 'Confirmar reactivación'}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        )}
+        </>
     );
 };

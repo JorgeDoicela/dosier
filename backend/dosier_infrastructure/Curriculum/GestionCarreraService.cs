@@ -4,10 +4,13 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Caching.Memory;
 using dosier_application.Curriculum.Dtos;
 using dosier_application.Curriculum.Interfaces;
 using dosier_domain.Curriculum.Entities;
+using dosier_domain.Identity.Entities;
+using dosier_domain.Identity.Enums;
 using dosier_infrastructure.data.models;
 
 namespace dosier_infrastructure.Curriculum
@@ -25,11 +28,33 @@ namespace dosier_infrastructure.Curriculum
             _cache = cache;
         }
 
-        public async Task<List<CarreraGestionableDto>> GetCarrerasGestionablesAsync(int idUsuario, bool esSuperAutoridad)
+        private static readonly (string Nombre, string Alias)[] NivelesEstandar =
+        {
+            ("PRIMERO", "1ERO"),
+            ("SEGUNDO", "2DO"),
+            ("TERCERO", "3RO"),
+            ("CUARTO", "4TO"),
+            ("QUINTO", "5TO"),
+            ("SEXTO", "6TO"),
+            ("SEPTIMO", "7MO"),
+            ("OCTAVO", "8VO"),
+            ("NOVENO", "9NO"),
+            ("DECIMO", "10MO")
+        };
+
+        public async Task<List<CarreraGestionableDto>> GetCarrerasGestionablesAsync(
+            int idUsuario,
+            bool esSuperAutoridad,
+            bool incluirInactivas = false)
         {
             IQueryable<Carrera> queryCarreras = _context.Carreras
                 .AsNoTracking()
-                .Where(c => c.EsInstituto == 1 && (c.Activa == true || c.Activa == null));
+                .Where(c => c.EsInstituto == 1);
+
+            if (!incluirInactivas)
+            {
+                queryCarreras = queryCarreras.Where(c => c.Activa == true || c.Activa == null);
+            }
 
             if (!esSuperAutoridad)
             {
@@ -113,11 +138,1299 @@ namespace dosier_infrastructure.Curriculum
                     NombreCarrera = c.Carrera1 ?? $"Carrera #{c.IdCarrera}",
                     AliasCarrera = c.AliasCarrera,
                     CodigoCarrera = !string.IsNullOrWhiteSpace(c.CodigoCases) ? c.CodigoCases : c.AliasCarrera,
+                    Activa = c.Activa ?? true,
                     CoordinadorNombre = coord?.NombreCompleto,
                     Mallas = mallasCarrera
                 });
             }
 
+            return resultado;
+        }
+
+        public async Task<List<ModalidadCarreraOpcionDto>> GetCatalogoModalidadesAsync()
+        {
+            var modalidades = await _context.Modalidades
+                .AsNoTracking()
+                .OrderBy(m => m.IdModalidad)
+                .ToListAsync();
+
+            return modalidades
+                .Select(m => new ModalidadCarreraOpcionDto
+                {
+                    IdModalidad = m.IdModalidad,
+                    Nombre = (!string.IsNullOrWhiteSpace(m.ModalidadImpresion)
+                        ? m.ModalidadImpresion
+                        : (m.Modalidad1 ?? $"Modalidad #{m.IdModalidad}")).Trim(),
+                    Sufijo = m.Sufijo,
+                    Activa = false
+                })
+                .ToList();
+        }
+
+        public async Task<CarreraGestionableDto> CrearCarreraSigafiAsync(
+            CrearCarreraSigafiRequest request,
+            int idUsuario)
+        {
+            if (request == null)
+                throw new ArgumentException("La solicitud de creación de carrera es obligatoria.");
+
+            var nombreNormalizado = request.NombreCarrera?.Trim().ToUpperInvariant() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(nombreNormalizado))
+                throw new ArgumentException("El nombre de la carrera es obligatorio.");
+
+            var aliasNormalizado = request.AliasCarrera?.Trim().ToUpperInvariant() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(aliasNormalizado))
+                throw new ArgumentException("La sigla o alias de la carrera es obligatoria.");
+            if (aliasNormalizado.Length > 5)
+                throw new ArgumentException("La sigla o alias de la carrera no puede exceder 5 caracteres.");
+
+            var codigoCasesNormalizado = string.IsNullOrWhiteSpace(request.CodigoCases)
+                ? null
+                : request.CodigoCases.Trim().ToUpperInvariant();
+
+            var directorNormalizado = string.IsNullOrWhiteSpace(request.DirectorCarrera)
+                ? null
+                : request.DirectorCarrera.Trim();
+
+            var numeroNiveles = request.NumeroNiveles is >= 1 and <= 10 ? request.NumeroNiveles : 4;
+
+            var carrerasExistentes = await _context.Carreras
+                .AsNoTracking()
+                .Where(c => c.EsInstituto == 1)
+                .Select(c => new { c.Carrera1, c.AliasCarrera, c.CodigoCases, c.OrdenCarrera })
+                .ToListAsync();
+
+            if (carrerasExistentes.Any(c => string.Equals(c.Carrera1?.Trim(), nombreNormalizado, StringComparison.OrdinalIgnoreCase)))
+                throw new ArgumentException($"Ya existe una carrera institucional registrada con el nombre '{nombreNormalizado}'.");
+
+            if (carrerasExistentes.Any(c => string.Equals(c.AliasCarrera?.Trim(), aliasNormalizado, StringComparison.OrdinalIgnoreCase)))
+                throw new ArgumentException($"Ya existe una carrera institucional registrada con el alias '{aliasNormalizado}'.");
+
+            if (!string.IsNullOrWhiteSpace(codigoCasesNormalizado) &&
+                carrerasExistentes.Any(c => string.Equals(c.CodigoCases?.Trim(), codigoCasesNormalizado, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new ArgumentException($"Ya existe una carrera institucional registrada con el código CACES '{codigoCasesNormalizado}'.");
+            }
+
+            var idsSolicitados = (request.ModalidadesIds ?? new List<int>())
+                .Where(id => id > 0)
+                .Distinct()
+                .ToHashSet();
+
+            var modalidadesExistentes = await _context.Modalidades
+                .AsNoTracking()
+                .ToListAsync();
+
+            var idsValidosModalidad = modalidadesExistentes
+                .Where(m => idsSolicitados.Contains(m.IdModalidad))
+                .Select(m => m.IdModalidad)
+                .OrderBy(id => id)
+                .ToList();
+
+            if (modalidadesExistentes.Any() && !idsValidosModalidad.Any())
+                throw new ArgumentException("Debe seleccionar al menos una modalidad válida del catálogo institucional.");
+
+            var siguienteOrden = (carrerasExistentes.Max(c => c.OrdenCarrera) ?? 0) + 1;
+            var anioActual = DateTime.UtcNow.Year;
+            var descripcionMalla = string.IsNullOrWhiteSpace(request.DescripcionMallaInicial)
+                ? $"MALLA {anioActual} {nombreNormalizado}"
+                : request.DescripcionMallaInicial.Trim().ToUpperInvariant();
+            if (descripcionMalla.Length > 100)
+                descripcionMalla = descripcionMalla.Substring(0, 100);
+
+            var strategy = _context.Database.CreateExecutionStrategy();
+            var resultado = await strategy.ExecuteAsync(async () =>
+            {
+                IDbContextTransaction? tx = _context.Database.IsRelational()
+                    ? await _context.Database.BeginTransactionAsync()
+                    : null;
+
+                try
+                {
+                    var nuevaCarrera = new Carrera
+                    {
+                        Carrera1 = nombreNormalizado,
+                        AliasCarrera = aliasNormalizado,
+                        CodigoCases = codigoCasesNormalizado,
+                        NumeroCreditos = request.NumeroCreditos,
+                        DirectorCarrera = directorNormalizado,
+                        FechaCreacion = DateOnly.FromDateTime(DateTime.UtcNow),
+                        Activa = true,
+                        OrdenCarrera = siguienteOrden,
+                        NumeroAlumnos = 0,
+                        RevisaArrastres = 1,
+                        BolsaEmpleo = true,
+                        EsInstituto = 1
+                    };
+
+                    _context.Carreras.Add(nuevaCarrera);
+                    await _context.SaveChangesAsync();
+
+                    foreach (var idModalidad in idsValidosModalidad)
+                    {
+                        _context.ModalidadesCarreras.Add(new ModalidadCarrera
+                        {
+                            IdCarrera = nuevaCarrera.IdCarrera,
+                            IdModalidad = idModalidad,
+                            EsActivo = 1
+                        });
+                    }
+
+                    var cursosNuevos = new List<Curso>(numeroNiveles);
+                    for (int i = 0; i < numeroNiveles; i++)
+                    {
+                        var (nivelNombre, aliasCurso) = NivelesEstandar[i];
+                        cursosNuevos.Add(new Curso
+                        {
+                            IdCarrera = nuevaCarrera.IdCarrera,
+                            Nivel = nivelNombre,
+                            AliasCurso = aliasCurso,
+                            Orden = i + 1,
+                            Jerarquia = 0,
+                            EsRecuperacion = 0
+                        });
+                    }
+
+                    _context.Cursos.AddRange(cursosNuevos);
+                    await _context.SaveChangesAsync();
+
+                    for (int i = 0; i < cursosNuevos.Count; i++)
+                    {
+                        cursosNuevos[i].Jerarquia = i < cursosNuevos.Count - 1
+                            ? cursosNuevos[i + 1].IdNivel
+                            : cursosNuevos[i].IdNivel;
+                    }
+
+                    Malla? mallaInicial = null;
+                    if (request.CrearMallaInicial)
+                    {
+                        mallaInicial = new Malla
+                        {
+                            IdCarrera = nuevaCarrera.IdCarrera,
+                            Descripcion = descripcionMalla,
+                            Vigencia = request.VigenciaMallaInicial ?? numeroNiveles,
+                            CreditosMinimo = request.NumeroCreditos,
+                            CreditosMaximo = request.NumeroCreditos,
+                            Activa = true
+                        };
+                        _context.Mallas.Add(mallaInicial);
+                        await _context.SaveChangesAsync();
+                    }
+
+                    var snapshotNuevo = JsonSerializer.Serialize(new
+                    {
+                        id_carrera = nuevaCarrera.IdCarrera,
+                        carrera = nuevaCarrera.Carrera1,
+                        alias_carrera = nuevaCarrera.AliasCarrera,
+                        codigo_cases = nuevaCarrera.CodigoCases,
+                        numero_creditos = nuevaCarrera.NumeroCreditos,
+                        director_carrera = nuevaCarrera.DirectorCarrera,
+                        activa = nuevaCarrera.Activa,
+                        modalidades_ids = idsValidosModalidad,
+                        niveles_creados = cursosNuevos.Count,
+                        id_malla_inicial = mallaInicial?.IdMalla,
+                        descripcion_malla_inicial = mallaInicial?.Descripcion
+                    });
+
+                    _context.DocAuditAdmin.Add(new DocAuditAdmin
+                    {
+                        IdUsuarioAdmin = idUsuario > 0 ? idUsuario : null,
+                        Accion = "CREAR_CARRERA_SIGAFI",
+                        Modulo = "GESTION_CARRERA",
+                        Detalle = $"Creación institucional en SIGAFI de la carrera {nuevaCarrera.Carrera1} (ID {nuevaCarrera.IdCarrera}) con {cursosNuevos.Count} niveles.",
+                        ValoresAnteriores = null,
+                        ValoresNuevos = snapshotNuevo,
+                        Fecha = DateTime.UtcNow
+                    });
+
+                    await _context.SaveChangesAsync();
+
+                    if (tx != null)
+                    {
+                        await tx.CommitAsync();
+                    }
+
+                    var mallasDto = new List<MallaCarreraDto>();
+                    if (mallaInicial != null)
+                    {
+                        mallasDto.Add(new MallaCarreraDto
+                        {
+                            IdMalla = mallaInicial.IdMalla,
+                            IdCarrera = nuevaCarrera.IdCarrera,
+                            Descripcion = mallaInicial.Descripcion ?? $"Malla #{mallaInicial.IdMalla}",
+                            Vigencia = mallaInicial.Vigencia,
+                            Activa = mallaInicial.Activa ?? true,
+                            TotalAsignaturas = 0,
+                            TienePerfilEgreso = false,
+                            TotalRdas = 0
+                        });
+                    }
+
+                    return new CarreraGestionableDto
+                    {
+                        IdCarrera = nuevaCarrera.IdCarrera,
+                        NombreCarrera = nuevaCarrera.Carrera1 ?? nombreNormalizado,
+                        AliasCarrera = nuevaCarrera.AliasCarrera,
+                        CodigoCarrera = !string.IsNullOrWhiteSpace(nuevaCarrera.CodigoCases)
+                            ? nuevaCarrera.CodigoCases
+                            : nuevaCarrera.AliasCarrera,
+                        Activa = true,
+                        CoordinadorNombre = null,
+                        Mallas = mallasDto
+                    };
+                }
+                catch
+                {
+                    if (tx != null)
+                    {
+                        await tx.RollbackAsync();
+                    }
+                    throw;
+                }
+                finally
+                {
+                    if (tx != null)
+                    {
+                        await tx.DisposeAsync();
+                    }
+                }
+            });
+
+            _cache?.Remove(CacheKeyCarreras);
+            return resultado;
+        }
+
+        public async Task<CarreraGestionableDto> CambiarEstadoCarreraSigafiAsync(
+            int idCarrera,
+            bool activa,
+            int idUsuario)
+        {
+            var carrera = await _context.Carreras
+                .FirstOrDefaultAsync(c => c.IdCarrera == idCarrera && c.EsInstituto == 1)
+                ?? throw new KeyNotFoundException($"No se encontró la carrera institucional con ID {idCarrera} en SIGAFI.");
+
+            var estadoAnterior = carrera.Activa ?? true;
+            carrera.Activa = activa;
+
+            _context.DocAuditAdmin.Add(new DocAuditAdmin
+            {
+                IdUsuarioAdmin = idUsuario > 0 ? idUsuario : null,
+                Accion = activa ? "ACTIVAR_CARRERA_SIGAFI" : "INACTIVAR_CARRERA_SIGAFI",
+                Modulo = "GESTION_CARRERA",
+                Detalle = $"Cambio de estado en SIGAFI para {carrera.Carrera1} (ID {carrera.IdCarrera}): {(activa ? "ACTIVA" : "INACTIVA")}.",
+                ValoresAnteriores = JsonSerializer.Serialize(new { activa = estadoAnterior }),
+                ValoresNuevos = JsonSerializer.Serialize(new { activa }),
+                Fecha = DateTime.UtcNow
+            });
+
+            await _context.SaveChangesAsync();
+            _cache?.Remove(CacheKeyCarreras);
+
+            var carrerasActualizadas = await GetCarrerasGestionablesAsync(idUsuario, true, incluirInactivas: true);
+            return carrerasActualizadas.First(c => c.IdCarrera == idCarrera);
+        }
+
+        public async Task<MallaCarreraDto> CrearMallaSigafiAsync(
+            int idCarrera,
+            CrearMallaSigafiRequest request,
+            int idUsuario)
+        {
+            if (request == null)
+                throw new ArgumentException("La solicitud de creación de malla es obligatoria.");
+
+            var carrera = await _context.Carreras
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => c.IdCarrera == idCarrera && c.EsInstituto == 1)
+                ?? throw new KeyNotFoundException($"No se encontró la carrera institucional con ID {idCarrera} en SIGAFI.");
+
+            var descripcionNormalizada = request.Descripcion?.Trim().ToUpperInvariant() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(descripcionNormalizada))
+                throw new ArgumentException("La descripción de la malla curricular es obligatoria.");
+            if (descripcionNormalizada.Length > 100)
+                throw new ArgumentException("La descripción de la malla no puede exceder 100 caracteres.");
+
+            if (request.CreditosMinimo.HasValue && request.CreditosMaximo.HasValue &&
+                request.CreditosMinimo.Value > request.CreditosMaximo.Value)
+            {
+                throw new ArgumentException("Los créditos mínimos no pueden superar los créditos máximos.");
+            }
+
+            var mallasExistentes = await _context.Mallas
+                .Where(m => m.IdCarrera == idCarrera)
+                .ToListAsync();
+
+            if (mallasExistentes.Any(m => string.Equals(m.Descripcion?.Trim(), descripcionNormalizada, StringComparison.OrdinalIgnoreCase)))
+                throw new ArgumentException($"Ya existe una malla registrada con la descripción '{descripcionNormalizada}' para {carrera.Carrera1}.");
+
+            Malla? mallaOrigen = null;
+            if (request.IdMallaOrigenClonar.HasValue && request.IdMallaOrigenClonar.Value > 0)
+            {
+                mallaOrigen = mallasExistentes.FirstOrDefault(m => m.IdMalla == request.IdMallaOrigenClonar.Value)
+                    ?? throw new ArgumentException($"La malla origen {request.IdMallaOrigenClonar.Value} no pertenece a la carrera {idCarrera}.");
+            }
+
+            var strategy = _context.Database.CreateExecutionStrategy();
+            var dto = await strategy.ExecuteAsync(async () =>
+            {
+                IDbContextTransaction? tx = _context.Database.IsRelational()
+                    ? await _context.Database.BeginTransactionAsync()
+                    : null;
+
+                try
+                {
+                    var idsPreviamenteActivas = mallasExistentes
+                        .Where(m => m.Activa == true)
+                        .Select(m => m.IdMalla)
+                        .OrderBy(id => id)
+                        .ToList();
+
+                    if (request.ActivarComoVigente)
+                    {
+                        foreach (var existente in mallasExistentes)
+                        {
+                            existente.Activa = false;
+                        }
+                    }
+
+                    var nuevaMalla = new Malla
+                    {
+                        IdCarrera = idCarrera,
+                        Descripcion = descripcionNormalizada,
+                        Vigencia = request.Vigencia ?? mallaOrigen?.Vigencia,
+                        CreditosMinimo = request.CreditosMinimo ?? mallaOrigen?.CreditosMinimo ?? carrera.NumeroCreditos,
+                        CreditosMaximo = request.CreditosMaximo ?? mallaOrigen?.CreditosMaximo ?? carrera.NumeroCreditos,
+                        Activa = request.ActivarComoVigente
+                    };
+
+                    _context.Mallas.Add(nuevaMalla);
+                    await _context.SaveChangesAsync();
+
+                    int asignaturasClonadas = 0;
+                    int prerrequisitosClonados = 0;
+
+                    if (mallaOrigen != null)
+                    {
+                        var detallesOrigen = await _context.DetalleMallas
+                            .AsNoTracking()
+                            .Where(dm => dm.IdMalla == mallaOrigen.IdMalla && (dm.Anulada == false || dm.Anulada == null))
+                            .OrderBy(dm => dm.IdDetalleMalla)
+                            .ToListAsync();
+
+                        if (detallesOrigen.Any())
+                        {
+                            var idsDetallesOrigen = detallesOrigen.Select(d => d.IdDetalleMalla).ToList();
+                            var prereqsOrigen = await _context.Prerequisitos
+                                .AsNoTracking()
+                                .Where(p => idsDetallesOrigen.Contains(p.IdDetalleMalla) && (p.Activa == 1 || p.Activa == null))
+                                .ToListAsync();
+
+                            var paresClonados = new List<(int IdOrigen, DetalleMalla NuevoDetalle)>(detallesOrigen.Count);
+                            foreach (var d in detallesOrigen)
+                            {
+                                var nuevoDetalle = new DetalleMalla
+                                {
+                                    IdMalla = nuevaMalla.IdMalla,
+                                    IdAsignatura = d.IdAsignatura,
+                                    IdNivel = d.IdNivel,
+                                    IdTipoAsignatura = d.IdTipoAsignatura,
+                                    Tipo = d.Tipo,
+                                    Opcional = d.Opcional,
+                                    Creditos = d.Creditos,
+                                    Horas = d.Horas,
+                                    Anulada = false,
+                                    HorasDocente = d.HorasDocente,
+                                    HorasPracticoExperimental = d.HorasPracticoExperimental
+                                };
+                                _context.DetalleMallas.Add(nuevoDetalle);
+                                paresClonados.Add((d.IdDetalleMalla, nuevoDetalle));
+                            }
+
+                            await _context.SaveChangesAsync();
+                            asignaturasClonadas = paresClonados
+                                .Select(x => x.NuevoDetalle.IdAsignatura)
+                                .Distinct()
+                                .Count();
+
+                            var mapaDetalles = paresClonados.ToDictionary(x => x.IdOrigen, x => x.NuevoDetalle.IdDetalleMalla);
+                            foreach (var pr in prereqsOrigen)
+                            {
+                                if (mapaDetalles.TryGetValue(pr.IdDetalleMalla, out var nuevoIdDetalle))
+                                {
+                                    _context.Prerequisitos.Add(new Prerequisito
+                                    {
+                                        IdDetalleMalla = nuevoIdDetalle,
+                                        IdAsignatura = pr.IdAsignatura,
+                                        Activa = 1
+                                    });
+                                    prerrequisitosClonados++;
+                                }
+                            }
+                        }
+                    }
+
+                    _context.DocAuditAdmin.Add(new DocAuditAdmin
+                    {
+                        IdUsuarioAdmin = idUsuario > 0 ? idUsuario : null,
+                        Accion = "CREAR_MALLA_SIGAFI",
+                        Modulo = "GESTION_CARRERA",
+                        Detalle = $"Creación de malla curricular '{nuevaMalla.Descripcion}' (ID {nuevaMalla.IdMalla}) para {carrera.Carrera1} (ID {idCarrera}).",
+                        ValoresAnteriores = JsonSerializer.Serialize(new { mallas_activas_previas = idsPreviamenteActivas }),
+                        ValoresNuevos = JsonSerializer.Serialize(new
+                        {
+                            id_malla = nuevaMalla.IdMalla,
+                            descripcion = nuevaMalla.Descripcion,
+                            vigencia = nuevaMalla.Vigencia,
+                            creditos_minimo = nuevaMalla.CreditosMinimo,
+                            creditos_maximo = nuevaMalla.CreditosMaximo,
+                            activa = nuevaMalla.Activa,
+                            clonada_desde_malla = mallaOrigen?.IdMalla,
+                            asignaturas_clonadas = asignaturasClonadas,
+                            prerrequisitos_clonados = prerrequisitosClonados
+                        }),
+                        Fecha = DateTime.UtcNow
+                    });
+
+                    await _context.SaveChangesAsync();
+
+                    if (tx != null)
+                    {
+                        await tx.CommitAsync();
+                    }
+
+                    return new MallaCarreraDto
+                    {
+                        IdMalla = nuevaMalla.IdMalla,
+                        IdCarrera = idCarrera,
+                        Descripcion = nuevaMalla.Descripcion ?? $"Malla #{nuevaMalla.IdMalla}",
+                        Vigencia = nuevaMalla.Vigencia,
+                        Activa = nuevaMalla.Activa ?? false,
+                        TotalAsignaturas = asignaturasClonadas,
+                        TienePerfilEgreso = false,
+                        TotalRdas = 0
+                    };
+                }
+                catch
+                {
+                    if (tx != null)
+                    {
+                        await tx.RollbackAsync();
+                    }
+                    throw;
+                }
+                finally
+                {
+                    if (tx != null)
+                    {
+                        await tx.DisposeAsync();
+                    }
+                }
+            });
+
+            _cache?.Remove(CacheKeyCarreras);
+            return dto;
+        }
+
+        public async Task<MallaCarreraDto> ActivarMallaSigafiAsync(
+            int idCarrera,
+            int idMalla,
+            int idUsuario)
+        {
+            var carrera = await _context.Carreras
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => c.IdCarrera == idCarrera && c.EsInstituto == 1)
+                ?? throw new KeyNotFoundException($"No se encontró la carrera institucional con ID {idCarrera} en SIGAFI.");
+
+            var mallasCarrera = await _context.Mallas
+                .Where(m => m.IdCarrera == idCarrera)
+                .ToListAsync();
+
+            var mallaObjetivo = mallasCarrera.FirstOrDefault(m => m.IdMalla == idMalla)
+                ?? throw new KeyNotFoundException($"No se encontró la malla {idMalla} para la carrera {idCarrera}.");
+
+            var strategy = _context.Database.CreateExecutionStrategy();
+            await strategy.ExecuteAsync(async () =>
+            {
+                IDbContextTransaction? tx = _context.Database.IsRelational()
+                    ? await _context.Database.BeginTransactionAsync()
+                    : null;
+
+                try
+                {
+                    var activasPrevias = mallasCarrera
+                        .Where(m => m.Activa == true)
+                        .Select(m => m.IdMalla)
+                        .OrderBy(id => id)
+                        .ToList();
+
+                    foreach (var m in mallasCarrera)
+                    {
+                        m.Activa = m.IdMalla == idMalla;
+                    }
+
+                    _context.DocAuditAdmin.Add(new DocAuditAdmin
+                    {
+                        IdUsuarioAdmin = idUsuario > 0 ? idUsuario : null,
+                        Accion = "ACTIVAR_MALLA_SIGAFI",
+                        Modulo = "GESTION_CARRERA",
+                        Detalle = $"Activación de malla vigente '{mallaObjetivo.Descripcion}' (ID {idMalla}) para {carrera.Carrera1} (ID {idCarrera}).",
+                        ValoresAnteriores = JsonSerializer.Serialize(new { mallas_activas_previas = activasPrevias }),
+                        ValoresNuevos = JsonSerializer.Serialize(new { id_malla_vigente = idMalla }),
+                        Fecha = DateTime.UtcNow
+                    });
+
+                    await _context.SaveChangesAsync();
+
+                    if (tx != null)
+                    {
+                        await tx.CommitAsync();
+                    }
+                }
+                catch
+                {
+                    if (tx != null)
+                    {
+                        await tx.RollbackAsync();
+                    }
+                    throw;
+                }
+                finally
+                {
+                    if (tx != null)
+                    {
+                        await tx.DisposeAsync();
+                    }
+                }
+            });
+
+            _cache?.Remove(CacheKeyCarreras);
+
+            var totalAsignaturas = await _context.DetalleMallas
+                .AsNoTracking()
+                .Where(dm => dm.IdMalla == idMalla && (dm.Anulada == false || dm.Anulada == null))
+                .Select(dm => dm.IdAsignatura)
+                .Distinct()
+                .CountAsync();
+
+            var perfil = await _context.DocPerfilesEgreso
+                .AsNoTracking()
+                .Include(p => p.Resultados)
+                .Where(p => p.IdCarrera == idCarrera && p.IdMalla == idMalla && p.Activo)
+                .OrderByDescending(p => p.IdPerfilEgreso)
+                .FirstOrDefaultAsync();
+
+            return new MallaCarreraDto
+            {
+                IdMalla = mallaObjetivo.IdMalla,
+                IdCarrera = idCarrera,
+                Descripcion = !string.IsNullOrWhiteSpace(mallaObjetivo.Descripcion)
+                    ? mallaObjetivo.Descripcion
+                    : $"Malla #{mallaObjetivo.IdMalla}",
+                Vigencia = mallaObjetivo.Vigencia,
+                Activa = true,
+                TotalAsignaturas = totalAsignaturas,
+                TienePerfilEgreso = perfil != null,
+                TotalRdas = perfil?.Resultados.Count ?? 0
+            };
+        }
+
+        public async Task<CatalogosMallaCarreraDto> GetCatalogosMallaCarreraAsync(
+            int idCarrera,
+            string? busquedaAsignatura = null)
+        {
+            var existeCarrera = await _context.Carreras
+                .AsNoTracking()
+                .AnyAsync(c => c.IdCarrera == idCarrera && c.EsInstituto == 1);
+
+            if (!existeCarrera)
+                throw new KeyNotFoundException($"No se encontró la carrera institucional con ID {idCarrera} en SIGAFI.");
+
+            var cursosRaw = await _context.Cursos
+                .AsNoTracking()
+                .Where(c => c.IdCarrera == idCarrera && (c.EsRecuperacion == 0 || c.EsRecuperacion == null))
+                .OrderBy(c => c.Orden ?? c.Jerarquia ?? c.IdNivel)
+                .ThenBy(c => c.IdNivel)
+                .ToListAsync();
+
+            var niveles = cursosRaw
+                .Select(c => new NivelCarreraOpcionDto
+                {
+                    IdNivel = c.IdNivel,
+                    Nombre = FormatearNivel(c.IdNivel, c.Nivel),
+                    AliasCurso = c.AliasCurso,
+                    Orden = c.Orden ?? c.IdNivel
+                })
+                .ToList();
+
+            var tipos = await _context.TiposAsignatura
+                .AsNoTracking()
+                .Where(t => (t.Activo == 1 || t.Activo == null) && (t.NoDefinida == 0 || t.NoDefinida == null))
+                .OrderBy(t => t.IdTipoAsignatura)
+                .Select(t => new TipoAsignaturaOpcionDto
+                {
+                    IdTipoAsignatura = t.IdTipoAsignatura,
+                    Nombre = NormalizarUnidadOrganizacion(t.TipoAsignatura1) ?? (t.TipoAsignatura1 ?? $"Tipo #{t.IdTipoAsignatura}")
+                })
+                .ToListAsync();
+
+            var queryAsignaturas = _context.Asignaturas.AsNoTracking();
+            if (!string.IsNullOrWhiteSpace(busquedaAsignatura))
+            {
+                var term = busquedaAsignatura.Trim();
+                queryAsignaturas = queryAsignaturas.Where(a =>
+                    (a.Asignatura1 != null && a.Asignatura1.Contains(term)) ||
+                    (a.Codigo != null && a.Codigo.Contains(term)));
+            }
+
+            var asignaturasCatalogo = await queryAsignaturas
+                .OrderBy(a => a.Asignatura1)
+                .Take(120)
+                .Select(a => new AsignaturaCatalogoItemDto
+                {
+                    IdAsignatura = a.IdAsignatura,
+                    Codigo = a.Codigo,
+                    NombreAsignatura = a.Asignatura1 ?? $"Asignatura #{a.IdAsignatura}"
+                })
+                .ToListAsync();
+
+            return new CatalogosMallaCarreraDto
+            {
+                Niveles = niveles,
+                TiposAsignatura = tipos,
+                AsignaturasCatalogo = asignaturasCatalogo
+            };
+        }
+
+        public async Task<AsignaturaMallaCurricularDto> AgregarMateriaMallaSigafiAsync(
+            int idCarrera,
+            int idMalla,
+            AgregarMateriaMallaSigafiRequest request,
+            int idUsuario)
+        {
+            if (request == null)
+                throw new ArgumentException("La solicitud de alta de asignatura es obligatoria.");
+
+            var carrera = await _context.Carreras
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => c.IdCarrera == idCarrera && c.EsInstituto == 1)
+                ?? throw new KeyNotFoundException($"No se encontró la carrera institucional con ID {idCarrera} en SIGAFI.");
+
+            await ValidarMallaPerteneceACarreraAsync(idCarrera, idMalla);
+
+            var curso = await _context.Cursos
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => c.IdNivel == request.IdNivel && c.IdCarrera == idCarrera)
+                ?? throw new ArgumentException($"El nivel académico ({request.IdNivel}) no pertenece a la carrera {carrera.Carrera1}.");
+
+            var tipoAsignatura = await _context.TiposAsignatura
+                .AsNoTracking()
+                .FirstOrDefaultAsync(t => t.IdTipoAsignatura == request.IdTipoAsignatura)
+                ?? throw new ArgumentException($"La unidad de organización curricular ({request.IdTipoAsignatura}) no existe en SIGAFI.");
+
+            if (request.Horas <= 0)
+                throw new ArgumentException("El total de horas de la asignatura debe ser mayor a cero.");
+
+            if ((request.HorasDocente + request.HorasPracticoExperimental) > request.Horas)
+            {
+                throw new ArgumentException(
+                    $"La suma de horas de docencia ({request.HorasDocente}) y práctico experimental ({request.HorasPracticoExperimental}) no puede superar el total de horas de la asignatura ({request.Horas}).");
+            }
+
+            var codigoNormalizado = string.IsNullOrWhiteSpace(request.CodigoAsignatura)
+                ? null
+                : request.CodigoAsignatura.Trim().ToUpperInvariant();
+
+            var strategy = _context.Database.CreateExecutionStrategy();
+            return await strategy.ExecuteAsync(async () =>
+            {
+                IDbContextTransaction? tx = _context.Database.IsRelational()
+                    ? await _context.Database.BeginTransactionAsync()
+                    : null;
+
+                try
+                {
+                    Asignatura asignatura;
+                    bool creoAsignaturaNueva = false;
+
+                    if (request.IdAsignaturaExistente.HasValue && request.IdAsignaturaExistente.Value > 0)
+                    {
+                        asignatura = await _context.Asignaturas
+                            .FirstOrDefaultAsync(a => a.IdAsignatura == request.IdAsignaturaExistente.Value)
+                            ?? throw new KeyNotFoundException($"No se encontró la asignatura existente con ID {request.IdAsignaturaExistente.Value} en SIGAFI.");
+
+                        if (!string.IsNullOrWhiteSpace(codigoNormalizado) && string.IsNullOrWhiteSpace(asignatura.Codigo))
+                        {
+                            asignatura.Codigo = codigoNormalizado;
+                        }
+                    }
+                    else
+                    {
+                        var nombreNormalizado = request.NombreAsignatura?.Trim().ToUpperInvariant() ?? string.Empty;
+                        if (string.IsNullOrWhiteSpace(nombreNormalizado))
+                            throw new ArgumentException("Debe seleccionar una asignatura existente o ingresar el nombre de una nueva asignatura.");
+
+                        var existenteMismoNombre = await _context.Asignaturas
+                            .FirstOrDefaultAsync(a => a.Asignatura1 != null && a.Asignatura1.ToUpper() == nombreNormalizado);
+
+                        if (existenteMismoNombre != null)
+                        {
+                            asignatura = existenteMismoNombre;
+                            if (!string.IsNullOrWhiteSpace(codigoNormalizado) && string.IsNullOrWhiteSpace(asignatura.Codigo))
+                            {
+                                asignatura.Codigo = codigoNormalizado;
+                            }
+                        }
+                        else
+                        {
+                            asignatura = new Asignatura
+                            {
+                                Asignatura1 = nombreNormalizado,
+                                Codigo = codigoNormalizado,
+                                ExtraCurricular = 0
+                            };
+                            _context.Asignaturas.Add(asignatura);
+                            await _context.SaveChangesAsync();
+                            creoAsignaturaNueva = true;
+                        }
+                    }
+
+                    var yaExisteEnMalla = await _context.DetalleMallas
+                        .AsNoTracking()
+                        .AnyAsync(dm => dm.IdMalla == idMalla &&
+                                        dm.IdAsignatura == asignatura.IdAsignatura &&
+                                        (dm.Anulada == false || dm.Anulada == null));
+
+                    if (yaExisteEnMalla)
+                        throw new ArgumentException($"La asignatura '{asignatura.Asignatura1}' ya está registrada como activa en esta malla curricular.");
+
+                    var nuevoDetalle = new DetalleMalla
+                    {
+                        IdMalla = idMalla,
+                        IdAsignatura = asignatura.IdAsignatura,
+                        IdNivel = request.IdNivel,
+                        IdTipoAsignatura = request.IdTipoAsignatura,
+                        Tipo = tipoAsignatura.TipoAsignatura1,
+                        Opcional = false,
+                        Creditos = request.Creditos,
+                        Horas = request.Horas,
+                        Anulada = false,
+                        HorasDocente = request.HorasDocente,
+                        HorasPracticoExperimental = request.HorasPracticoExperimental
+                    };
+
+                    _context.DetalleMallas.Add(nuevoDetalle);
+                    await _context.SaveChangesAsync();
+
+                    var idsSolicitados = (request.PrerrequisitosIds ?? new List<int>())
+                        .Where(id => id > 0 && id != asignatura.IdAsignatura)
+                        .Distinct()
+                        .ToHashSet();
+
+                    var idsValidosPrereq = idsSolicitados.Any()
+                        ? await _context.DetalleMallas
+                            .AsNoTracking()
+                            .Where(dm => dm.IdMalla == idMalla &&
+                                         (dm.Anulada == false || dm.Anulada == null) &&
+                                         idsSolicitados.Contains(dm.IdAsignatura))
+                            .Select(dm => dm.IdAsignatura)
+                            .Distinct()
+                            .ToListAsync()
+                        : new List<int>();
+
+                    foreach (var idPre in idsValidosPrereq)
+                    {
+                        _context.Prerequisitos.Add(new Prerequisito
+                        {
+                            IdDetalleMalla = nuevoDetalle.IdDetalleMalla,
+                            IdAsignatura = idPre,
+                            Activa = 1
+                        });
+                    }
+
+                    _context.DocAuditAdmin.Add(new DocAuditAdmin
+                    {
+                        IdUsuarioAdmin = idUsuario > 0 ? idUsuario : null,
+                        Accion = "AGREGAR_MATERIA_MALLA_SIGAFI",
+                        Modulo = "GESTION_CARRERA",
+                        Detalle = $"Alta en SIGAFI (detallemallas) de '{asignatura.Asignatura1}' en malla {idMalla} de {carrera.Carrera1}.",
+                        ValoresAnteriores = null,
+                        ValoresNuevos = JsonSerializer.Serialize(new
+                        {
+                            id_detalle_malla = nuevoDetalle.IdDetalleMalla,
+                            id_malla = idMalla,
+                            id_asignatura = asignatura.IdAsignatura,
+                            asignatura = asignatura.Asignatura1,
+                            codigo = asignatura.Codigo,
+                            creo_asignatura_catalogo = creoAsignaturaNueva,
+                            id_nivel = nuevoDetalle.IdNivel,
+                            id_tipo_asignatura = nuevoDetalle.IdTipoAsignatura,
+                            creditos = nuevoDetalle.Creditos,
+                            horas = nuevoDetalle.Horas,
+                            horas_docente = nuevoDetalle.HorasDocente,
+                            horas_practico_experimental = nuevoDetalle.HorasPracticoExperimental,
+                            prerrequisitos_ids = idsValidosPrereq.OrderBy(id => id).ToList()
+                        }),
+                        Fecha = DateTime.UtcNow
+                    });
+
+                    await _context.SaveChangesAsync();
+
+                    if (tx != null)
+                    {
+                        await tx.CommitAsync();
+                    }
+
+                    var prereqsDto = idsValidosPrereq.Any()
+                        ? await _context.Asignaturas
+                            .AsNoTracking()
+                            .Where(a => idsValidosPrereq.Contains(a.IdAsignatura))
+                            .OrderBy(a => a.Asignatura1)
+                            .Select(a => new PrerequisitoMallaItemDto
+                            {
+                                IdAsignatura = a.IdAsignatura,
+                                Codigo = a.Codigo,
+                                NombreAsignatura = a.Asignatura1 ?? $"Asignatura #{a.IdAsignatura}"
+                            })
+                            .ToListAsync()
+                        : new List<PrerequisitoMallaItemDto>();
+
+                    var horasAutonomas = Math.Max(0m, request.Horas - request.HorasDocente - request.HorasPracticoExperimental);
+
+                    return new AsignaturaMallaCurricularDto
+                    {
+                        IdAsignatura = asignatura.IdAsignatura,
+                        IdDetalleMalla = nuevoDetalle.IdDetalleMalla,
+                        Codigo = asignatura.Codigo,
+                        NombreAsignatura = asignatura.Asignatura1 ?? "Asignatura",
+                        IdNivel = nuevoDetalle.IdNivel,
+                        Semestre = FormatearNivel(nuevoDetalle.IdNivel, curso.Nivel),
+                        Creditos = request.Creditos,
+                        Horas = request.Horas,
+                        HorasDocente = request.HorasDocente,
+                        HorasPracticoExperimental = request.HorasPracticoExperimental,
+                        HorasAutonomas = horasAutonomas,
+                        IdTipoAsignatura = nuevoDetalle.IdTipoAsignatura,
+                        UnidadOrganizacion = NormalizarUnidadOrganizacion(tipoAsignatura.TipoAsignatura1),
+                        Prerrequisitos = prereqsDto
+                    };
+                }
+                catch
+                {
+                    if (tx != null)
+                    {
+                        await tx.RollbackAsync();
+                    }
+                    throw;
+                }
+                finally
+                {
+                    if (tx != null)
+                    {
+                        await tx.DisposeAsync();
+                    }
+                }
+            });
+        }
+
+        public async Task<bool> AnularMateriaMallaSigafiAsync(
+            int idCarrera,
+            int idMalla,
+            int idDetalleMalla,
+            int idUsuario)
+        {
+            var carrera = await _context.Carreras
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => c.IdCarrera == idCarrera && c.EsInstituto == 1)
+                ?? throw new KeyNotFoundException($"No se encontró la carrera institucional con ID {idCarrera} en SIGAFI.");
+
+            await ValidarMallaPerteneceACarreraAsync(idCarrera, idMalla);
+
+            var detalle = await _context.DetalleMallas
+                .FirstOrDefaultAsync(dm => dm.IdDetalleMalla == idDetalleMalla && dm.IdMalla == idMalla);
+
+            if (detalle == null || detalle.Anulada == true)
+                return false;
+
+            var asignatura = await _context.Asignaturas
+                .AsNoTracking()
+                .FirstOrDefaultAsync(a => a.IdAsignatura == detalle.IdAsignatura);
+
+            detalle.Anulada = true;
+
+            var prereqsDetalle = await _context.Prerequisitos
+                .Where(p => p.IdDetalleMalla == idDetalleMalla && (p.Activa == 1 || p.Activa == null))
+                .ToListAsync();
+
+            foreach (var pr in prereqsDetalle)
+            {
+                pr.Activa = 0;
+            }
+
+            _context.DocAuditAdmin.Add(new DocAuditAdmin
+            {
+                IdUsuarioAdmin = idUsuario > 0 ? idUsuario : null,
+                Accion = "ANULAR_MATERIA_MALLA_SIGAFI",
+                Modulo = "GESTION_CARRERA",
+                Detalle = $"Baja lógica en SIGAFI (detallemallas.anulada=1) de '{asignatura?.Asignatura1 ?? detalle.IdAsignatura.ToString()}' (DetalleMalla {idDetalleMalla}) en malla {idMalla} de {carrera.Carrera1}.",
+                ValoresAnteriores = JsonSerializer.Serialize(new
+                {
+                    id_detalle_malla = detalle.IdDetalleMalla,
+                    id_asignatura = detalle.IdAsignatura,
+                    anulada = false
+                }),
+                ValoresNuevos = JsonSerializer.Serialize(new
+                {
+                    id_detalle_malla = detalle.IdDetalleMalla,
+                    id_asignatura = detalle.IdAsignatura,
+                    anulada = true
+                }),
+                Fecha = DateTime.UtcNow
+            });
+
+            await _context.SaveChangesAsync();
+            return true;
+        }
+
+        public async Task<List<CandidatoCoordinadorDto>> BuscarCandidatosCoordinadorAsync(string? q = null)
+        {
+            var term = q?.Trim();
+
+            var usuarios = await _context.Users
+                .AsNoTracking()
+                .Where(u => u.Activo &&
+                            u.IdSigafi != null &&
+                            u.IdSigafi != "" &&
+                            (u.TablaSigafi == null || u.TablaSigafi != "alumno"))
+                .Select(u => new
+                {
+                    IdSigafi = u.IdSigafi!.Trim(),
+                    Nombre = (u.Nombre ?? string.Empty).Trim(),
+                    Email = u.EmailInstitucional
+                })
+                .ToListAsync();
+
+            var profesores = await _context.Profesores
+                .AsNoTracking()
+                .Where(p => p.IdProfesor != null && p.IdProfesor != "")
+                .Select(p => new
+                {
+                    IdSigafi = p.IdProfesor.Trim(),
+                    PrimerNombre = p.PrimerNombre ?? string.Empty,
+                    SegundoNombre = p.SegundoNombre ?? string.Empty,
+                    PrimerApellido = p.PrimerApellido ?? string.Empty,
+                    SegundoApellido = p.SegundoApellido ?? string.Empty,
+                    Email = p.EmailInstitucional ?? p.Email
+                })
+                .ToListAsync();
+
+            var mapa = new Dictionary<string, CandidatoCoordinadorDto>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var u in usuarios)
+            {
+                if (string.IsNullOrWhiteSpace(u.IdSigafi) || string.IsNullOrWhiteSpace(u.Nombre))
+                    continue;
+
+                mapa[u.IdSigafi] = new CandidatoCoordinadorDto
+                {
+                    IdSigafi = u.IdSigafi,
+                    NombreCompleto = u.Nombre.ToUpperInvariant(),
+                    EmailInstitucional = u.Email
+                };
+            }
+
+            foreach (var p in profesores)
+            {
+                if (string.IsNullOrWhiteSpace(p.IdSigafi))
+                    continue;
+
+                var nombreComp = string.Join(" ", new[] { p.PrimerNombre, p.SegundoNombre, p.PrimerApellido, p.SegundoApellido }
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .Select(s => s.Trim())).ToUpperInvariant();
+
+                if (string.IsNullOrWhiteSpace(nombreComp))
+                    continue;
+
+                if (!mapa.TryGetValue(p.IdSigafi, out var existente))
+                {
+                    mapa[p.IdSigafi] = new CandidatoCoordinadorDto
+                    {
+                        IdSigafi = p.IdSigafi,
+                        NombreCompleto = nombreComp,
+                        EmailInstitucional = p.Email
+                    };
+                }
+                else if (string.IsNullOrWhiteSpace(existente.EmailInstitucional) && !string.IsNullOrWhiteSpace(p.Email))
+                {
+                    existente.EmailInstitucional = p.Email;
+                }
+            }
+
+            var designacionesActivas = await (
+                from a in _context.DocAutoridadesCurriculares.AsNoTracking()
+                join c in _context.Carreras.AsNoTracking() on a.IdCarrera equals c.IdCarrera
+                where a.CargoCurricular == "COORD_CARRERA" && a.EsActivo && a.IdCarrera != null
+                select new { a.IdSigafi, NombreCarrera = c.Carrera1 ?? $"Carrera #{c.IdCarrera}" }
+            ).ToListAsync();
+
+            foreach (var d in designacionesActivas)
+            {
+                var key = d.IdSigafi?.Trim() ?? string.Empty;
+                if (mapa.TryGetValue(key, out var cand) && !cand.CarrerasActuales.Contains(d.NombreCarrera))
+                {
+                    cand.CarrerasActuales.Add(d.NombreCarrera);
+                }
+            }
+
+            IEnumerable<CandidatoCoordinadorDto> lista = mapa.Values;
+            if (!string.IsNullOrWhiteSpace(term))
+            {
+                lista = lista.Where(c =>
+                    c.NombreCompleto.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    c.IdSigafi.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrWhiteSpace(c.EmailInstitucional) &&
+                     c.EmailInstitucional.Contains(term, StringComparison.OrdinalIgnoreCase)));
+            }
+
+            return lista
+                .OrderBy(c => c.NombreCompleto)
+                .Take(60)
+                .ToList();
+        }
+
+        public async Task<CoordinadorCarreraActualDto> DesignarCoordinadorCarreraAsync(
+            int idCarrera,
+            DesignarCoordinadorCarreraRequest request,
+            int idUsuario)
+        {
+            if (request == null)
+                throw new ArgumentException("La solicitud de designación es obligatoria.");
+
+            var idSigafiNorm = request.IdSigafi?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(idSigafiNorm))
+                throw new ArgumentException("Debe especificar la cédula o identificador SIGAFI del coordinador.");
+
+            var carrera = await _context.Carreras
+                .FirstOrDefaultAsync(c => c.IdCarrera == idCarrera && c.EsInstituto == 1)
+                ?? throw new KeyNotFoundException($"No se encontró la carrera institucional con ID {idCarrera} en SIGAFI.");
+
+            var usuarioNuevo = await _context.Users
+                .FirstOrDefaultAsync(u => u.IdSigafi == idSigafiNorm);
+
+            var profesorNuevo = await _context.Profesores
+                .AsNoTracking()
+                .FirstOrDefaultAsync(p => p.IdProfesor == idSigafiNorm);
+
+            string nombreOficial = !string.IsNullOrWhiteSpace(request.NombreCompleto)
+                ? request.NombreCompleto.Trim().ToUpperInvariant()
+                : !string.IsNullOrWhiteSpace(usuarioNuevo?.Nombre)
+                    ? usuarioNuevo.Nombre.Trim().ToUpperInvariant()
+                    : profesorNuevo != null
+                        ? string.Join(" ", new[] { profesorNuevo.PrimerNombre, profesorNuevo.SegundoNombre, profesorNuevo.PrimerApellido, profesorNuevo.SegundoApellido }
+                            .Where(s => !string.IsNullOrWhiteSpace(s))
+                            .Select(s => s!.Trim())).ToUpperInvariant()
+                        : string.Empty;
+
+            if (string.IsNullOrWhiteSpace(nombreOficial))
+                throw new ArgumentException($"No se encontró el nombre del funcionario/docente con identificador '{idSigafiNorm}'.");
+
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var directorNombre = nombreOficial.Length > 100 ? nombreOficial.Substring(0, 100) : nombreOficial;
+
+            var strategy = _context.Database.CreateExecutionStrategy();
+            var resultado = await strategy.ExecuteAsync(async () =>
+            {
+                IDbContextTransaction? tx = _context.Database.IsRelational()
+                    ? await _context.Database.BeginTransactionAsync()
+                    : null;
+
+                try
+                {
+                    var autoridadesCarrera = await _context.DocAutoridadesCurriculares
+                        .Where(a => a.CargoCurricular == "COORD_CARRERA" && a.IdCarrera == idCarrera)
+                        .ToListAsync();
+
+                    var anterioresActivos = autoridadesCarrera
+                        .Where(a => a.EsActivo)
+                        .ToList();
+
+                    var snapshotAnterior = JsonSerializer.Serialize(new
+                    {
+                        director_carrera = carrera.DirectorCarrera,
+                        coordinadores_activos = anterioresActivos.Select(a => new
+                        {
+                            id_autoridad = a.IdAutoridad,
+                            id_sigafi = a.IdSigafi,
+                            nombre = a.NombreCompleto
+                        }).ToList()
+                    });
+
+                    var sigafisAnteriores = anterioresActivos
+                        .Select(a => a.IdSigafi)
+                        .Where(s => !string.Equals(s, idSigafiNorm, StringComparison.OrdinalIgnoreCase))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+
+                    foreach (var prev in anterioresActivos)
+                    {
+                        prev.EsActivo = false;
+                    }
+
+                    var registroExistente = autoridadesCarrera
+                        .FirstOrDefault(a => string.Equals(a.IdSigafi, idSigafiNorm, StringComparison.OrdinalIgnoreCase));
+
+                    DocAutoridadCurricular autoridadVigente;
+                    if (registroExistente != null)
+                    {
+                        registroExistente.NombreCompleto = nombreOficial;
+                        registroExistente.EsActivo = true;
+                        registroExistente.FechaDesignacion = today;
+                        autoridadVigente = registroExistente;
+                    }
+                    else
+                    {
+                        autoridadVigente = new DocAutoridadCurricular
+                        {
+                            Uuid = Guid.NewGuid().ToString(),
+                            IdSigafi = idSigafiNorm,
+                            NombreCompleto = nombreOficial,
+                            CargoCurricular = "COORD_CARRERA",
+                            IdCarrera = idCarrera,
+                            EsActivo = true,
+                            FechaDesignacion = today,
+                            FechaRegistro = DateTime.UtcNow
+                        };
+                        _context.DocAutoridadesCurriculares.Add(autoridadVigente);
+                    }
+
+                    carrera.DirectorCarrera = directorNombre;
+                    await _context.SaveChangesAsync();
+
+                    var rolCoord = await _context.Roles
+                        .FirstOrDefaultAsync(r => r.CodigoRol.ToLower() == DosierRoles.CoordCarrera);
+
+                    bool rolAsignadoNuevo = false;
+                    var rolesRevocados = new List<string>();
+
+                    if (rolCoord != null)
+                    {
+                        if (usuarioNuevo != null)
+                        {
+                            var filasRolNuevo = await _context.UserRoles
+                                .Where(ur => ur.IdUsuario == usuarioNuevo.IdUsuario && ur.IdRol == rolCoord.IdRol)
+                                .ToListAsync();
+
+                            if (filasRolNuevo.Count > 0)
+                            {
+                                filasRolNuevo[0].EsActivo = true;
+                                filasRolNuevo[0].FechaModificacion = today;
+                                for (int i = 1; i < filasRolNuevo.Count; i++)
+                                {
+                                    filasRolNuevo[i].EsActivo = false;
+                                    filasRolNuevo[i].FechaModificacion = today;
+                                }
+                            }
+                            else
+                            {
+                                _context.UserRoles.Add(new UserRole
+                                {
+                                    IdUsuario = usuarioNuevo.IdUsuario,
+                                    IdRol = rolCoord.IdRol,
+                                    EsActivo = true,
+                                    FechaCreacion = today
+                                });
+                            }
+                            rolAsignadoNuevo = true;
+                        }
+
+                        foreach (var sigafiPrevio in sigafisAnteriores)
+                        {
+                            var coordinaOtraCarrera = await _context.DocAutoridadesCurriculares
+                                .AsNoTracking()
+                                .AnyAsync(a => a.CargoCurricular == "COORD_CARRERA" &&
+                                               a.EsActivo &&
+                                               a.IdCarrera != idCarrera &&
+                                               a.IdSigafi == sigafiPrevio);
+
+                            if (!coordinaOtraCarrera)
+                            {
+                                var usuarioPrevio = await _context.Users
+                                    .AsNoTracking()
+                                    .FirstOrDefaultAsync(u => u.IdSigafi == sigafiPrevio);
+
+                                if (usuarioPrevio != null)
+                                {
+                                    var filasPrev = await _context.UserRoles
+                                        .Where(ur => ur.IdUsuario == usuarioPrevio.IdUsuario &&
+                                                     ur.IdRol == rolCoord.IdRol &&
+                                                     (ur.EsActivo ?? true))
+                                        .ToListAsync();
+
+                                    foreach (var fp in filasPrev)
+                                    {
+                                        fp.EsActivo = false;
+                                        fp.FechaModificacion = today;
+                                    }
+
+                                    if (filasPrev.Any())
+                                    {
+                                        rolesRevocados.Add(sigafiPrevio);
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    _context.DocAuditAdmin.Add(new DocAuditAdmin
+                    {
+                        IdUsuarioAdmin = idUsuario > 0 ? idUsuario : null,
+                        Accion = "DESIGNAR_COORDINADOR_CARRERA",
+                        Modulo = "GESTION_CARRERA",
+                        Detalle = $"Designación de {nombreOficial} ({idSigafiNorm}) como Coordinador de Carrera para {carrera.Carrera1} (ID {idCarrera}).",
+                        ValoresAnteriores = snapshotAnterior,
+                        ValoresNuevos = JsonSerializer.Serialize(new
+                        {
+                            id_autoridad = autoridadVigente.IdAutoridad,
+                            id_sigafi = idSigafiNorm,
+                            nombre = nombreOficial,
+                            director_carrera = directorNombre,
+                            rbac_rol_asignado = rolAsignadoNuevo,
+                            rbac_roles_revocados = rolesRevocados
+                        }),
+                        Fecha = DateTime.UtcNow
+                    });
+
+                    await _context.SaveChangesAsync();
+
+                    if (tx != null)
+                    {
+                        await tx.CommitAsync();
+                    }
+
+                    return new CoordinadorCarreraActualDto
+                    {
+                        IdAutoridad = autoridadVigente.IdAutoridad,
+                        IdSigafi = autoridadVigente.IdSigafi,
+                        NombreCompleto = autoridadVigente.NombreCompleto,
+                        FechaDesignacion = autoridadVigente.FechaDesignacion.ToString("yyyy-MM-dd")
+                    };
+                }
+                catch
+                {
+                    if (tx != null)
+                    {
+                        await tx.RollbackAsync();
+                    }
+                    throw;
+                }
+                finally
+                {
+                    if (tx != null)
+                    {
+                        await tx.DisposeAsync();
+                    }
+                }
+            });
+
+            _cache?.Remove(CacheKeyCarreras);
             return resultado;
         }
 
@@ -153,8 +1466,47 @@ namespace dosier_infrastructure.Curriculum
                     .FirstOrDefaultAsync();
             }
 
+            var coordinadorActual = await _context.DocAutoridadesCurriculares
+                .AsNoTracking()
+                .Where(a => a.CargoCurricular == "COORD_CARRERA" && a.IdCarrera == idCarrera && a.EsActivo)
+                .OrderByDescending(a => a.FechaDesignacion)
+                .ThenByDescending(a => a.IdAutoridad)
+                .Select(a => new CoordinadorCarreraActualDto
+                {
+                    IdAutoridad = a.IdAutoridad,
+                    IdSigafi = a.IdSigafi,
+                    NombreCompleto = a.NombreCompleto,
+                    FechaDesignacion = a.FechaDesignacion.ToString("yyyy-MM-dd")
+                })
+                .FirstOrDefaultAsync();
+
             if (malla == null)
-                return null;
+            {
+                var tiposSinMalla = await _context.TiposAsignatura
+                    .AsNoTracking()
+                    .Where(t => (t.Activo == 1 || t.Activo == null) && (t.NoDefinida == 0 || t.NoDefinida == null))
+                    .OrderBy(t => t.IdTipoAsignatura)
+                    .Select(t => new TipoAsignaturaOpcionDto
+                    {
+                        IdTipoAsignatura = t.IdTipoAsignatura,
+                        Nombre = NormalizarUnidadOrganizacion(t.TipoAsignatura1) ?? (t.TipoAsignatura1 ?? $"Tipo #{t.IdTipoAsignatura}")
+                    })
+                    .ToListAsync();
+
+                return new GobernanzaCarreraResumenDto
+                {
+                    IdCarrera = carrera.IdCarrera,
+                    NombreCarrera = carrera.Carrera1 ?? $"Carrera #{carrera.IdCarrera}",
+                    CodigoCarrera = !string.IsNullOrWhiteSpace(carrera.CodigoCases) ? carrera.CodigoCases : carrera.AliasCarrera,
+                    IdMalla = 0,
+                    DescripcionMalla = "Sin malla registrada",
+                    CoordinadorActual = coordinadorActual,
+                    DatosSigafi = await ConstruirDatosSigafiAsync(carrera),
+                    PerfilEgreso = null,
+                    Asignaturas = new List<AsignaturaMallaCurricularDto>(),
+                    TiposAsignaturaCatalogo = tiposSinMalla
+                };
+            }
 
             var perfil = await _context.DocPerfilesEgreso
                 .AsNoTracking()
@@ -281,6 +1633,7 @@ namespace dosier_infrastructure.Curriculum
                 DescripcionMalla = !string.IsNullOrWhiteSpace(malla.Descripcion)
                     ? malla.Descripcion
                     : $"Malla #{malla.IdMalla}" + (malla.Vigencia.HasValue ? $" ({malla.Vigencia})" : string.Empty),
+                CoordinadorActual = coordinadorActual,
                 DatosSigafi = datosSigafi,
                 PerfilEgreso = perfil == null ? null : MapPerfilDto(perfil, carrera.Carrera1),
                 Asignaturas = asignaturas,
@@ -596,6 +1949,7 @@ namespace dosier_infrastructure.Curriculum
 
             return new DatosSigafiCarreraDto
             {
+                Activa = carrera.Activa ?? true,
                 CodigoCases = carrera.CodigoCases,
                 AliasCarrera = carrera.AliasCarrera,
                 NumeroCreditos = carrera.NumeroCreditos,
