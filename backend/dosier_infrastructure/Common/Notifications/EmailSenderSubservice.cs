@@ -80,18 +80,18 @@ namespace dosier_infrastructure.Common.Notifications
 
         private static readonly string[] AllBroadcastRoles =
         {
-            "DOSIER_DOCENTE",
-            "DOSIER_COORD_CARRERA",
-            "DOSIER_COORD_ACAD",
-            "DOSIER_VICERRECTOR",
-            "DOSIER_ADMIN"
+            "dosier_docente",
+            "dosier_coord_carrera",
+            "dosier_coord_acad",
+            "dosier_vicerrector",
+            "dosier_admin"
         };
 
         public async Task<EmailEngineScopeDto> GetScopeAsync(EmailActorContext actor)
         {
             var roles = (actor.Roles ?? new List<string>())
                 .Where(r => !string.IsNullOrWhiteSpace(r))
-                .Select(r => r.Trim().ToUpperInvariant())
+                .Select(r => r.Trim().ToLowerInvariant())
                 .Distinct()
                 .ToList();
 
@@ -108,21 +108,30 @@ namespace dosier_infrastructure.Common.Notifications
                     .FirstOrDefaultAsync(u => u.IdSigafi == idTrim || u.EmailInstitucional == idTrim);
             }
 
-            if (dbUser != null && dbUser.Administrador && !roles.Contains("DOSIER_ADMIN"))
+            if (dbUser != null && !roles.Contains("dosier_admin"))
             {
-                roles.Add("DOSIER_ADMIN");
+                var hasDosierAdminRole = await _context.UserRoles.AsNoTracking()
+                    .AnyAsync(ur => ur.IdUsuario == dbUser.IdUsuario
+                        && (ur.EsActivo ?? true)
+                        && ur.Role != null
+                        && (ur.Role.EsActivo ?? true)
+                        && ur.Role.CodigoRol.ToLower() == "dosier_admin");
+                if (hasDosierAdminRole)
+                {
+                    roles.Add("dosier_admin");
+                }
             }
 
-            bool isAdmin = roles.Contains("DOSIER_ADMIN");
-            bool isVicerrector = roles.Contains("DOSIER_VICERRECTOR");
-            bool isCoordAcad = roles.Contains("DOSIER_COORD_ACAD");
+            bool isAdmin = roles.Contains("dosier_admin");
+            bool isVicerrector = roles.Contains("dosier_vicerrector");
+            bool isCoordAcad = roles.Contains("dosier_coord_acad");
             bool isGlobal = isAdmin || isVicerrector || isCoordAcad;
 
-            string primaryRole = isAdmin ? "DOSIER_ADMIN"
-                : isVicerrector ? "DOSIER_VICERRECTOR"
-                : isCoordAcad ? "DOSIER_COORD_ACAD"
-                : roles.Contains("DOSIER_COORD_CARRERA") ? "DOSIER_COORD_CARRERA"
-                : roles.FirstOrDefault() ?? "DOSIER_DOCENTE";
+            string primaryRole = isAdmin ? "dosier_admin"
+                : isVicerrector ? "dosier_vicerrector"
+                : isCoordAcad ? "dosier_coord_acad"
+                : roles.Contains("dosier_coord_carrera") ? "dosier_coord_carrera"
+                : roles.FirstOrDefault() ?? "dosier_docente";
 
             if (isGlobal)
             {
@@ -200,7 +209,7 @@ namespace dosier_infrastructure.Common.Notifications
                 CanManageTemplates = false,
                 CanDeleteTemplates = false,
                 CanViewAllHistory = false,
-                AllowedBroadcastRoles = new List<string> { "DOSIER_DOCENTE" },
+                AllowedBroadcastRoles = new List<string> { "dosier_docente" },
                 AllowedCarreraIds = allowedCarrerasList.Select(c => c.IdCarrera).ToList(),
                 AllowedCarreras = allowedCarrerasList,
                 AvailableModalidades = modalidadesScoped
@@ -395,7 +404,9 @@ namespace dosier_infrastructure.Common.Notifications
                 }
                 else if (normType == "ADMINISTRATIVO")
                 {
-                    usersQuery = usersQuery.Where(u => u.Administrador || u.TablaSigafi != "profesor");
+                    usersQuery = usersQuery.Where(u =>
+                        u.TablaSigafi != "profesor" ||
+                        u.UserRoles.Any(ur => (ur.EsActivo ?? true) && ur.Role != null && (ur.Role.EsActivo ?? true) && ur.Role.CodigoRol.ToLower() == "dosier_admin"));
                 }
 
                 if (!string.IsNullOrWhiteSpace(search))
@@ -720,8 +731,8 @@ namespace dosier_infrastructure.Common.Notifications
             // 1. Validar rol objetivo en difusión/grupos
             if (!string.IsNullOrWhiteSpace(request.TargetRole))
             {
-                var normalizedRole = request.TargetRole.Trim().ToUpperInvariant();
-                if (!normalizedRole.StartsWith("DOSIER_")) normalizedRole = $"DOSIER_{normalizedRole}";
+                var normalizedRole = request.TargetRole.Trim().ToLowerInvariant();
+                if (!normalizedRole.StartsWith("dosier_")) normalizedRole = $"dosier_{normalizedRole}";
                 if (!scope.AllowedBroadcastRoles.Contains(normalizedRole, StringComparer.OrdinalIgnoreCase))
                 {
                     throw new UnauthorizedAccessException("Su rol de Coordinación de Carrera solo permite difundir correos a Docentes de su carrera.");
@@ -771,15 +782,15 @@ namespace dosier_infrastructure.Common.Notifications
             // 1. Filtro por Rol
             if (!string.IsNullOrWhiteSpace(request.TargetRole))
             {
-                var normalizedRole = request.TargetRole.Trim();
-                var roleCodes = normalizedRole.StartsWith("DOSIER_", StringComparison.OrdinalIgnoreCase)
+                var normalizedRole = request.TargetRole.Trim().ToLowerInvariant();
+                var roleCodes = normalizedRole.StartsWith("dosier_", StringComparison.OrdinalIgnoreCase)
                     ? new List<string> { normalizedRole }
-                    : new List<string> { normalizedRole, $"DOSIER_{normalizedRole}" };
+                    : new List<string> { normalizedRole, $"dosier_{normalizedRole}" };
 
                 usersQuery = _context.UserRoles.AsNoTracking()
                     .Include(ur => ur.User)
                     .Include(ur => ur.Role)
-                    .Where(ur => roleCodes.Contains(ur.Role.CodigoRol) && (ur.EsActivo ?? true))
+                    .Where(ur => roleCodes.Contains(ur.Role.CodigoRol.ToLower()) && (ur.EsActivo ?? true))
                     .Select(ur => ur.User)
                     .Where(u => u != null && u.Activo && u.TablaSigafi != "alumno");
             }
@@ -870,7 +881,7 @@ namespace dosier_infrastructure.Common.Notifications
 
             // Complementar con docentes activos de `sigafi_es.profesores` cuando el grupo apunta a docentes/carreras sin filtro de PEA
             var isDocenteGroup = string.IsNullOrWhiteSpace(request.TargetRole) ||
-                                 request.TargetRole.Equals("DOSIER_DOCENTE", StringComparison.OrdinalIgnoreCase) ||
+                                 request.TargetRole.Equals("dosier_docente", StringComparison.OrdinalIgnoreCase) ||
                                  request.TargetRole.Equals("DOCENTE", StringComparison.OrdinalIgnoreCase);
 
             if (isDocenteGroup && string.IsNullOrWhiteSpace(request.TargetPeaEstado) && (targetModalidades.Any() || targetCarreras.Any()))

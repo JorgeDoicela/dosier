@@ -90,7 +90,7 @@ describe("emailEngineConfig — Tokens curriculares DOSIER", () => {
             templateCodigo: "PEA_SOLICITUD_AVAL",
             destinatariosEmails: ["coord@istpet.edu.ec"],
             destinatariosUserIds: [12],
-            targetRole: "DOSIER_COORD_CARRERA",
+            targetRole: "dosier_coord_carrera",
             targetCarreraId: 5,
             targetCarreraIds: [5, 10],
             targetModalidadIds: [1],

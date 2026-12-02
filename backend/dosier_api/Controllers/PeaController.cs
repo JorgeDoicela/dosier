@@ -247,7 +247,7 @@ namespace dosier_api.Controllers
         }
 
         [HttpPatch("{id:int}/estado")]
-        [Authorize(Roles = "DOSIER_ADMIN,DOSIER_COORD_CARRERA,DOSIER_COORD_ACAD,DOSIER_VICERRECTOR,DOSIER_DOCENTE")]
+        [Authorize(Roles = "dosier_admin,dosier_coord_carrera,dosier_coord_acad,dosier_vicerrector,dosier_docente")]
         public async Task<IActionResult> CambiarEstado(int id, [FromBody] CambiarEstadoRequest req)
         {
             var userId = User.FindFirstValue("id_usuario") 
@@ -260,7 +260,7 @@ namespace dosier_api.Controllers
 
         [HttpPatch("uuid/{uuid}/estado")]
         [HttpPatch("{uuid:guid}/estado")]
-        [Authorize(Roles = "DOSIER_ADMIN,DOSIER_COORD_CARRERA,DOSIER_COORD_ACAD,DOSIER_VICERRECTOR,DOSIER_DOCENTE")]
+        [Authorize(Roles = "dosier_admin,dosier_coord_carrera,dosier_coord_acad,dosier_vicerrector,dosier_docente")]
         public async Task<IActionResult> CambiarEstadoByUuid(string uuid, [FromBody] CambiarEstadoRequest req)
         {
             var header = await _peaService.GetHeaderByUuidAsync(uuid);
@@ -318,7 +318,7 @@ namespace dosier_api.Controllers
         }
 
         [HttpPost("{id}/clonar")]
-        [Authorize(Roles = "DOSIER_ADMIN,DOSIER_DOCENTE,DOSIER_COORD_CARRERA")]
+        [Authorize(Roles = "dosier_admin,dosier_docente,dosier_coord_carrera")]
         public async Task<IActionResult> Clonar(int id, [FromQuery] string nuevoPeriodo)
         {
             if (string.IsNullOrEmpty(nuevoPeriodo)) return BadRequest("Debe especificar el nuevo período académico.");
@@ -337,10 +337,10 @@ namespace dosier_api.Controllers
             var pea = await _peaService.GetByIdAsync(id);
             if (pea == null) return NotFound($"No se encontró el PEA con id {id}");
 
-            bool isReviewer = User.IsInRole("DOSIER_ADMIN") 
-                           || User.IsInRole("DOSIER_COORD_CARRERA") 
-                           || User.IsInRole("DOSIER_COORD_ACAD") 
-                           || User.IsInRole("DOSIER_VICERRECTOR")
+            bool isReviewer = User.IsInRole("dosier_admin") 
+                           || User.IsInRole("dosier_coord_carrera") 
+                           || User.IsInRole("dosier_coord_acad") 
+                           || User.IsInRole("dosier_vicerrector")
                            || User.FindFirst("es_admin")?.Value == "true"
                            || User.HasClaim("es_admin", "true");
 
@@ -360,10 +360,10 @@ namespace dosier_api.Controllers
             var header = await _peaService.GetHeaderByUuidAsync(uuid);
             if (header == null) return NotFound($"No se encontró el PEA con UUID {uuid}");
 
-            bool isReviewer = User.IsInRole("DOSIER_ADMIN") 
-                           || User.IsInRole("DOSIER_COORD_CARRERA") 
-                           || User.IsInRole("DOSIER_COORD_ACAD") 
-                           || User.IsInRole("DOSIER_VICERRECTOR")
+            bool isReviewer = User.IsInRole("dosier_admin") 
+                           || User.IsInRole("dosier_coord_carrera") 
+                           || User.IsInRole("dosier_coord_acad") 
+                           || User.IsInRole("dosier_vicerrector")
                            || User.FindFirst("es_admin")?.Value == "true"
                            || User.HasClaim("es_admin", "true");
 
@@ -377,7 +377,7 @@ namespace dosier_api.Controllers
         }
 
         [HttpPost("{id:int}/observaciones")]
-        [Authorize(Roles = "DOSIER_ADMIN,DOSIER_COORD_CARRERA,DOSIER_COORD_ACAD,DOSIER_VICERRECTOR")]
+        [Authorize(Roles = "dosier_admin,dosier_coord_carrera,dosier_coord_acad,dosier_vicerrector")]
         public async Task<IActionResult> AgregarObservacion(int id, [FromBody] AgregarObservacionRequest req)
         {
             if (string.IsNullOrWhiteSpace(req.Texto)) return BadRequest("El texto de la observación no puede estar vacío.");
@@ -391,7 +391,7 @@ namespace dosier_api.Controllers
         }
 
         [HttpPost("uuid/{uuid}/observaciones")]
-        [Authorize(Roles = "DOSIER_ADMIN,DOSIER_COORD_CARRERA,DOSIER_COORD_ACAD,DOSIER_VICERRECTOR")]
+        [Authorize(Roles = "dosier_admin,dosier_coord_carrera,dosier_coord_acad,dosier_vicerrector")]
         public async Task<IActionResult> AgregarObservacionByUuid(string uuid, [FromBody] AgregarObservacionRequest req)
         {
             if (string.IsNullOrWhiteSpace(req.Texto)) return BadRequest("El texto de la observación no puede estar vacío.");
@@ -406,7 +406,7 @@ namespace dosier_api.Controllers
         }
 
         [HttpPatch("observaciones/{idObs:int}/subsanar")]
-        [Authorize(Roles = "DOSIER_ADMIN,DOSIER_DOCENTE")]
+        [Authorize(Roles = "dosier_admin,dosier_docente")]
         public async Task<IActionResult> SubsanarObservacion(int idObs, [FromBody] SubsanarObservacionRequest req)
         {
             var userId = User.FindFirstValue("id_usuario")
@@ -420,7 +420,7 @@ namespace dosier_api.Controllers
         }
 
         [HttpDelete("observaciones/{idObs:int}")]
-        [Authorize(Roles = "DOSIER_ADMIN,DOSIER_COORD_CARRERA,DOSIER_COORD_ACAD,DOSIER_VICERRECTOR")]
+        [Authorize(Roles = "dosier_admin,dosier_coord_carrera,dosier_coord_acad,dosier_vicerrector")]
         public async Task<IActionResult> EliminarObservacion(int idObs)
         {
             var userId = User.FindFirstValue("id_usuario")
@@ -490,7 +490,7 @@ namespace dosier_api.Controllers
                 return Unauthorized(new { message = "Usuario no identificado." });
             }
 
-            bool isAdmin = User.IsInRole("DOSIER_ADMIN") || User.HasClaim("es_admin", "true");
+            bool isAdmin = User.IsInRole("dosier_admin") || User.HasClaim("es_admin", "true");
             var status = await _peaAiService.SaveConfigAsync(idUserInt, isAdmin, req, ct);
             return Ok(status);
         }

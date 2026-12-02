@@ -1,6 +1,7 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using dosier_domain.Identity.Entities;
+using dosier_domain.Identity.Enums;
 using dosier_infrastructure.data.models;
 using dosier_application.Security;
 
@@ -16,19 +17,33 @@ public class RbacService : IRbacService
     public RbacService(DosierContext context, IConfiguration configuration)
     {
         _context = context;
-        _superAdminCedula = configuration["Security:SuperAdminCedula"]?.Trim() ?? string.Empty;
-        _masterAdminId = configuration["Security:MasterAdminId"]?.Trim() ?? string.Empty;
+        _superAdminCedula = SanitizeBootstrapId(configuration["Security:SuperAdminCedula"]);
+        _masterAdminId = SanitizeBootstrapId(configuration["Security:MasterAdminId"]);
+    }
+
+    private static string SanitizeBootstrapId(string? value)
+    {
+        var trimmed = value?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(trimmed) || trimmed.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Empty;
+        }
+        return trimmed;
     }
 
     public async Task SeedRbacStructureAsync()
     {
         if (_rbacSeeded) return;
 
-        // 1. Asegurar Sistema
-        var system = await _context.Systems.FirstOrDefaultAsync(s => s.Codigo == "DOSIER");
+        // 1. Asegurar Sistema (convención SIGAFI en minúsculas: 'dosier')
+        var system = await _context.Systems.FirstOrDefaultAsync(s => s.Codigo.ToLower() == DosierRoles.SystemCode);
         if (system == null)
         {
-            system = new SystemEntity { Codigo = "DOSIER", Detalle = "Gestión Curricular y Acreditación ISTPET" };
+            system = new SystemEntity
+            {
+                Codigo = DosierRoles.SystemCode,
+                Detalle = "Gestión Curricular y Acreditación ISTPET"
+            };
             _context.Systems.Add(system);
             await _context.SaveChangesAsync();
         }
@@ -121,19 +136,19 @@ public class RbacService : IRbacService
             await _context.SaveChangesAsync();
         }
 
-        // 4. Asegurar que los roles oficiales de DOSIER existan formalmente en rbac_rol
+        // 4. Asegurar que los roles oficiales de DOSIER existan formalmente en rbac_rol (en minúsculas como el resto de SIGAFI)
         var officialRoles = new[]
         {
-            ("DOSIER_ADMIN", "Administrador DOSIER"),
-            ("DOSIER_DOCENTE", "Docente"),
-            ("DOSIER_COORD_CARRERA", "Coordinador de Carrera DOSIER"),
-            ("DOSIER_COORD_ACAD", "Coordinación Académica DOSIER"),
-            ("DOSIER_VICERRECTOR", "Vicerrectorado Académico DOSIER")
+            (DosierRoles.Admin, DosierRoles.GetDisplayName(DosierRoles.Admin)),
+            (DosierRoles.Docente, DosierRoles.GetDisplayName(DosierRoles.Docente)),
+            (DosierRoles.CoordCarrera, DosierRoles.GetDisplayName(DosierRoles.CoordCarrera)),
+            (DosierRoles.CoordAcad, DosierRoles.GetDisplayName(DosierRoles.CoordAcad)),
+            (DosierRoles.Vicerrector, DosierRoles.GetDisplayName(DosierRoles.Vicerrector))
         };
 
         foreach (var (code, name) in officialRoles)
         {
-            var role = await _context.Roles.FirstOrDefaultAsync(r => r.CodigoRol == code);
+            var role = await _context.Roles.FirstOrDefaultAsync(r => r.CodigoRol.ToLower() == code);
             if (role == null)
             {
                 role = new Role
@@ -145,6 +160,18 @@ public class RbacService : IRbacService
                 _context.Roles.Add(role);
                 await _context.SaveChangesAsync();
                 await AssignDefaultPermissionsToRoleAsync(role);
+            }
+            else
+            {
+                var hasAnyDosierPermission = await _context.RoleModuleOperations
+                    .AnyAsync(rmo => rmo.IdRol == role.IdRol
+                        && (rmo.EsActivo ?? true)
+                        && rmo.ModuleOperation.Module.IdSistema == system.IdSistema);
+
+                if (!hasAnyDosierPermission)
+                {
+                    await AssignDefaultPermissionsToRoleAsync(role);
+                }
             }
         }
 
@@ -321,167 +348,213 @@ public class RbacService : IRbacService
 
     public async Task SynchronizeUserRolesAsync(User user)
     {
-        var currentRoles = await _context.UserRoles
+        // Cargar TODAS las asignaciones del usuario (activas e inactivas) para reactivar sin crear duplicados
+        var allUserRoles = await _context.UserRoles
             .Include(ur => ur.Role)
-            .Where(ur => ur.IdUsuario == user.IdUsuario && (ur.EsActivo ?? true))
+            .Where(ur => ur.IdUsuario == user.IdUsuario)
             .ToListAsync();
 
-        var requiredRoleCodes = new List<string>();
+        var requiredRoleCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        // Reglas de negocio para roles automáticos (RBAC Declarativo)
-        // Aislamiento estricto: Únicamente son administradores automáticos las identidades maestras declaradas en configuración
+        // Reglas de negocio para roles automáticos de DOSIER (RBAC aislado por sistema; nunca se muta usuarios.administrador de SIGAFI)
         var isDesignatedAdmin = (!string.IsNullOrEmpty(_superAdminCedula) && user.IdSigafi == _superAdminCedula) ||
                                 (!string.IsNullOrEmpty(_masterAdminId) && user.IdSigafi == _masterAdminId);
 
         if (isDesignatedAdmin)
         {
-            if (!user.Administrador)
-            {
-                user.Administrador = true;
-                await _context.SaveChangesAsync();
-            }
-            if (!requiredRoleCodes.Contains("DOSIER_ADMIN"))
-            {
-                requiredRoleCodes.Add("DOSIER_ADMIN");
-            }
+            requiredRoleCodes.Add(DosierRoles.Admin);
         }
-        else
-        {
-            // Para cualquier otro usuario, su bandera Administrador debe coincidir estrictamente con tener el rol DOSIER_ADMIN asignado en rbac_usuario_rol
-            var hasActiveAdminRole = currentRoles.Any(r => r.Role.CodigoRol == "DOSIER_ADMIN");
-            if (user.Administrador != hasActiveAdminRole)
-            {
-                user.Administrador = hasActiveAdminRole;
-                await _context.SaveChangesAsync();
-            }
-        }
-
 
         if (user.TablaSigafi == "profesor")
         {
-            if (!requiredRoleCodes.Contains("DOSIER_DOCENTE"))
-            {
-                requiredRoleCodes.Add("DOSIER_DOCENTE");
-            }
+            requiredRoleCodes.Add(DosierRoles.Docente);
         }
 
-        // ── Designaciones Curriculares Institucionales (doc_autoridades_curriculares) ──
+        // Designaciones Curriculares Institucionales (doc_autoridades_curriculares)
+        var deactivatedAuthorityRoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (!string.IsNullOrEmpty(user.IdSigafi))
         {
-            List<string> designaciones = new();
+            List<(string Cargo, bool EsActivo)> designaciones = new();
             try
             {
-                designaciones = await _context.DocAutoridadesCurriculares
+                var rawDesignaciones = await _context.DocAutoridadesCurriculares
                     .AsNoTracking()
-                    .Where(a => a.IdSigafi == user.IdSigafi && a.EsActivo)
-                    .Select(a => a.CargoCurricular)
+                    .Where(a => a.IdSigafi == user.IdSigafi)
+                    .Select(a => new { a.CargoCurricular, a.EsActivo })
                     .ToListAsync();
+
+                designaciones = rawDesignaciones.Select(d => (d.CargoCurricular, d.EsActivo)).ToList();
             }
             catch
             {
                 designaciones = new();
             }
 
-            foreach (var cargo in designaciones)
+            static string? MapCargoToRoleCode(string cargo) => cargo switch
             {
-                if (cargo == "VICERRECTOR" && !requiredRoleCodes.Contains("DOSIER_VICERRECTOR"))
-                    requiredRoleCodes.Add("DOSIER_VICERRECTOR");
-                else if (cargo == "COORD_ACADEMICO" && !requiredRoleCodes.Contains("DOSIER_COORD_ACAD"))
-                    requiredRoleCodes.Add("DOSIER_COORD_ACAD");
-                else if (cargo == "COORD_CARRERA" && !requiredRoleCodes.Contains("DOSIER_COORD_CARRERA"))
-                    requiredRoleCodes.Add("DOSIER_COORD_CARRERA");
+                "VICERRECTOR" => DosierRoles.Vicerrector,
+                "COORD_ACADEMICO" => DosierRoles.CoordAcad,
+                "COORD_CARRERA" => DosierRoles.CoordCarrera,
+                _ => null
+            };
+
+            foreach (var (cargo, esActivo) in designaciones.Where(d => d.EsActivo))
+            {
+                var roleCode = MapCargoToRoleCode(cargo);
+                if (roleCode != null)
+                {
+                    requiredRoleCodes.Add(roleCode);
+                }
+            }
+
+            foreach (var (cargo, _) in designaciones.Where(d => !d.EsActivo))
+            {
+                var roleCode = MapCargoToRoleCode(cargo);
+                if (roleCode != null && !requiredRoleCodes.Contains(roleCode))
+                {
+                    deactivatedAuthorityRoles.Add(roleCode);
+                }
             }
         }
 
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        bool hasChanges = false;
+
+        // Desactivar roles de autoridad curricular cuya designación fue dada de baja en doc_autoridades_curriculares
+        foreach (var inactiveRoleCode in deactivatedAuthorityRoles)
+        {
+            var activeMatches = allUserRoles
+                .Where(ur => ur.Role != null
+                    && ur.Role.CodigoRol.Equals(inactiveRoleCode, StringComparison.OrdinalIgnoreCase)
+                    && (ur.EsActivo ?? true))
+                .ToList();
+
+            foreach (var match in activeMatches)
+            {
+                match.EsActivo = false;
+                match.FechaModificacion = today;
+                hasChanges = true;
+            }
+        }
+
+        // Asegurar roles requeridos reactivando filas existentes o insertando solo si no existe ninguna
         foreach (var requiredRoleCode in requiredRoleCodes)
         {
-            if (!currentRoles.Any(r => r.Role.CodigoRol == requiredRoleCode))
+            var matchingAssignments = allUserRoles
+                .Where(ur => ur.Role != null && ur.Role.CodigoRol.Equals(requiredRoleCode, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (matchingAssignments.Any(ur => ur.EsActivo ?? true))
             {
-                var role = await _context.Roles.FirstOrDefaultAsync(r => r.CodigoRol == requiredRoleCode);
-
-                // Si el ROL no existe en la base de datos (tabla rbac_rol), lo CREAMOS automáticamente
-                if (role == null)
-                {
-                    role = new Role
-                    {
-                        CodigoRol = requiredRoleCode,
-                        Nombre = requiredRoleCode == "DOSIER_ADMIN" ? "Administrador DOSIER" :
-                                 requiredRoleCode == "DOSIER_DOCENTE" ? "Docente" :
-                                 requiredRoleCode == "DOSIER_COORD_CARRERA" ? "Coordinador de Carrera DOSIER" :
-                                 requiredRoleCode == "DOSIER_COORD_ACAD" ? "Coordinación Académica DOSIER" :
-                                 requiredRoleCode == "DOSIER_VICERRECTOR" ? "Vicerrectorado Académico DOSIER" : requiredRoleCode,
-                        EsActivo = true
-                    };
-                    _context.Roles.Add(role);
-                    await _context.SaveChangesAsync();
-
-                    // Asignar permisos por defecto al nuevo rol (AISLAMIENTO DE SISTEMA)
-                    await AssignDefaultPermissionsToRoleAsync(role);
-                }
-
-                // Ahora que el rol existe, lo asignamos al usuario
-                _context.UserRoles.Add(new UserRole
-                {
-                    IdUsuario = user.IdUsuario,
-                    IdRol = role.IdRol,
-                    EsActivo = true,
-                    FechaCreacion = DateOnly.FromDateTime(DateTime.Now)
-                });
-                await _context.SaveChangesAsync();
+                continue;
             }
+
+            if (matchingAssignments.Count > 0)
+            {
+                var toReactivate = matchingAssignments.First();
+                toReactivate.EsActivo = true;
+                toReactivate.FechaModificacion = today;
+                hasChanges = true;
+                continue;
+            }
+
+            var normalizedRequired = DosierRoles.Normalize(requiredRoleCode);
+            var role = await _context.Roles.FirstOrDefaultAsync(r => r.CodigoRol.ToLower() == normalizedRequired);
+            if (role == null)
+            {
+                role = new Role
+                {
+                    CodigoRol = normalizedRequired,
+                    Nombre = DosierRoles.GetDisplayName(normalizedRequired),
+                    EsActivo = true
+                };
+                _context.Roles.Add(role);
+                await _context.SaveChangesAsync();
+
+                // Asignar permisos por defecto al nuevo rol (aislamiento de sistema DOSIER)
+                await AssignDefaultPermissionsToRoleAsync(role);
+            }
+
+            var newUserRole = new UserRole
+            {
+                IdUsuario = user.IdUsuario,
+                IdRol = role.IdRol,
+                EsActivo = true,
+                FechaCreacion = today
+            };
+            _context.UserRoles.Add(newUserRole);
+            allUserRoles.Add(newUserRole);
+            hasChanges = true;
+        }
+
+        if (hasChanges)
+        {
+            await _context.SaveChangesAsync();
         }
     }
 
     public async Task AssignDefaultPermissionsToRoleAsync(Role role)
     {
-        // Obtener el IdSistema de DOSIER primero (no se puede usar await dentro de Where lambda)
         var dosierSistemaId = await _context.Systems
-            .Where(s => s.Codigo == "DOSIER")
+            .Where(s => s.Codigo.ToLower() == DosierRoles.SystemCode)
             .Select(s => s.IdSistema)
             .FirstOrDefaultAsync();
 
-        // Obtener todas las operaciones de DOSIER
+        if (dosierSistemaId <= 0) return;
+
         var dosierOps = await _context.ModuleOperations
             .Include(mo => mo.Module)
             .Include(mo => mo.Operation)
-            .Where(mo => mo.Module.IdSistema == dosierSistemaId)
+            .Where(mo => mo.Module.IdSistema == dosierSistemaId && (mo.EsActivo ?? true) && (mo.Module.EsActivo ?? true))
             .ToListAsync();
+
+        var existingRoleOpIds = (await _context.RoleModuleOperations
+            .Where(rmo => rmo.IdRol == role.IdRol)
+            .Select(rmo => rmo.IdModulosOperaciones)
+            .ToListAsync())
+            .ToHashSet();
+
+        bool addedAny = false;
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var normalizedRoleCode = DosierRoles.Normalize(role.CodigoRol);
 
         foreach (var op in dosierOps)
         {
-            bool shouldAssign = false;
-            var perm = $"{op.Module.Nombre}:{op.Operation.NombreOperacion}".ToUpper();
+            if (existingRoleOpIds.Contains(op.IdModulosOperaciones)) continue;
 
-            if (role.CodigoRol == "DOSIER_ADMIN")
+            bool shouldAssign = false;
+            var perm = $"{op.Module.Nombre}:{op.Operation.NombreOperacion}".ToLowerInvariant();
+
+            if (normalizedRoleCode == DosierRoles.Admin)
             {
-                shouldAssign = true; // Admin tiene TODO de DOSIER
+                shouldAssign = true;
             }
-            else if (role.CodigoRol == "DOSIER_DOCENTE")
+            else if (normalizedRoleCode == DosierRoles.Docente)
             {
-                if (perm == "PEA:VER" || perm == "PEA:CREAR" || perm == "PEA:EDITAR" || perm == "PEA:COWORK" || perm == "PEA:SUBSANAR" || perm == "PEA:EXPORTAR_PDF") shouldAssign = true;
-                if (perm == "GOBERNANZA_CURRICULAR:VER") shouldAssign = true;
-                if (perm == "CONFIGURACION:VER") shouldAssign = true;
+                if (perm == Permissions.PeaVer || perm == Permissions.PeaCrear || perm == Permissions.PeaEditar || perm == Permissions.PeaCowork || perm == Permissions.PeaSubsanar || perm == Permissions.PeaExportarPdf) shouldAssign = true;
+                if (perm == Permissions.GobernanzaVer) shouldAssign = true;
+                if (perm == Permissions.ConfiguracionVer) shouldAssign = true;
             }
-            else if (role.CodigoRol == "DOSIER_COORD_CARRERA")
+            else if (normalizedRoleCode == DosierRoles.CoordCarrera)
             {
-                if (perm == "PEA:VER" || perm == "PEA:OBSERVAR" || perm == "PEA:AVALAR_CARRERA" || perm == "PEA:EXPORTAR_PDF") shouldAssign = true;
-                if (perm == "GOBERNANZA_CURRICULAR:VER" || perm == "GOBERNANZA_CURRICULAR:GESTIONAR") shouldAssign = true;
-                if (perm == "AUDITORIA_CACES:REPORTES") shouldAssign = true;
-                if (perm == "CONFIGURACION:VER") shouldAssign = true;
+                if (perm == Permissions.PeaVer || perm == Permissions.PeaObservar || perm == Permissions.PeaAvalCarrera || perm == Permissions.PeaExportarPdf) shouldAssign = true;
+                if (perm == Permissions.GobernanzaVer || perm == Permissions.GobernanzaGestionar) shouldAssign = true;
+                if (perm == Permissions.AuditoriaReportes) shouldAssign = true;
+                if (perm == Permissions.ConfiguracionVer) shouldAssign = true;
             }
-            else if (role.CodigoRol == "DOSIER_COORD_ACAD")
+            else if (normalizedRoleCode == DosierRoles.CoordAcad)
             {
-                if (perm == "PEA:VER" || perm == "PEA:OBSERVAR" || perm == "PEA:AVALAR_ACADEMICO" || perm == "PEA:EXPORTAR_PDF") shouldAssign = true;
-                if (perm == "GOBERNANZA_CURRICULAR:VER" || perm == "GOBERNANZA_CURRICULAR:GESTIONAR") shouldAssign = true;
-                if (perm == "AUDITORIA_CACES:VER-AUDITORIA" || perm == "AUDITORIA_CACES:REPORTES") shouldAssign = true;
-                if (perm == "CONFIGURACION:VER") shouldAssign = true;
+                if (perm == Permissions.PeaVer || perm == Permissions.PeaObservar || perm == Permissions.PeaAvalAcademico || perm == Permissions.PeaExportarPdf) shouldAssign = true;
+                if (perm == Permissions.GobernanzaVer || perm == Permissions.GobernanzaGestionar) shouldAssign = true;
+                if (perm == Permissions.AuditoriaVer || perm == Permissions.AuditoriaReportes) shouldAssign = true;
+                if (perm == Permissions.ConfiguracionVer) shouldAssign = true;
             }
-            else if (role.CodigoRol == "DOSIER_VICERRECTOR")
+            else if (normalizedRoleCode == DosierRoles.Vicerrector)
             {
-                if (perm == "PEA:VER" || perm == "PEA:OBSERVAR" || perm == "PEA:APROBAR" || perm == "PEA:EXPORTAR_PDF") shouldAssign = true;
-                if (perm == "GOBERNANZA_CURRICULAR:VER" || perm == "GOBERNANZA_CURRICULAR:GESTIONAR") shouldAssign = true;
-                if (perm == "AUDITORIA_CACES:VER-AUDITORIA" || perm == "AUDITORIA_CACES:REPORTES") shouldAssign = true;
-                if (perm == "CONFIGURACION:VER" || perm == "CONFIGURACION:EDITAR") shouldAssign = true;
+                if (perm == Permissions.PeaVer || perm == Permissions.PeaObservar || perm == Permissions.PeaAprobar || perm == Permissions.PeaExportarPdf) shouldAssign = true;
+                if (perm == Permissions.GobernanzaVer || perm == Permissions.GobernanzaGestionar) shouldAssign = true;
+                if (perm == Permissions.AuditoriaVer || perm == Permissions.AuditoriaReportes) shouldAssign = true;
+                if (perm == Permissions.ConfiguracionVer || perm == Permissions.ConfiguracionEditar) shouldAssign = true;
             }
 
             if (shouldAssign)
@@ -491,10 +564,16 @@ public class RbacService : IRbacService
                     IdRol = role.IdRol,
                     IdModulosOperaciones = op.IdModulosOperaciones,
                     EsActivo = true,
-                    FechaAsignacion = DateOnly.FromDateTime(DateTime.Now)
+                    FechaAsignacion = today
                 });
+                existingRoleOpIds.Add(op.IdModulosOperaciones);
+                addedAny = true;
             }
         }
-        await _context.SaveChangesAsync();
+
+        if (addedAny)
+        {
+            await _context.SaveChangesAsync();
+        }
     }
 }

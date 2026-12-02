@@ -122,14 +122,14 @@ export const useSidebar = ({ isCollapsed, onCollapse, onExpand }: UseSidebarProp
     const isFirstRender = useRef(true);
 
     const effectiveRole = activeRole || (
-        isAdmin ? 'DOSIER_ADMIN' :
-        isVicerrector ? 'DOSIER_VICERRECTOR' :
-        isCoordAcad ? 'DOSIER_COORD_ACAD' :
-        isCoordCarrera ? 'DOSIER_COORD_CARRERA' :
-        isDocente ? 'DOSIER_DOCENTE' : ''
+        isAdmin ? 'dosier_admin' :
+        isVicerrector ? 'dosier_vicerrector' :
+        isCoordAcad ? 'dosier_coord_acad' :
+        isCoordCarrera ? 'dosier_coord_carrera' :
+        isDocente ? 'dosier_docente' : ''
     );
 
-    const isVicerrectorMode = effectiveRole === 'DOSIER_VICERRECTOR' || (isVicerrector && effectiveRole !== 'DOSIER_ADMIN');
+    const isVicerrectorMode = effectiveRole === 'dosier_vicerrector' || (isVicerrector && effectiveRole !== 'dosier_admin');
 
     const fetchSidebarProjects = useCallback(async () => {
         if (!user) return;
@@ -176,13 +176,13 @@ export const useSidebar = ({ isCollapsed, onCollapse, onExpand }: UseSidebarProp
                     const st = p.estado || p.status;
                     if (isPeaBorrador(st) || st === 'NoIniciado' || st === '') return false;
                     if (isCoordCarrera && !isAdmin && !isVicerrector && !isCoordAcad) {
-                        return isPeaPendienteParaRol(st, 'DOSIER_COORD_CARRERA');
+                        return isPeaPendienteParaRol(st, 'dosier_coord_carrera');
                     }
                     if (isCoordAcad && !isAdmin && !isVicerrector) {
-                        return isPeaPendienteParaRol(st, 'DOSIER_COORD_ACAD');
+                        return isPeaPendienteParaRol(st, 'dosier_coord_acad');
                     }
                     if (isVicerrector && !isAdmin) {
-                        return isPeaPendienteParaRol(st, 'DOSIER_VICERRECTOR');
+                        return isPeaPendienteParaRol(st, 'dosier_vicerrector');
                     }
                     return true;
                 });
@@ -343,31 +343,31 @@ export const useSidebar = ({ isCollapsed, onCollapse, onExpand }: UseSidebarProp
     const allMenuItems: MenuItem[] = [
         // ── Orientación y contexto personal ────────────────────────────────
         { name: 'Tablero', icon: Home, path: '/dashboard', roles: ['ANY'], group: 1 },
-        { name: 'Notificaciones', icon: Bell, path: '/notificaciones', roles: ['DOSIER_ADMIN'], group: 1 },
+        { name: 'Notificaciones', icon: Bell, path: '/notificaciones', roles: ['dosier_admin'], group: 1 },
         { name: 'Calendario', icon: Calendar, path: '/calendario', roles: ['ANY'], group: 1 },
-        { name: 'Salas Curriculares', icon: Users, path: '/salas-curriculares', roles: ['DOSIER_DOCENTE', 'DOSIER_COORD_CARRERA', 'DOSIER_ADMIN'], group: 1 },
-        { name: 'Gestión de Carrera', icon: Layers, path: '/gestion-carrera', roles: ['DOSIER_COORD_CARRERA', 'DOSIER_COORD_ACAD', 'DOSIER_VICERRECTOR', 'DOSIER_ADMIN'], group: 1 },
+        { name: 'Salas Curriculares', icon: Users, path: '/salas-curriculares', roles: ['dosier_docente', 'dosier_coord_carrera', 'dosier_admin'], group: 1 },
+        { name: 'Gestión de Carrera', icon: Layers, path: '/gestion-carrera', roles: ['dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector', 'dosier_admin'], group: 1 },
         // ── Ciclo documental y gestión curricular (inicio → formulación → revisión → aprobación) ──
-        { name: 'Revisión Curricular', icon: ClipboardList, path: '/documentacion', roles: ['DOSIER_ADMIN', 'DOSIER_COORD_CARRERA', 'DOSIER_COORD_ACAD', 'DOSIER_VICERRECTOR'], group: 1, hasChevron: true },
-        { name: 'Mis Instrumentos PEA', icon: BookOpen, path: '/documentacion/mis-proyectos', roles: ['DOSIER_DOCENTE', 'DOSIER_ADMIN'], group: 1, hasChevron: true },
+        { name: 'Revisión Curricular', icon: ClipboardList, path: '/documentacion', roles: ['dosier_admin', 'dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector'], group: 1, hasChevron: true },
+        { name: 'Mis Instrumentos PEA', icon: BookOpen, path: '/documentacion/mis-proyectos', roles: ['dosier_docente', 'dosier_admin'], group: 1, hasChevron: true },
         ...(!canEditTemplates ? [
             { name: 'Formatos', icon: FileText, path: '/plantillas', roles: ['ANY'], group: 1 }
         ] : []),
         // ── Resultados, evidencias y observabilidad ─────────────────────────
         { name: 'Verificación', icon: ShieldCheck, path: '/verificacion', roles: ['ANY'], group: 2 },
         { name: 'Solicitudes', icon: Send, path: '/solicitudes', roles: ['ANY'], group: 2, hasChevron: true },
-        { name: 'Analíticas', icon: BarChart3, path: '/analiticas', roles: ['DOSIER_ADMIN', 'DOSIER_COORD_CARRERA', 'DOSIER_COORD_ACAD', 'DOSIER_VICERRECTOR'], group: 2 },
+        { name: 'Analíticas', icon: BarChart3, path: '/analiticas', roles: ['dosier_admin', 'dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector'], group: 2 },
         // ── Administración y Control Total del Sistema ──────────────────────
-        { name: 'Usuarios', icon: Users, path: '/usuarios', roles: ['DOSIER_ADMIN', 'DOSIER_COORD_ACAD', 'DOSIER_VICERRECTOR'], group: 3, hasChevron: true },
+        { name: 'Usuarios', icon: Users, path: '/usuarios', roles: ['dosier_admin', 'dosier_coord_acad', 'dosier_vicerrector'], group: 3, hasChevron: true },
         ...(canEditTemplates ? [
-            { name: 'Plantillas', icon: FileCode2, path: '/plantillas', roles: ['DOSIER_ADMIN', 'DOSIER_COORD_ACAD', 'DOSIER_VICERRECTOR'], group: 3 }
+            { name: 'Plantillas', icon: FileCode2, path: '/plantillas', roles: ['dosier_admin', 'dosier_coord_acad', 'dosier_vicerrector'], group: 3 }
         ] : []),
-        { name: 'Correos', icon: Mail, path: '/emails', roles: ['DOSIER_ADMIN', 'DOSIER_COORD_ACAD', 'DOSIER_VICERRECTOR', 'DOSIER_COORD_CARRERA'], group: 3 },
-        { name: 'Auditoría', icon: Activity, path: '/auditoria', roles: ['DOSIER_ADMIN'], group: 3 },
+        { name: 'Correos', icon: Mail, path: '/emails', roles: ['dosier_admin', 'dosier_coord_acad', 'dosier_vicerrector', 'dosier_coord_carrera'], group: 3 },
+        { name: 'Auditoría', icon: Activity, path: '/auditoria', roles: ['dosier_admin'], group: 3 },
     ];
 
     const menuItems = allMenuItems.filter(item => {
-        if (item.path === '/notificaciones' && effectiveRole !== 'DOSIER_ADMIN') return false;
+        if (item.path === '/notificaciones' && effectiveRole !== 'dosier_admin') return false;
 
         // Regla institucional innegociable: El Vicerrector no realiza documentos ni participa en salas colegiadas
         if (isVicerrectorMode) {
@@ -377,7 +377,7 @@ export const useSidebar = ({ isCollapsed, onCollapse, onExpand }: UseSidebarProp
         }
 
         // Si el rol activo es Administrador puro, ve todos los módulos autorizados
-        if (effectiveRole === 'DOSIER_ADMIN' && isAdmin) return true;
+        if (effectiveRole === 'dosier_admin' && isAdmin) return true;
 
         if (item.permission) {
             const [module, op] = item.permission.split(':');
@@ -390,11 +390,11 @@ export const useSidebar = ({ isCollapsed, onCollapse, onExpand }: UseSidebarProp
 
             // Para otros roles institucionales con asignación dual en SIGAFI (ej. Coordinador que también es Docente)
             if (!isVicerrectorMode) {
-                const checkRoles = item.roles.map(r => r.toUpperCase());
-                if (checkRoles.includes('DOSIER_DOCENTE') && isDocente) return true;
-                if (checkRoles.includes('DOSIER_COORD_CARRERA') && isCoordCarrera) return true;
-                if (checkRoles.includes('DOSIER_COORD_ACAD') && isCoordAcad) return true;
-                return item.roles.some(r => roles.includes(r.toUpperCase()));
+                const checkRoles = item.roles.map(r => r.toLowerCase());
+                if (checkRoles.includes('dosier_docente') && isDocente) return true;
+                if (checkRoles.includes('dosier_coord_carrera') && isCoordCarrera) return true;
+                if (checkRoles.includes('dosier_coord_acad') && isCoordAcad) return true;
+                return item.roles.some(r => roles.includes(r.toLowerCase()));
             }
             return false;
         }

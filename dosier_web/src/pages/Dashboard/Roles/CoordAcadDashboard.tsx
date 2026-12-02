@@ -134,12 +134,12 @@ export const CoordAcadDashboard: React.FC = () => {
     }, [user]);
 
     const metrics = useMemo(() => {
-        return getPeaMetricsForRole(peas, 'DOSIER_COORD_ACAD', user);
+        return getPeaMetricsForRole(peas, 'dosier_coord_acad', user);
     }, [peas, user]);
 
     const pendientesRevisionAcadCount = metrics.pendientes;
     const pendientesRevision = useMemo(() => {
-        return peas.filter(p => isPeaPendienteParaRol(p.estado, 'DOSIER_COORD_ACAD'));
+        return peas.filter(p => isPeaPendienteParaRol(p.estado, 'dosier_coord_acad'));
     }, [peas]);
     const misMaterias = useMemo(() => {
         return peas.filter(p => isPeaPropio(p, user));
@@ -169,7 +169,7 @@ export const CoordAcadDashboard: React.FC = () => {
     const peasFiltrados = useMemo(() => {
         const filtrados = peas.filter(p => {
             const matchesTab = filterTab === 'pendientes'
-                ? isPeaPendienteParaRol(p.estado, 'DOSIER_COORD_ACAD')
+                ? isPeaPendienteParaRol(p.estado, 'dosier_coord_acad')
                 : filterTab === 'mis_materias'
                     ? isPeaPropio(p, user)
                     : selectedEstado === 'todos'
@@ -214,7 +214,7 @@ export const CoordAcadDashboard: React.FC = () => {
     // Navegación inteligente centralizada (editor si es propia vs mesa de revisión técnica)
     const handleAbrirRevision = (p: PeaBandejaItemDto) => {
         recordRecentSubjectOpen({ uuid: p.uuid, id_pea: p.id_pea });
-        const nav = getPeaNavegacion(p, user, 'DOSIER_COORD_ACAD');
+        const nav = getPeaNavegacion(p, user, 'dosier_coord_acad');
         navigate(nav.url);
     };
 

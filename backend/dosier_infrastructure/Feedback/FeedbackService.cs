@@ -143,7 +143,7 @@ public class FeedbackService : IFeedbackService
             IdUsuario = idUsuario,
             Cedula = cedula,
             NombreUsuario = string.IsNullOrWhiteSpace(nombreUsuario) ? "Usuario DOSIER" : nombreUsuario.Trim(),
-            RolUsuario = string.IsNullOrWhiteSpace(rolUsuario) ? "DOSIER_DOCENTE" : rolUsuario.Trim().ToUpperInvariant(),
+            RolUsuario = string.IsNullOrWhiteSpace(rolUsuario) ? "dosier_docente" : rolUsuario.Trim().ToLowerInvariant(),
             Tipo = string.IsNullOrWhiteSpace(dto.Tipo) ? "SUGERENCIA" : dto.Tipo.Trim().ToUpperInvariant(),
             Titulo = dto.Titulo.Trim(),
             Descripcion = dto.Descripcion.Trim(),
@@ -175,7 +175,7 @@ public class FeedbackService : IFeedbackService
             await _notificationService.NotifyByRoleCodesAsync(
                 title: notifTitulo,
                 body: notifMensaje,
-                roleCodes: new[] { "DOSIER_ADMIN", "ADMINISTRADOR" },
+                roleCodes: new[] { "dosier_admin", "ADMINISTRADOR" },
                 url: notifUrl,
                 extraData: notifExtra,
                 excludeUserId: idUsuario
@@ -338,7 +338,7 @@ public class FeedbackService : IFeedbackService
             IdUsuario = idUsuario,
             EsAdmin = isSuperAdmin,
             NombreAutor = isSuperAdmin ? "Administrador DOSIER" : (string.IsNullOrWhiteSpace(nombreUsuario) ? "Usuario" : nombreUsuario.Trim()),
-            RolAutor = string.IsNullOrWhiteSpace(rolUsuario) ? (isSuperAdmin ? "DOSIER_ADMIN" : "DOSIER_DOCENTE") : rolUsuario.Trim().ToUpperInvariant(),
+            RolAutor = string.IsNullOrWhiteSpace(rolUsuario) ? (isSuperAdmin ? "dosier_admin" : "dosier_docente") : rolUsuario.Trim().ToLowerInvariant(),
             Mensaje = dto.Mensaje.Trim(),
             Fecha = DateTime.Now
         };
@@ -387,7 +387,7 @@ public class FeedbackService : IFeedbackService
                 await _notificationService.NotifyByRoleCodesAsync(
                     title: $"Mensaje en incidencia: {entidad.Titulo}",
                     body: $"{nuevoMensaje.NombreAutor} ({entidad.RolUsuario}): {nuevoMensaje.Mensaje}",
-                    roleCodes: new[] { "DOSIER_ADMIN", "ADMINISTRADOR" },
+                    roleCodes: new[] { "dosier_admin", "ADMINISTRADOR" },
                     url: $"/admin/incidencias?id={entidad.IdFeedback}",
                     extraData: notifExtra,
                     excludeUserId: idUsuario

@@ -170,7 +170,7 @@ namespace dosier_api.Services
                                 await notifService.NotifyByRoleCodesAsync(
                                     title: notifTitle,
                                     body: notifBody,
-                                    roleCodes: new[] { "DOSIER_ADMIN" },
+                                    roleCodes: new[] { "dosier_admin" },
                                     url: notifUrl,
                                     extraData: extraData
                                 );

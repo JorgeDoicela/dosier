@@ -63,25 +63,25 @@ namespace dosier_infrastructure.Collaboration
                 throw new HubException("Usuario no registrado en el sistema.");
             }
 
-            // Extraer roles asignados
+            // Extraer roles activos de DOSIER asignados
             var userRoleCodes = user.UserRoles
-                .Where(ur => ur.EsActivo ?? true)
-                .Select(ur => (ur.Role?.CodigoRol ?? ur.Role?.Nombre ?? "").ToUpperInvariant())
-                .Where(c => !string.IsNullOrEmpty(c))
+                .Where(ur => (ur.EsActivo ?? true) && ur.Role != null && (ur.Role.EsActivo ?? true))
+                .Select(ur => (ur.Role!.CodigoRol ?? "").ToLowerInvariant())
+                .Where(c => c.StartsWith("dosier_"))
+                .Distinct()
                 .ToList();
 
-            var isHubAdmin = user.Administrador ||
-                             userRoleCodes.Contains("DOSIER_ADMIN") ||
+            var isHubAdmin = userRoleCodes.Contains("dosier_admin") ||
                              Context.User?.FindFirst("es_admin")?.Value == "true" ||
-                             Context.User?.IsInRole("DOSIER_ADMIN") == true;
+                             Context.User?.IsInRole("dosier_admin") == true;
 
             var isCurricularAuthority = isHubAdmin ||
-                                        userRoleCodes.Contains("DOSIER_COORD_CARRERA") ||
-                                        userRoleCodes.Contains("DOSIER_COORD_ACAD") ||
-                                        userRoleCodes.Contains("DOSIER_VICERRECTOR") ||
-                                        Context.User?.IsInRole("DOSIER_COORD_CARRERA") == true ||
-                                        Context.User?.IsInRole("DOSIER_COORD_ACAD") == true ||
-                                        Context.User?.IsInRole("DOSIER_VICERRECTOR") == true;
+                                        userRoleCodes.Contains("dosier_coord_carrera") ||
+                                        userRoleCodes.Contains("dosier_coord_acad") ||
+                                        userRoleCodes.Contains("dosier_vicerrector") ||
+                                        Context.User?.IsInRole("dosier_coord_carrera") == true ||
+                                        Context.User?.IsInRole("dosier_coord_acad") == true ||
+                                        Context.User?.IsInRole("dosier_vicerrector") == true;
 
             if (!isCurricularAuthority)
             {

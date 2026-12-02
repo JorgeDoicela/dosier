@@ -126,7 +126,7 @@ public class FeedbackController : ControllerBase
         var cedula = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
         var nombre = User.FindFirst(ClaimTypes.Name)?.Value ?? User.FindFirst("nombre")?.Value ?? "Usuario DOSIER";
         var roles = User.FindAll(ClaimTypes.Role).Select(c => c.Value).Union(User.FindAll("roles").Select(c => c.Value)).Distinct().ToList();
-        var rolPrincipal = roles.FirstOrDefault() ?? "DOSIER_DOCENTE";
+        var rolPrincipal = roles.FirstOrDefault() ?? "dosier_docente";
 
         var uploadedFiles = request.Archivos?.Select(f => new FeedbackUploadedFile
         {
@@ -187,7 +187,7 @@ public class FeedbackController : ControllerBase
     public async Task<IActionResult> GetAllFeedback([FromQuery] string? tipo, [FromQuery] string? estado)
     {
         var roles = User.FindAll(ClaimTypes.Role).Select(c => c.Value).Union(User.FindAll("roles").Select(c => c.Value)).Distinct().ToList();
-        var isAdmin = roles.Contains("DOSIER_ADMIN") || roles.Contains("ADMINISTRADOR") || User.FindFirst("es_super_admin")?.Value == "true";
+        var isAdmin = roles.Contains("dosier_admin") || roles.Contains("ADMINISTRADOR") || User.FindFirst("es_super_admin")?.Value == "true";
 
         if (!isAdmin)
         {
@@ -206,7 +206,7 @@ public class FeedbackController : ControllerBase
     public async Task<IActionResult> UpdateStatus(int id, [FromBody] UpdateFeedbackStatusDto dto)
     {
         var roles = User.FindAll(ClaimTypes.Role).Select(c => c.Value).Union(User.FindAll("roles").Select(c => c.Value)).Distinct().ToList();
-        var isAdmin = roles.Contains("DOSIER_ADMIN") || roles.Contains("ADMINISTRADOR") || User.FindFirst("es_super_admin")?.Value == "true";
+        var isAdmin = roles.Contains("dosier_admin") || roles.Contains("ADMINISTRADOR") || User.FindFirst("es_super_admin")?.Value == "true";
 
         if (!isAdmin)
         {
@@ -247,7 +247,7 @@ public class FeedbackController : ControllerBase
 
         var cedula = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
         var roles = User.FindAll(ClaimTypes.Role).Select(c => c.Value).Union(User.FindAll("roles").Select(c => c.Value)).Distinct().ToList();
-        var isAdmin = roles.Contains("DOSIER_ADMIN") || roles.Contains("ADMINISTRADOR") || User.FindFirst("es_super_admin")?.Value == "true";
+        var isAdmin = roles.Contains("dosier_admin") || roles.Contains("ADMINISTRADOR") || User.FindFirst("es_super_admin")?.Value == "true";
 
         try
         {
@@ -289,8 +289,8 @@ public class FeedbackController : ControllerBase
         var cedula = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
         var nombre = User.FindFirst(ClaimTypes.Name)?.Value ?? User.FindFirst("nombre")?.Value ?? "Usuario";
         var roles = User.FindAll(ClaimTypes.Role).Select(c => c.Value).Union(User.FindAll("roles").Select(c => c.Value)).Distinct().ToList();
-        var isAdmin = roles.Contains("DOSIER_ADMIN") || roles.Contains("ADMINISTRADOR") || User.FindFirst("es_super_admin")?.Value == "true";
-        var rolPrincipal = roles.FirstOrDefault() ?? "DOSIER_DOCENTE";
+        var isAdmin = roles.Contains("dosier_admin") || roles.Contains("ADMINISTRADOR") || User.FindFirst("es_super_admin")?.Value == "true";
+        var rolPrincipal = roles.FirstOrDefault() ?? "dosier_docente";
 
         try
         {
@@ -326,7 +326,7 @@ public class FeedbackController : ControllerBase
 
         var cedula = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
         var roles = User.FindAll(ClaimTypes.Role).Select(c => c.Value).Union(User.FindAll("roles").Select(c => c.Value)).Distinct().ToList();
-        var isAdmin = roles.Contains("DOSIER_ADMIN") || roles.Contains("ADMINISTRADOR") || User.FindFirst("es_super_admin")?.Value == "true";
+        var isAdmin = roles.Contains("dosier_admin") || roles.Contains("ADMINISTRADOR") || User.FindFirst("es_super_admin")?.Value == "true";
 
         try
         {

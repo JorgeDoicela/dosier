@@ -1,4 +1,4 @@
-﻿import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import api from '../../api/axios_config';
 import { usersService } from '../usersService';
 import { auditService } from '../auditService';
@@ -39,7 +39,7 @@ describe('Sprint 3 Service Layer Tests', () => {
 
         it('assignRole debe enviar POST a /Admin/roles/assign', async () => {
             (api.post as any).mockResolvedValueOnce({ data: { message: 'Asignado' } });
-            const res = await usersService.assignRole({ id_usuario: 'user-1', role_code: 'DOSIER_DOCENTE', user_type: 'DOCENTE' });
+            const res = await usersService.assignRole({ id_usuario: 'user-1', role_code: 'dosier_docente', user_type: 'DOCENTE' });
             expect(api.post).toHaveBeenCalledWith('/Admin/roles/assign', expect.any(Object));
             expect(res.message).toBe('Asignado');
         });

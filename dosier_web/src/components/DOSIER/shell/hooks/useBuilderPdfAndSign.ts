@@ -94,21 +94,21 @@ export const useBuilderPdfAndSign = ({
         }
 
         // Si el PEA está en fases formales de revisión y aprobación:
-        if (currentEstado === 'EnRevision' && (roles.includes('DOSIER_COORD_CARRERA') || roles.includes('DOSIER_ADMIN'))) {
+        if (currentEstado === 'EnRevision' && (roles.includes('dosier_coord_carrera') || roles.includes('dosier_admin'))) {
             return { codigo: 'Coordinador', label: 'Coordinación de Carrera' };
         }
-        if (currentEstado === 'RevisadoCoord' && (roles.includes('DOSIER_COORD_ACAD') || roles.includes('DOSIER_ADMIN'))) {
+        if (currentEstado === 'RevisadoCoord' && (roles.includes('dosier_coord_acad') || roles.includes('dosier_admin'))) {
             return { codigo: 'CoordinadorAcademico', label: 'Coordinación Académica' };
         }
-        if ((currentEstado === 'RevisadoAcad' || roles.includes('DOSIER_ADMIN')) && roles.includes('DOSIER_VICERRECTOR')) {
+        if ((currentEstado === 'RevisadoAcad' || roles.includes('dosier_admin')) && roles.includes('dosier_vicerrector')) {
             return { codigo: 'Vicerrector', label: 'Vicerrectorado Académico' };
         }
 
-        if (roles.includes('DOSIER_VICERRECTOR') || roles.includes('DOSIER_ADMIN'))
+        if (roles.includes('dosier_vicerrector') || roles.includes('dosier_admin'))
             return { codigo: 'Vicerrector', label: 'Vicerrectorado Académico' };
-        if (roles.includes('DOSIER_COORD_ACAD'))
+        if (roles.includes('dosier_coord_acad'))
             return { codigo: 'CoordinadorAcademico', label: 'Coordinación Académica' };
-        if (roles.includes('DOSIER_COORD_CARRERA'))
+        if (roles.includes('dosier_coord_carrera'))
             return { codigo: 'Coordinador', label: 'Coordinación de Carrera' };
         return { codigo: 'Docente', label: 'Docente Elaborador' };
     };

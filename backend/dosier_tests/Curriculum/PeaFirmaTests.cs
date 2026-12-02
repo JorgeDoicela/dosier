@@ -113,7 +113,7 @@ namespace dosier_tests.Curriculum
                 Activo = true
             };
             context.Users.Add(docente);
-            AssignRole(context, 101, "DOSIER_DOCENTE");
+            AssignRole(context, 101, "dosier_docente");
 
             // 2. Arrange: PEA en Borrador
             var pea = new DocPea
@@ -261,9 +261,9 @@ namespace dosier_tests.Curriculum
                 Activo = true
             };
             context.Users.AddRange(coord, coordAcad, vicerrector);
-            AssignRole(context, 201, "DOSIER_COORD_CARRERA");
-            AssignRole(context, 202, "DOSIER_COORD_ACAD");
-            AssignRole(context, 301, "DOSIER_VICERRECTOR");
+            AssignRole(context, 201, "dosier_coord_carrera");
+            AssignRole(context, 202, "dosier_coord_acad");
+            AssignRole(context, 301, "dosier_vicerrector");
 
             var pea = new DocPea
             {
@@ -349,7 +349,7 @@ namespace dosier_tests.Curriculum
                 Activo = true
             };
             context.Users.Add(user);
-            AssignRole(context, 501, "DOSIER_DOCENTE");
+            AssignRole(context, 501, "dosier_docente");
 
             var pea = new DocPea
             {
@@ -407,7 +407,7 @@ namespace dosier_tests.Curriculum
                 Activo = true
             };
             context.Users.Add(user);
-            AssignRole(context, 601, "DOSIER_DOCENTE");
+            AssignRole(context, 601, "dosier_docente");
 
             var pea1 = new DocPea
             {
@@ -503,7 +503,7 @@ namespace dosier_tests.Curriculum
                 Activo = true
             };
             context.Users.Add(user);
-            AssignRole(context, 701, "DOSIER_DOCENTE");
+            AssignRole(context, 701, "dosier_docente");
 
             var pea = new DocPea
             {
@@ -612,7 +612,7 @@ namespace dosier_tests.Curriculum
                 Activo = true
             };
             context.Users.Add(usuario);
-            AssignRole(context, 101, "DOSIER_DOCENTE");
+            AssignRole(context, 101, "dosier_docente");
 
             var perfil = new DocUserSignaturePerfil
             {
@@ -875,8 +875,8 @@ namespace dosier_tests.Curriculum
                 Activo = true
             };
             context.Users.Add(coordDocente);
-            // Solo tiene asignado el rol DOSIER_COORD_CARRERA en su perfil directivo
-            AssignRole(context, 888, "DOSIER_COORD_CARRERA");
+            // Solo tiene asignado el rol dosier_coord_carrera en su perfil directivo
+            AssignRole(context, 888, "dosier_coord_carrera");
 
             var peaPropio = new DocPea
             {
@@ -950,7 +950,7 @@ namespace dosier_tests.Curriculum
             Assert.Equal("solo_firma", SignatureStamper.ResolveEffectiveStampStyle("sello_y_firma", "Docente", true));
             Assert.Equal("solo_firma", SignatureStamper.ResolveEffectiveStampStyle("solo_sello", "Docente Elaborador", true));
             // Si no tiene imagen de firma, se degrada a bloque QR completo
-            Assert.Equal("completo", SignatureStamper.ResolveEffectiveStampStyle("solo_sello", "DOSIER_DOCENTE", false));
+            Assert.Equal("completo", SignatureStamper.ResolveEffectiveStampStyle("solo_sello", "dosier_docente", false));
 
             // Cuando ese mismo coordinador firma como autoridad/coordinador, mantiene su sello oficial
             Assert.Equal("sello_y_firma", SignatureStamper.ResolveEffectiveStampStyle("sello_y_firma", "CoordinadorCarrera", true));
@@ -983,9 +983,9 @@ namespace dosier_tests.Curriculum
                 Activo = true
             };
             context.Users.AddRange(docentePuro, coordDocente);
-            AssignRole(context, 501, "DOSIER_DOCENTE");
-            AssignRole(context, 502, "DOSIER_DOCENTE");
-            AssignRole(context, 502, "DOSIER_COORD_CARRERA");
+            AssignRole(context, 501, "dosier_docente");
+            AssignRole(context, 502, "dosier_docente");
+            AssignRole(context, 502, "dosier_coord_carrera");
             await context.SaveChangesAsync();
 
             var mockStorage = new Mock<Dosier.Infrastructure.Common.Storage.IFileStorageService>();

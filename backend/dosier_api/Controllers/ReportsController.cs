@@ -20,14 +20,14 @@ namespace dosier_api.Controllers
         }
 
         [HttpGet("analiticas")]
-        [Authorize(Roles = "DOSIER_ADMIN,DOSIER_VICERRECTOR,DOSIER_COORD_ACAD,DOSIER_COORD_CARRERA")]
+        [Authorize(Roles = "dosier_admin,dosier_vicerrector,dosier_coord_acad,dosier_coord_carrera")]
         public async Task<IActionResult> GenerateAnalyticsReport(
             [FromQuery] string? period = null,
             [FromQuery] string? carrera = null)
         {
             try
             {
-                var isAdmin = User.FindFirst("es_admin")?.Value == "true" || User.IsInRole("DOSIER_ADMIN");
+                var isAdmin = User.FindFirst("es_admin")?.Value == "true" || User.IsInRole("dosier_admin");
                 var userIdRef = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "system";
                 var userName = User.Identity?.Name ?? "Sistema DOSIER";
 

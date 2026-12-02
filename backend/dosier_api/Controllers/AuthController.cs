@@ -89,11 +89,11 @@ public class AuthController : ControllerBase
             return Unauthorized(new { message = "Acceso denegado. El usuario no está registrado en el sistema institucional o su cuenta está inactiva." });
         }
 
-        // Guardar el JWT en una cookie HttpOnly para compatibilidad local
+        // Guardar el JWT en una cookie HttpOnly
         var cookieOptions = new CookieOptions
         {
             HttpOnly = true,
-            Secure = false,
+            Secure = Request.IsHttps,
             SameSite = SameSiteMode.Strict,
             Expires = DateTime.UtcNow.AddHours(8)
         };

@@ -451,7 +451,7 @@ public class CalendarioServiceTests
         var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
 
         // Act
-        var eventos = (await sut.GetEventosAsync(hoy.AddDays(-5), hoy.AddDays(5), "DOSIER_DOCENTE", idUsuario: 10)).ToList();
+        var eventos = (await sut.GetEventosAsync(hoy.AddDays(-5), hoy.AddDays(5), "dosier_docente", idUsuario: 10)).ToList();
 
         // Assert: solo debe ver su PEA
         var peaEvento = Assert.Single(eventos, e => e.TipoEntidadOrigen == "PEA");
@@ -483,7 +483,7 @@ public class CalendarioServiceTests
             Uuid = "norm-coord-only",
             Titulo = "Reunión de Coordinadores",
             TipoEvento = "Normativo",
-            RolesVisibles = "DOSIER_COORD_CARRERA,DOSIER_COORD_ACAD",
+            RolesVisibles = "dosier_coord_carrera,dosier_coord_acad",
             FechaInicio = hoy,
             Activo = true,
             EsPrivado = false
@@ -495,7 +495,7 @@ public class CalendarioServiceTests
             Uuid = "norm-docente-ok",
             Titulo = "Entrega de Planificaciones",
             TipoEvento = "Normativo",
-            RolesVisibles = "DOSIER_DOCENTE",
+            RolesVisibles = "dosier_docente",
             FechaInicio = hoy,
             Activo = true,
             EsPrivado = false
@@ -505,7 +505,7 @@ public class CalendarioServiceTests
         var sut = CreateSut(context);
 
         // Act — consulta como docente
-        var eventos = (await sut.GetEventosAsync(hoy.AddDays(-1), hoy.AddDays(1), "DOSIER_DOCENTE", idUsuario: 20)).ToList();
+        var eventos = (await sut.GetEventosAsync(hoy.AddDays(-1), hoy.AddDays(1), "dosier_docente", idUsuario: 20)).ToList();
 
         // Assert: solo debe contener el evento para docentes
         Assert.Contains(eventos, e => e.Uuid == "norm-docente-ok");
@@ -541,8 +541,8 @@ public class CalendarioServiceTests
         var sut = CreateSut(context);
 
         // Act
-        var eventosU1 = (await sut.GetEventosAsync(hoy.AddDays(-1), hoy.AddDays(1), "DOSIER_DOCENTE", idUsuario: 1)).ToList();
-        var eventosU2 = (await sut.GetEventosAsync(hoy.AddDays(-1), hoy.AddDays(1), "DOSIER_DOCENTE", idUsuario: 2)).ToList();
+        var eventosU1 = (await sut.GetEventosAsync(hoy.AddDays(-1), hoy.AddDays(1), "dosier_docente", idUsuario: 1)).ToList();
+        var eventosU2 = (await sut.GetEventosAsync(hoy.AddDays(-1), hoy.AddDays(1), "dosier_docente", idUsuario: 2)).ToList();
 
         // Assert
         Assert.Contains(eventosU1, e => e.Uuid == "privado-u1");
@@ -603,7 +603,7 @@ public class CalendarioServiceTests
         var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
 
         // Act
-        var eventos = (await sut.GetEventosAsync(hoy.AddDays(-5), hoy.AddDays(5), "DOSIER_DOCENTE", idUsuario: 30))
+        var eventos = (await sut.GetEventosAsync(hoy.AddDays(-5), hoy.AddDays(5), "dosier_docente", idUsuario: 30))
             .Where(e => e.TipoEntidadOrigen == "PEA")
             .ToList();
 
@@ -645,12 +645,12 @@ public class CalendarioServiceTests
             hoy, null, true, false, null, null, "CARRERA", null, "#3B82F6", 3, true, false, "Media", "Pendiente",
             IdCarrera: 5
         );
-        var (uuidCarrera, forbiddenCarrera) = await sut.CreateUsuarioEventoAsync(dtoCarrera, 40, "DOSIER_DOCENTE");
+        var (uuidCarrera, forbiddenCarrera) = await sut.CreateUsuarioEventoAsync(dtoCarrera, 40, "dosier_docente");
         Assert.False(forbiddenCarrera);
         Assert.False(string.IsNullOrEmpty(uuidCarrera));
 
         var dtoInstituto = dtoCarrera with { Titulo = "Global Instituto", IdCarrera = null };
-        var (uuidInst, forbiddenInst) = await sut.CreateUsuarioEventoAsync(dtoInstituto, 40, "DOSIER_DOCENTE");
+        var (uuidInst, forbiddenInst) = await sut.CreateUsuarioEventoAsync(dtoInstituto, 40, "dosier_docente");
         Assert.True(forbiddenInst);
         Assert.Null(uuidInst);
     }
@@ -688,20 +688,20 @@ public class CalendarioServiceTests
             null, "Nota personal", "Detalle", "Personal",
             hoy, null, true, false, null, null, "PERSONAL", null, "#F59E0B", null, true, true, "Media", "Pendiente"
         );
-        var (uuid, forbidden) = await sut.CreateUsuarioEventoAsync(dtoPersonal, 50, "DOSIER_DOCENTE");
+        var (uuid, forbidden) = await sut.CreateUsuarioEventoAsync(dtoPersonal, 50, "dosier_docente");
         Assert.False(forbidden);
         Assert.NotNull(uuid);
 
         // Intento de escalada a todo el instituto (EsPrivado = false, IdCarrera = null) -> bloqueado
-        var escalateInst = await sut.UpdateUsuarioEventoAsync(uuid!, dtoPersonal with { EsPrivado = false, IdCarrera = null }, 50, "DOSIER_DOCENTE");
+        var escalateInst = await sut.UpdateUsuarioEventoAsync(uuid!, dtoPersonal with { EsPrivado = false, IdCarrera = null }, 50, "dosier_docente");
         Assert.False(escalateInst);
 
         // Intento de escalada a carrera ajena (IdCarrera = 9) -> bloqueado
-        var escalateOtraCarrera = await sut.UpdateUsuarioEventoAsync(uuid!, dtoPersonal with { EsPrivado = false, IdCarrera = 9 }, 50, "DOSIER_DOCENTE");
+        var escalateOtraCarrera = await sut.UpdateUsuarioEventoAsync(uuid!, dtoPersonal with { EsPrivado = false, IdCarrera = 9 }, 50, "dosier_docente");
         Assert.False(escalateOtraCarrera);
 
         // Cambio legítimo a su propia carrera (IdCarrera = 5) -> permitido
-        var moveOwnCarrera = await sut.UpdateUsuarioEventoAsync(uuid!, dtoPersonal with { EsPrivado = false, IdCarrera = 5 }, 50, "DOSIER_DOCENTE");
+        var moveOwnCarrera = await sut.UpdateUsuarioEventoAsync(uuid!, dtoPersonal with { EsPrivado = false, IdCarrera = 5 }, 50, "dosier_docente");
         Assert.True(moveOwnCarrera);
     }
 
@@ -765,7 +765,7 @@ public class CalendarioServiceTests
 
         var sut = CreateSut(context);
 
-        var eventosCreador = (await sut.GetEventosAsync(hoy.AddDays(-1), hoy.AddDays(1), "DOSIER_DOCENTE", 60)).ToList();
+        var eventosCreador = (await sut.GetEventosAsync(hoy.AddDays(-1), hoy.AddDays(1), "dosier_docente", 60)).ToList();
         var evCarreraCreador = Assert.Single(eventosCreador, e => e.Uuid == "evt-carrera-5");
         Assert.Equal("Carrera", evCarreraCreador.CategoriaGlobal);
         Assert.True(evCarreraCreador.PuedeGestionar);
@@ -774,7 +774,7 @@ public class CalendarioServiceTests
         Assert.Equal("Personal", evPrivadoAnual.CategoriaGlobal);
         Assert.True(evPrivadoAnual.PuedeGestionar);
 
-        var eventosCompanero = (await sut.GetEventosAsync(hoy.AddDays(-1), hoy.AddDays(1), "DOSIER_DOCENTE", 61)).ToList();
+        var eventosCompanero = (await sut.GetEventosAsync(hoy.AddDays(-1), hoy.AddDays(1), "dosier_docente", 61)).ToList();
         var evCarreraCompanero = Assert.Single(eventosCompanero, e => e.Uuid == "evt-carrera-5");
         Assert.Equal("Carrera", evCarreraCompanero.CategoriaGlobal);
         Assert.True(evCarreraCompanero.PuedeGestionar);
@@ -785,10 +785,10 @@ public class CalendarioServiceTests
             hoy, null, true, false, null, null, "CARRERA", null, "#3B82F6", 3, true, false, "Media", "Pendiente",
             IdCarrera: 5
         );
-        var editOtraCarrera = await sut.UpdateUsuarioEventoAsync("evt-carrera-5", dtoEditAjeno, 63, "DOSIER_DOCENTE");
+        var editOtraCarrera = await sut.UpdateUsuarioEventoAsync("evt-carrera-5", dtoEditAjeno, 63, "dosier_docente");
         Assert.False(editOtraCarrera);
 
-        var eventosCoord = (await sut.GetEventosAsync(hoy.AddDays(-1), hoy.AddDays(1), "DOSIER_COORD_CARRERA", 62)).ToList();
+        var eventosCoord = (await sut.GetEventosAsync(hoy.AddDays(-1), hoy.AddDays(1), "dosier_coord_carrera", 62)).ToList();
         var evCarreraCoord = Assert.Single(eventosCoord, e => e.Uuid == "evt-carrera-5");
         Assert.True(evCarreraCoord.PuedeGestionar);
     }
@@ -848,7 +848,7 @@ public class CalendarioServiceTests
     {
         await using var context = CreateInMemoryContext(nameof(GetCarrerasUsuarioAsync_IgnoraAsignacionesHistoricasDePeriodosPasados));
 
-        var roleCoord = new Role { IdRol = 90, CodigoRol = "DOSIER_COORD_CARRERA", Nombre = "Coordinador de Carrera" };
+        var roleCoord = new Role { IdRol = 90, CodigoRol = "dosier_coord_carrera", Nombre = "Coordinador de Carrera" };
         var user = new User { IdUsuario = 90, IdSigafi = "1709890626", Nombre = "WILFRIDO QUINTO", Activo = true };
         context.Roles.Add(roleCoord);
         context.Users.Add(user);
@@ -875,8 +875,8 @@ public class CalendarioServiceTests
         );
 
         context.AsignacionesProfesores.AddRange(
-            new AsignacionesProfesore { IdAsignacion = 25355, IdProfesor = "1709890626", IdPeriodo = "OCT2026", IdNivel = 50, Activo = 1 },
-            new AsignacionesProfesore { IdAsignacion = 15298, IdProfesor = "1709890626", IdPeriodo = "OCT2020", IdNivel = 57, Activo = 1 }
+            new AsignacionesProfesore { IdAsignacion = 25355, IdProfesor = "1709890626", IdPeriodo = "OCT2026", IdNivel = 50, Paralelo = "A", Activo = 1 },
+            new AsignacionesProfesore { IdAsignacion = 15298, IdProfesor = "1709890626", IdPeriodo = "OCT2020", IdNivel = 57, Paralelo = "A", Activo = 1 }
         );
 
         context.ProfesoresCarrerasPeriodos.AddRange(
@@ -889,7 +889,7 @@ public class CalendarioServiceTests
 
         var sut = CreateSut(context, periodoActivo: "OCT2026");
 
-        var carreras = (await sut.GetCarrerasUsuarioAsync(90, "DOSIER_COORD_CARRERA")).ToList();
+        var carreras = (await sut.GetCarrerasUsuarioAsync(90, "dosier_coord_carrera")).ToList();
 
         Assert.Single(carreras);
         Assert.Equal(9, carreras[0].IdCarrera);

@@ -116,7 +116,7 @@ describe('authService', () => {
         });
 
         it('login debe invocar /auth/login vía POST con credenciales', async () => {
-            const mockLoginRes = { data: { id_referencia: '123', roles: ['DOSIER_DOCENTE'] } };
+            const mockLoginRes = { data: { id_referencia: '123', roles: ['dosier_docente'] } };
             (api.post as any).mockResolvedValueOnce(mockLoginRes);
 
             const credentials = { usuario: 'docente', password: '123' };
@@ -125,12 +125,12 @@ describe('authService', () => {
             expect(result).toEqual(mockLoginRes.data);
         });
 
-        it('loginWithMicrosoft debe enviar el idToken a /auth/microsoft-login', async () => {
+        it('loginWithMicrosoft debe enviar el id_token en snake_case a /auth/microsoft-login', async () => {
             const mockRes = { data: { id_referencia: 'ms-1' } };
             (api.post as any).mockResolvedValueOnce(mockRes);
 
             const result = await authService.loginWithMicrosoft('ms-jwt-token');
-            expect(api.post).toHaveBeenCalledWith('/auth/microsoft-login', { idToken: 'ms-jwt-token' });
+            expect(api.post).toHaveBeenCalledWith('/auth/microsoft-login', { id_token: 'ms-jwt-token' });
             expect(result).toEqual(mockRes.data);
         });
 

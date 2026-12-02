@@ -179,11 +179,11 @@ export const HelpModal: React.FC<HelpModalProps> = ({
     const [videosReloadTick, setVideosReloadTick] = useState(0);
 
     const primaryRole = useMemo<DosierRole>(() => {
-        if (activeRole === 'DOSIER_ADMIN') return 'admin';
-        if (activeRole === 'DOSIER_VICERRECTOR') return 'vicerrector';
-        if (activeRole === 'DOSIER_COORD_ACAD') return 'coord_acad';
-        if (activeRole === 'DOSIER_COORD_CARRERA') return 'coord_carrera';
-        if (activeRole === 'DOSIER_DOCENTE') return 'docente';
+        if (activeRole === 'dosier_admin') return 'admin';
+        if (activeRole === 'dosier_vicerrector') return 'vicerrector';
+        if (activeRole === 'dosier_coord_acad') return 'coord_acad';
+        if (activeRole === 'dosier_coord_carrera') return 'coord_carrera';
+        if (activeRole === 'dosier_docente') return 'docente';
 
         if (isAdmin) return 'admin';
         if (isVicerrector) return 'vicerrector';

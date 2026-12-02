@@ -30,11 +30,11 @@ public class CalendarioController : ControllerBase
             .Union(User.FindAll("roles").Select(c => c.Value))
             .Distinct().ToList();
 
-        return roles.Contains("DOSIER_ADMIN") ? "DOSIER_ADMIN"
-             : roles.Contains("DOSIER_VICERRECTOR") ? "DOSIER_VICERRECTOR"
-             : roles.Contains("DOSIER_COORD_ACAD") ? "DOSIER_COORD_ACAD"
-             : roles.Contains("DOSIER_COORD_CARRERA") ? "DOSIER_COORD_CARRERA"
-             : "DOSIER_DOCENTE";
+        return roles.Contains("dosier_admin") ? "dosier_admin"
+             : roles.Contains("dosier_vicerrector") ? "dosier_vicerrector"
+             : roles.Contains("dosier_coord_acad") ? "dosier_coord_acad"
+             : roles.Contains("dosier_coord_carrera") ? "dosier_coord_carrera"
+             : "dosier_docente";
     }
 
     // ── GET /api/calendario/carreras ─────────────────────────────────────────
@@ -137,7 +137,7 @@ public class CalendarioController : ControllerBase
 
     // ── CRUD Normativos (Administradores y Autoridades Institucionales) ──────
     [HttpGet("normativos")]
-    [Authorize(Roles = "DOSIER_ADMIN,DOSIER_COORD_ACAD,DOSIER_VICERRECTOR")]
+    [Authorize(Roles = "dosier_admin,dosier_coord_acad,dosier_vicerrector")]
     public async Task<IActionResult> GetNormativos()
     {
         var result = await _calendarioService.GetNormativosAsync();
@@ -146,7 +146,7 @@ public class CalendarioController : ControllerBase
 
     // ── POST /api/calendario/normativos ──────────────────────────────────────
     [HttpPost("normativos")]
-    [Authorize(Roles = "DOSIER_ADMIN,DOSIER_COORD_ACAD,DOSIER_VICERRECTOR")]
+    [Authorize(Roles = "dosier_admin,dosier_coord_acad,dosier_vicerrector")]
     public async Task<IActionResult> CreateNormativo([FromBody] EventoNormativoDto dto)
     {
         var idUsuario = await GetCurrentUserIdAsync();
@@ -158,7 +158,7 @@ public class CalendarioController : ControllerBase
 
     // ── PUT /api/calendario/normativos/{uuid} ────────────────────────────────
     [HttpPut("normativos/{uuid}")]
-    [Authorize(Roles = "DOSIER_ADMIN,DOSIER_COORD_ACAD,DOSIER_VICERRECTOR")]
+    [Authorize(Roles = "dosier_admin,dosier_coord_acad,dosier_vicerrector")]
     public async Task<IActionResult> UpdateNormativo(string uuid, [FromBody] EventoNormativoDto dto)
     {
         var result = await _calendarioService.UpdateNormativoAsync(uuid, dto);
@@ -168,7 +168,7 @@ public class CalendarioController : ControllerBase
 
     // ── DELETE /api/calendario/normativos/{uuid} ─────────────────────────────
     [HttpDelete("normativos/{uuid}")]
-    [Authorize(Roles = "DOSIER_ADMIN,DOSIER_COORD_ACAD,DOSIER_VICERRECTOR")]
+    [Authorize(Roles = "dosier_admin,dosier_coord_acad,dosier_vicerrector")]
     public async Task<IActionResult> DeleteNormativo(string uuid)
     {
         var result = await _calendarioService.DeleteNormativoAsync(uuid);

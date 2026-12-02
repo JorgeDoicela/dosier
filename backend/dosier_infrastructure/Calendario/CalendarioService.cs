@@ -46,17 +46,18 @@ public class CalendarioService : ICalendarioService
     {
         var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.IdUsuario == idUsuario);
         var userRoles = await _context.UserRoles.AsNoTracking()
-            .Where(ur => ur.IdUsuario == idUsuario && (ur.EsActivo ?? true) && ur.Role != null)
-            .Select(ur => ur.Role.CodigoRol)
+            .Where(ur => ur.IdUsuario == idUsuario && (ur.EsActivo ?? true) && ur.Role != null && (ur.Role.EsActivo ?? true))
+            .Select(ur => ur.Role.CodigoRol.ToLower())
+            .Distinct()
             .ToListAsync();
 
         if (!string.IsNullOrEmpty(rolUsuario) && !userRoles.Contains(rolUsuario))
             userRoles.Add(rolUsuario);
 
-        bool isAdmin = (user != null && user.Administrador) || userRoles.Contains("DOSIER_ADMIN");
-        bool isVicerrector = userRoles.Contains("DOSIER_VICERRECTOR");
-        bool isCoordAcad = userRoles.Contains("DOSIER_COORD_ACAD");
-        bool isCoordCarrera = userRoles.Contains("DOSIER_COORD_CARRERA");
+        bool isAdmin = userRoles.Contains("dosier_admin");
+        bool isVicerrector = userRoles.Contains("dosier_vicerrector");
+        bool isCoordAcad = userRoles.Contains("dosier_coord_acad");
+        bool isCoordCarrera = userRoles.Contains("dosier_coord_carrera");
 
         var carrerasCoordinadas = new List<int>();
         var carreraIds = new HashSet<int>();
@@ -457,7 +458,7 @@ public class CalendarioService : ICalendarioService
                         p.Uuid,
                         "PEA",
                         urlAccion,
-                        "DOSIER_DOCENTE,DOSIER_COORD_CARRERA,DOSIER_COORD_ACAD,DOSIER_VICERRECTOR,DOSIER_ADMIN",
+                        "dosier_docente,dosier_coord_carrera,dosier_coord_acad,dosier_vicerrector,dosier_admin",
                         false,
                         prioridad,
                         estadoKanban,
@@ -754,7 +755,7 @@ public class CalendarioService : ICalendarioService
                 var userScope = await ResolveUserScopeAsync(usuario.IdUsuario, "");
                 var rolesEfectivos = userScope.Roles.Count > 0
                     ? userScope.Roles
-                    : new List<string> { "DOSIER_DOCENTE" };
+                    : new List<string> { "dosier_docente" };
                 bool isAutoridadSuperior = userScope.IsAdmin || userScope.IsVicerrector || userScope.IsCoordAcad;
 
                 foreach (var evento in eventos)

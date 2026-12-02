@@ -147,11 +147,12 @@ namespace dosier_infrastructure.Curriculum
             var userRoles = await _context.UserRoles
                 .AsNoTracking()
                 .Include(ur => ur.Role)
-                .Where(ur => ur.IdUsuario == idUsuario && (ur.EsActivo ?? true))
-                .Select(ur => ur.Role.CodigoRol)
+                .Where(ur => ur.IdUsuario == idUsuario && (ur.EsActivo ?? true) && ur.Role != null && (ur.Role.EsActivo ?? true))
+                .Select(ur => ur.Role.CodigoRol.ToLower())
+                .Distinct()
                 .ToListAsync();
 
-            if (user.Administrador || userRoles.Contains("DOSIER_ADMIN")) return true;
+            if (userRoles.Contains("dosier_admin")) return true;
 
             // Instrumentos aprobados o publicados son de consulta pública institucional para cualquier usuario autenticado
             if (pea.Estado == "Aprobado" || pea.Estado == "Publicado") return true;
@@ -199,7 +200,7 @@ namespace dosier_infrastructure.Curriculum
             }
 
             // Coordinador de Carrera: acceso exclusivo a los PEAs de sus carreras asignadas
-            if (userRoles.Contains("DOSIER_COORD_CARRERA") && !string.IsNullOrEmpty(user.IdSigafi))
+            if (userRoles.Contains("dosier_coord_carrera") && !string.IsNullOrEmpty(user.IdSigafi))
             {
                 var carrerasCoordinadas = await _context.DocAutoridadesCurriculares.AsNoTracking()
                     .Where(a => a.IdSigafi == user.IdSigafi && a.EsActivo && a.CargoCurricular == "COORD_CARRERA" && a.IdCarrera != null)
@@ -213,7 +214,7 @@ namespace dosier_infrastructure.Curriculum
             }
 
             // Coordinador Académico: solo puede acceder una vez que la carrera emitió el Aval (RevisadoCoord) o superior
-            if (userRoles.Contains("DOSIER_COORD_ACAD"))
+            if (userRoles.Contains("dosier_coord_acad"))
             {
                 if (pea.Estado == "RevisadoCoord" || pea.Estado == "RevisadoAcad")
                 {
@@ -222,7 +223,7 @@ namespace dosier_infrastructure.Curriculum
             }
 
             // Vicerrectorado: solo puede acceder una vez que Coordinación Académica emitió el Aval (RevisadoAcad) o superior
-            if (userRoles.Contains("DOSIER_VICERRECTOR"))
+            if (userRoles.Contains("dosier_vicerrector"))
             {
                 if (pea.Estado == "RevisadoAcad")
                 {
@@ -571,11 +572,12 @@ namespace dosier_infrastructure.Curriculum
                     userRoles = await _context.UserRoles
                         .AsNoTracking()
                         .Include(ur => ur.Role)
-                        .Where(ur => ur.IdUsuario == userActuante.IdUsuario && (ur.EsActivo ?? true))
-                        .Select(ur => ur.Role.CodigoRol)
+                        .Where(ur => ur.IdUsuario == userActuante.IdUsuario && (ur.EsActivo ?? true) && ur.Role != null && (ur.Role.EsActivo ?? true))
+                        .Select(ur => ur.Role.CodigoRol.ToLower())
+                        .Distinct()
                         .ToListAsync();
 
-                    isAdmin = userActuante.Administrador || userRoles.Contains("DOSIER_ADMIN");
+                    isAdmin = userRoles.Contains("dosier_admin");
                 }
             }
 
@@ -586,7 +588,7 @@ namespace dosier_infrastructure.Curriculum
                 {
                     bool esDocenteTitular = !string.IsNullOrEmpty(entity.IdDocenteElaborador) &&
                                            string.Equals(entity.IdDocenteElaborador.Trim(), userActuante.IdSigafi?.Trim(), StringComparison.OrdinalIgnoreCase);
-                    if (!esDocenteTitular && !userRoles.Contains("DOSIER_DOCENTE"))
+                    if (!esDocenteTitular && !userRoles.Contains("dosier_docente"))
                     {
                         throw new UnauthorizedAccessException("Solo el docente titular asignado puede remitir el PEA a revisión.");
                     }
@@ -597,7 +599,7 @@ namespace dosier_infrastructure.Curriculum
                 }
                 else if (nuevoEstado == "RevisadoCoord")
                 {
-                    if (!userRoles.Contains("DOSIER_COORD_CARRERA"))
+                    if (!userRoles.Contains("dosier_coord_carrera"))
                     {
                         throw new UnauthorizedAccessException("Solo el Coordinador de Carrera puede emitir el Aval de Carrera.");
                     }
@@ -608,7 +610,7 @@ namespace dosier_infrastructure.Curriculum
                 }
                 else if (nuevoEstado == "RevisadoAcad")
                 {
-                    if (!userRoles.Contains("DOSIER_COORD_ACAD"))
+                    if (!userRoles.Contains("dosier_coord_acad"))
                     {
                         throw new UnauthorizedAccessException("Solo la Coordinación Académica puede emitir el Aval Académico.");
                     }
@@ -619,7 +621,7 @@ namespace dosier_infrastructure.Curriculum
                 }
                 else if (nuevoEstado == "Aprobado")
                 {
-                    if (!userRoles.Contains("DOSIER_VICERRECTOR"))
+                    if (!userRoles.Contains("dosier_vicerrector"))
                     {
                         throw new UnauthorizedAccessException("Solo el Vicerrectorado Académico puede otorgar la aprobación legal final del PEA.");
                     }
@@ -631,9 +633,9 @@ namespace dosier_infrastructure.Curriculum
                 else if (nuevoEstado == "Observado")
                 {
                     bool puedeObservar = false;
-                    if ((entity.Estado == "EnRevision" || entity.Estado == "Corregido") && userRoles.Contains("DOSIER_COORD_CARRERA")) puedeObservar = true;
-                    if (entity.Estado == "RevisadoCoord" && userRoles.Contains("DOSIER_COORD_ACAD")) puedeObservar = true;
-                    if (entity.Estado == "RevisadoAcad" && userRoles.Contains("DOSIER_VICERRECTOR")) puedeObservar = true;
+                    if ((entity.Estado == "EnRevision" || entity.Estado == "Corregido") && userRoles.Contains("dosier_coord_carrera")) puedeObservar = true;
+                    if (entity.Estado == "RevisadoCoord" && userRoles.Contains("dosier_coord_acad")) puedeObservar = true;
+                    if (entity.Estado == "RevisadoAcad" && userRoles.Contains("dosier_vicerrector")) puedeObservar = true;
 
                     if (!puedeObservar)
                     {
@@ -834,11 +836,12 @@ namespace dosier_infrastructure.Curriculum
             var userRoles = await _context.UserRoles
                 .AsNoTracking()
                 .Include(ur => ur.Role)
-                .Where(ur => ur.IdUsuario == idUsuario && (ur.EsActivo ?? true))
-                .Select(ur => ur.Role.CodigoRol)
+                .Where(ur => ur.IdUsuario == idUsuario && (ur.EsActivo ?? true) && ur.Role != null && (ur.Role.EsActivo ?? true))
+                .Select(ur => ur.Role.CodigoRol.ToLower())
+                .Distinct()
                 .ToListAsync();
 
-            bool isAdmin = user.Administrador || userRoles.Contains("DOSIER_ADMIN");
+            bool isAdmin = userRoles.Contains("dosier_admin");
 
             string estadoAnterior = pea.Estado;
             string estadoNuevo;
@@ -860,10 +863,10 @@ namespace dosier_infrastructure.Curriculum
                 string.IsNullOrEmpty(rol))
             {
                 bool tienePermisoDocente = isAdmin ||
-                    userRoles.Contains("DOSIER_DOCENTE") ||
-                    userRoles.Contains("DOSIER_COORD_CARRERA") ||
-                    userRoles.Contains("DOSIER_COORD_ACAD") ||
-                    userRoles.Contains("DOSIER_VICERRECTOR");
+                    userRoles.Contains("dosier_docente") ||
+                    userRoles.Contains("dosier_coord_carrera") ||
+                    userRoles.Contains("dosier_coord_acad") ||
+                    userRoles.Contains("dosier_vicerrector");
 
                 if (!tienePermisoDocente)
                     throw new UnauthorizedAccessException("El usuario no posee permisos docentes para firmar la elaboración del PEA.");
@@ -922,8 +925,8 @@ namespace dosier_infrastructure.Curriculum
                      rol.Equals("Revisor", StringComparison.OrdinalIgnoreCase) ||
                      rol.Equals("CoordinadorCarrera", StringComparison.OrdinalIgnoreCase))
             {
-                if (!isAdmin && !userRoles.Contains("DOSIER_COORD_CARRERA"))
-                    throw new UnauthorizedAccessException("El usuario no posee el rol de Coordinador de Carrera (DOSIER_COORD_CARRERA) para emitir el aval curricular.");
+                if (!isAdmin && !userRoles.Contains("dosier_coord_carrera"))
+                    throw new UnauthorizedAccessException("El usuario no posee el rol de Coordinador de Carrera (dosier_coord_carrera) para emitir el aval curricular.");
 
                 if (pea.Estado != "EnRevision")
                     throw new InvalidOperationException($"El coordinador de carrera solo puede revisar PEAs en estado EnRevision. Estado actual: {pea.Estado}");
@@ -934,8 +937,8 @@ namespace dosier_infrastructure.Curriculum
             else if (rol.Equals("CoordinadorAcademico", StringComparison.OrdinalIgnoreCase) ||
                      rol.Equals("ComisionAcademica", StringComparison.OrdinalIgnoreCase))
             {
-                if (!isAdmin && !userRoles.Contains("DOSIER_COORD_ACAD"))
-                    throw new UnauthorizedAccessException("El usuario no posee el rol de Coordinación Académica (DOSIER_COORD_ACAD) para emitir el aval institucional.");
+                if (!isAdmin && !userRoles.Contains("dosier_coord_acad"))
+                    throw new UnauthorizedAccessException("El usuario no posee el rol de Coordinación Académica (dosier_coord_acad) para emitir el aval institucional.");
 
                 if (pea.Estado != "RevisadoCoord")
                     throw new InvalidOperationException($"La coordinación académica solo puede revisar PEAs en estado RevisadoCoord. Estado actual: {pea.Estado}");
@@ -947,8 +950,8 @@ namespace dosier_infrastructure.Curriculum
                      rol.Equals("Aprobador", StringComparison.OrdinalIgnoreCase) ||
                      rol.Equals("VicerrectorAcademico", StringComparison.OrdinalIgnoreCase))
             {
-                if (!isAdmin && !userRoles.Contains("DOSIER_VICERRECTOR"))
-                    throw new UnauthorizedAccessException("El usuario no posee el rol de Vicerrectorado Académico (DOSIER_VICERRECTOR) para la aprobación final del PEA.");
+                if (!isAdmin && !userRoles.Contains("dosier_vicerrector"))
+                    throw new UnauthorizedAccessException("El usuario no posee el rol de Vicerrectorado Académico (dosier_vicerrector) para la aprobación final del PEA.");
 
                 if (pea.Estado != "RevisadoAcad")
                     throw new InvalidOperationException($"El vicerrector solo puede aprobar PEAs que hayan cumplido con la fase de revisión previa y cuenten con el Aval de Coordinación Académica (RevisadoAcad). Estado actual: {pea.Estado}");
@@ -1186,14 +1189,15 @@ namespace dosier_infrastructure.Curriculum
             var userRoles = await _context.UserRoles
                 .AsNoTracking()
                 .Include(ur => ur.Role)
-                .Where(ur => ur.IdUsuario == effectiveUserId && (ur.EsActivo ?? true))
-                .Select(ur => ur.Role.CodigoRol)
+                .Where(ur => ur.IdUsuario == effectiveUserId && (ur.EsActivo ?? true) && ur.Role != null && (ur.Role.EsActivo ?? true))
+                .Select(ur => ur.Role.CodigoRol.ToLower())
+                .Distinct()
                 .ToListAsync();
 
-            bool isAdmin = user.Administrador || userRoles.Contains("DOSIER_ADMIN");
-            bool isCoordCarrera = userRoles.Contains("DOSIER_COORD_CARRERA");
-            bool isCoordAcad = userRoles.Contains("DOSIER_COORD_ACAD");
-            bool isVicerrector = userRoles.Contains("DOSIER_VICERRECTOR");
+            bool isAdmin = userRoles.Contains("dosier_admin");
+            bool isCoordCarrera = userRoles.Contains("dosier_coord_carrera");
+            bool isCoordAcad = userRoles.Contains("dosier_coord_acad");
+            bool isVicerrector = userRoles.Contains("dosier_vicerrector");
 
             if (!isAdmin && !isCoordCarrera && !isCoordAcad && !isVicerrector)
             {
@@ -1252,12 +1256,13 @@ namespace dosier_infrastructure.Curriculum
             var userRoles = await _context.UserRoles
                 .AsNoTracking()
                 .Include(ur => ur.Role)
-                .Where(ur => ur.IdUsuario == idUsuario.Value && (ur.EsActivo ?? true))
-                .Select(ur => ur.Role.CodigoRol)
+                .Where(ur => ur.IdUsuario == idUsuario.Value && (ur.EsActivo ?? true) && ur.Role != null && (ur.Role.EsActivo ?? true))
+                .Select(ur => ur.Role.CodigoRol.ToLower())
+                .Distinct()
                 .ToListAsync();
 
-            bool isAdmin = user.Administrador || userRoles.Contains("DOSIER_ADMIN");
-            bool isDocente = userRoles.Contains("DOSIER_DOCENTE");
+            bool isAdmin = userRoles.Contains("dosier_admin");
+            bool isDocente = userRoles.Contains("dosier_docente");
 
             if (!isAdmin && !isDocente)
             {
@@ -1305,12 +1310,13 @@ namespace dosier_infrastructure.Curriculum
             var userRoles = await _context.UserRoles
                 .AsNoTracking()
                 .Include(ur => ur.Role)
-                .Where(ur => ur.IdUsuario == idUsuario.Value && (ur.EsActivo ?? true))
-                .Select(ur => ur.Role.CodigoRol)
+                .Where(ur => ur.IdUsuario == idUsuario.Value && (ur.EsActivo ?? true) && ur.Role != null && (ur.Role.EsActivo ?? true))
+                .Select(ur => ur.Role.CodigoRol.ToLower())
+                .Distinct()
                 .ToListAsync();
 
-            bool isAdmin = user?.Administrador == true || userRoles.Contains("DOSIER_ADMIN");
-            bool isCoord = userRoles.Contains("DOSIER_COORD_CARRERA") || userRoles.Contains("DOSIER_COORD_ACAD") || userRoles.Contains("DOSIER_VICERRECTOR");
+            bool isAdmin = userRoles.Contains("dosier_admin");
+            bool isCoord = userRoles.Contains("dosier_coord_carrera") || userRoles.Contains("dosier_coord_acad") || userRoles.Contains("dosier_vicerrector");
 
             if (!isAdmin && !isCoord && obs.IdUsuarioObservador != idUsuario)
             {
@@ -1578,7 +1584,7 @@ namespace dosier_infrastructure.Curriculum
                 var coordinadoresQuery = _context.Users.AsNoTracking()
                     .Where(u => u.Activo && (
                         (coordSigafis.Count > 0 && coordSigafis.Contains(u.IdSigafi)) ||
-                        u.UserRoles.Any(ur => ur.Role.CodigoRol == "DOSIER_COORD_CARRERA" && (ur.EsActivo ?? true))
+                        u.UserRoles.Any(ur => ur.Role.CodigoRol.ToLower() == "dosier_coord_carrera" && (ur.EsActivo ?? true))
                     ));
 
                 var coordinadores = await coordinadoresQuery.ToListAsync(cancellationToken);
@@ -1590,15 +1596,15 @@ namespace dosier_infrastructure.Curriculum
                 // 4. Resolver autoridades académicas institucionales (Vicerrectorado y Coordinación Académica)
                 var autoridadesAcad = (await _context.Users.AsNoTracking()
                     .Where(u => u.Activo && u.UserRoles.Any(ur =>
-                        (ur.Role.CodigoRol == "DOSIER_VICERRECTOR" || ur.Role.CodigoRol == "DOSIER_COORD_ACAD") &&
+                        (ur.Role.CodigoRol.ToLower() == "dosier_vicerrector" || ur.Role.CodigoRol.ToLower() == "dosier_coord_acad") &&
                         (ur.EsActivo ?? true)))
                     .ToListAsync(cancellationToken))
                     .DistinctBy(u => u.IdUsuario)
                     .ToList();
 
-                // 5. Administradores de respaldo
+                // 5. Administradores de respaldo (exclusivamente rol dosier_admin en RBAC)
                 var adminUsers = (await _context.Users.AsNoTracking()
-                    .Where(u => u.Activo && (u.Administrador || u.UserRoles.Any(ur => ur.Role.CodigoRol == "DOSIER_ADMIN" && (ur.EsActivo ?? true))))
+                    .Where(u => u.Activo && u.UserRoles.Any(ur => ur.Role.CodigoRol.ToLower() == "dosier_admin" && (ur.EsActivo ?? true) && (ur.Role.EsActivo ?? true)))
                     .ToListAsync(cancellationToken))
                     .DistinctBy(u => u.IdUsuario)
                     .ToList();
@@ -2845,14 +2851,15 @@ namespace dosier_infrastructure.Curriculum
 
             var userRoles = await _context.UserRoles
                 .AsNoTracking()
-                .Where(ur => ur.IdUsuario == resolvedUserId && (ur.EsActivo ?? true) && ur.Role != null)
-                .Select(ur => ur.Role.CodigoRol)
+                .Where(ur => ur.IdUsuario == resolvedUserId && (ur.EsActivo ?? true) && ur.Role != null && (ur.Role.EsActivo ?? true))
+                .Select(ur => ur.Role.CodigoRol.ToLower())
+                .Distinct()
                 .ToListAsync(cancellationToken);
 
-            bool isAdmin = user.Administrador || userRoles.Contains("DOSIER_ADMIN");
-            bool isVicerrector = userRoles.Contains("DOSIER_VICERRECTOR");
-            bool isCoordAcad = userRoles.Contains("DOSIER_COORD_ACAD");
-            bool isCoordCarrera = userRoles.Contains("DOSIER_COORD_CARRERA");
+            bool isAdmin = userRoles.Contains("dosier_admin");
+            bool isVicerrector = userRoles.Contains("dosier_vicerrector");
+            bool isCoordAcad = userRoles.Contains("dosier_coord_acad");
+            bool isCoordCarrera = userRoles.Contains("dosier_coord_carrera");
 
             var query = _context.DocPeas.AsNoTracking()
                 .Include(p => p.Observaciones)
@@ -2889,7 +2896,7 @@ namespace dosier_infrastructure.Curriculum
                     query = query.Where(p => p.IdDocenteElaborador == user.IdSigafi);
                 }
             }
-            // 2. Coordinadores de Carrera (DOSIER_COORD_CARRERA): supervisan las materias de sus carreras asignadas o materias donde son elaboradores.
+            // 2. Coordinadores de Carrera (dosier_coord_carrera): supervisan las materias de sus carreras asignadas o materias donde son elaboradores.
             else if (isCoordCarrera && !isAdmin && !isVicerrector && !isCoordAcad && !string.IsNullOrEmpty(user.IdSigafi))
             {
                 var carrerasCoordinadas = await _context.DocAutoridadesCurriculares.AsNoTracking()
@@ -2906,7 +2913,7 @@ namespace dosier_infrastructure.Curriculum
                     query = query.Where(p => p.IdDocenteElaborador == user.IdSigafi);
                 }
             }
-            // 3. Coordinador Académico (DOSIER_COORD_ACAD):
+            // 3. Coordinador Académico (dosier_coord_acad):
             // Circuito jerárquico normativo: el PEA solo pasa a Coordinación Académica tras la emisión formal del Aval de Carrera (RevisadoCoord).
             // Mientras esté en Borrador, EnRevision (pendiente de carrera) u Observado (en subsanación docente), NO aparece en la bandeja macro académica,
             // excepto si el usuario es docente titular de la asignatura o coordina directamente dicha carrera.
@@ -2941,7 +2948,7 @@ namespace dosier_infrastructure.Curriculum
                         (!string.IsNullOrEmpty(user.IdSigafi) && p.IdDocenteElaborador == user.IdSigafi));
                 }
             }
-            // 4. Vicerrectorado Académico (DOSIER_VICERRECTOR):
+            // 4. Vicerrectorado Académico (dosier_vicerrector):
             // Aprobación final institucional: solo ve PEAs que cuentan con Aval de Coordinación Académica (RevisadoAcad) o superior (Aprobado, Publicado),
             // a menos que sea el docente titular de la asignatura.
             else if (isVicerrector && !isAdmin)
@@ -2952,7 +2959,7 @@ namespace dosier_infrastructure.Curriculum
                     p.Estado == "Publicado" ||
                     (!string.IsNullOrEmpty(user.IdSigafi) && p.IdDocenteElaborador == user.IdSigafi));
             }
-            // 5. Administrador del Sistema (DOSIER_ADMIN):
+            // 5. Administrador del Sistema (dosier_admin):
             // Supervisión macro-curricular total sobre todos los estados y todas las carreras institucionales.
             // Nota de Arquitectura y Rendimiento: La consulta de la bandeja es estrictamente de lectura (idempotente).
 
@@ -3493,7 +3500,8 @@ namespace dosier_infrastructure.Curriculum
                 .FirstOrDefaultAsync(p => (p.Uuid == uuidColaboracion || p.IdPea.ToString() == uuidColaboracion) && p.Activo, cancellationToken)
                 ?? throw new KeyNotFoundException("No se encontró el PEA o solicitud de colaboración especificada.");
 
-            bool isAdmin = userTitular?.Administrador == true;
+            bool isAdmin = userTitular != null && await _context.UserRoles.AsNoTracking()
+                .AnyAsync(ur => ur.IdUsuario == userTitular.IdUsuario && (ur.EsActivo ?? true) && ur.Role != null && (ur.Role.EsActivo ?? true) && ur.Role.CodigoRol.ToLower() == "dosier_admin", cancellationToken);
             if (!isAdmin && pea.IdDocenteElaborador != sigafiTitular)
             {
                 throw new UnauthorizedAccessException("Solo el docente titular de la materia puede autorizar la colaboración.");
@@ -3608,7 +3616,8 @@ namespace dosier_infrastructure.Curriculum
                 .FirstOrDefaultAsync(p => (p.Uuid == uuidColaboracion || p.IdPea.ToString() == uuidColaboracion || (p.IdAsignacion.HasValue && p.IdAsignacion.ToString() == uuidColaboracion)) && p.Activo, cancellationToken)
                 ?? throw new KeyNotFoundException("No se encontró el PEA o solicitud de colaboración especificada.");
 
-            bool isAdmin = userSolicitante?.Administrador == true;
+            bool isAdmin = userSolicitante != null && await _context.UserRoles.AsNoTracking()
+                .AnyAsync(ur => ur.IdUsuario == userSolicitante.IdUsuario && (ur.EsActivo ?? true) && ur.Role != null && (ur.Role.EsActivo ?? true) && ur.Role.CodigoRol.ToLower() == "dosier_admin", cancellationToken);
             if (!isAdmin && pea.IdDocenteColaborador != sigafiSolicitante)
             {
                 throw new UnauthorizedAccessException("Solo el docente que emitió la solicitud puede cancelarla.");

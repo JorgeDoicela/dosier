@@ -157,7 +157,7 @@ export const EmailGroupSelector: React.FC<EmailGroupSelectorProps> = ({
         carreraIds?: number[];
         peaEstado?: string;
     }) => {
-        onBroadcastRole(preset.role ?? (scope.isGlobalScope ? '' : 'DOSIER_DOCENTE'));
+        onBroadcastRole(preset.role ?? (scope.isGlobalScope ? '' : 'dosier_docente'));
         onSelectedModalidadIds(preset.modalidadIds ?? []);
         onSelectedCarreraIds(preset.carreraIds ?? (scope.isGlobalScope ? [] : scope.allowedCarreraIds));
         onSelectedPeaEstado(preset.peaEstado ?? '');
@@ -165,7 +165,7 @@ export const EmailGroupSelector: React.FC<EmailGroupSelectorProps> = ({
     };
 
     const clearGroupFilters = () => {
-        onBroadcastRole(scope.isGlobalScope ? '' : 'DOSIER_DOCENTE');
+        onBroadcastRole(scope.isGlobalScope ? '' : 'dosier_docente');
         onSelectedModalidadIds([]);
         onSelectedCarreraIds([]);
         onSelectedPeaEstado('');
@@ -199,7 +199,7 @@ export const EmailGroupSelector: React.FC<EmailGroupSelectorProps> = ({
                             type="button"
                             onClick={() =>
                                 applyPreset({
-                                    role: 'DOSIER_DOCENTE',
+                                    role: 'dosier_docente',
                                     carreraIds: scope.allowedCarreraIds
                                 })
                             }
@@ -214,7 +214,7 @@ export const EmailGroupSelector: React.FC<EmailGroupSelectorProps> = ({
                     )}
                     <button
                         type="button"
-                        onClick={() => applyPreset({ role: 'DOSIER_DOCENTE', peaEstado: 'Observado' })}
+                        onClick={() => applyPreset({ role: 'dosier_docente', peaEstado: 'Observado' })}
                         className={`px-2.5 py-1 rounded-md border text-xs transition-colors cursor-pointer ${
                             selectedPeaEstado === 'Observado'
                                 ? 'border-[#0070f3] text-[#0070f3] dark:text-blue-400 font-semibold bg-white dark:bg-zinc-900'
@@ -226,9 +226,9 @@ export const EmailGroupSelector: React.FC<EmailGroupSelectorProps> = ({
                     {scope.isGlobalScope && (
                         <button
                             type="button"
-                            onClick={() => applyPreset({ role: 'DOSIER_COORD_CARRERA' })}
+                            onClick={() => applyPreset({ role: 'dosier_coord_carrera' })}
                             className={`px-2.5 py-1 rounded-md border text-xs transition-colors cursor-pointer ${
-                                broadcastRole === 'DOSIER_COORD_CARRERA' && selectedModalidadIds.length === 0 && selectedCarreraIds.length === 0
+                                broadcastRole === 'dosier_coord_carrera' && selectedModalidadIds.length === 0 && selectedCarreraIds.length === 0
                                     ? 'border-[#0070f3] text-[#0070f3] dark:text-blue-400 font-semibold bg-white dark:bg-zinc-900'
                                     : 'border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-300 hover:border-slate-400 font-medium bg-white dark:bg-zinc-950'
                             }`}
@@ -248,7 +248,7 @@ export const EmailGroupSelector: React.FC<EmailGroupSelectorProps> = ({
                                 type="button"
                                 onClick={() =>
                                     applyPreset({
-                                        role: 'DOSIER_DOCENTE',
+                                        role: 'dosier_docente',
                                         modalidadIds: [mod.idModalidad],
                                         carreraIds: []
                                     })

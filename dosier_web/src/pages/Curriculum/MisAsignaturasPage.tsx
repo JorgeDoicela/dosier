@@ -66,10 +66,10 @@ export const MisAsignaturasPage: React.FC = () => {
     const { isVicerrector, activeRole, isAdmin } = useAuth();
 
     const effectiveRole = activeRole || (
-        isAdmin ? 'DOSIER_ADMIN' :
-        isVicerrector ? 'DOSIER_VICERRECTOR' : ''
+        isAdmin ? 'dosier_admin' :
+        isVicerrector ? 'dosier_vicerrector' : ''
     );
-    const isVicerrectorMode = effectiveRole === 'DOSIER_VICERRECTOR' || (isVicerrector && effectiveRole !== 'DOSIER_ADMIN');
+    const isVicerrectorMode = effectiveRole === 'dosier_vicerrector' || (isVicerrector && effectiveRole !== 'dosier_admin');
 
     useEffect(() => {
         if (isVicerrectorMode) {
@@ -441,13 +441,13 @@ export const MisAsignaturasPage: React.FC = () => {
 
     // Asignaturas pendientes de formulación o corrección según la regla única del workflow docente
     const materiasPendientes = useMemo(
-        () => materias.filter(m => isPeaPendienteParaRol(m.estado_pea, 'DOSIER_DOCENTE')),
+        () => materias.filter(m => isPeaPendienteParaRol(m.estado_pea, 'dosier_docente')),
         [materias]
     );
 
     // Asignaturas del docente cuyos PEAs ya cuentan con aprobación/aval institucional (misma regla que Coordinación)
     const materiasAprobadas = useMemo(
-        () => materias.filter(m => isPeaAprobadoParaRol(m.estado_pea, 'DOSIER_DOCENTE')),
+        () => materias.filter(m => isPeaAprobadoParaRol(m.estado_pea, 'dosier_docente')),
         [materias]
     );
 
@@ -980,7 +980,7 @@ export const MisAsignaturasPage: React.FC = () => {
                                                     }}
                                                     className="bg-[#0070f3] group-hover:bg-[#0060df] text-white shadow-xs inline-flex items-center px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer"
                                                 >
-                                                    <span>{isPeaAprobadoParaRol(materia.estado_pea, 'DOSIER_DOCENTE') ? 'Ver PEA' : 'Continuar PEA'}</span>
+                                                    <span>{isPeaAprobadoParaRol(materia.estado_pea, 'dosier_docente') ? 'Ver PEA' : 'Continuar PEA'}</span>
                                                 </button>
                                             ) : (
                                                 <button

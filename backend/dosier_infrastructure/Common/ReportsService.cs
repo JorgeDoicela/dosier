@@ -53,9 +53,9 @@ namespace dosier_infrastructure.Common
                     .Select(ur => ur.Role.CodigoRol)
                     .ToListAsync();
 
-                isCoordAcad = roles.Contains("DOSIER_COORD_ACAD");
-                isVicerrector = roles.Contains("DOSIER_VICERRECTOR");
-                isCoordCarrera = roles.Contains("DOSIER_COORD_CARRERA");
+                isCoordAcad = roles.Contains("dosier_coord_acad");
+                isVicerrector = roles.Contains("dosier_vicerrector");
+                isCoordCarrera = roles.Contains("dosier_coord_carrera");
             }
 
             bool esSuperAutoridad = isAdmin || isVicerrector || isCoordAcad;

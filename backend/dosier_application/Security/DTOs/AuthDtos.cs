@@ -40,7 +40,19 @@ public class LoginBlockedResponse
 
 public class MicrosoftLoginRequest
 {
-    public string IdToken { get; set; } = null!;
+    private string _idToken = string.Empty;
+
+    public string IdToken
+    {
+        get => _idToken;
+        set => _idToken = value ?? string.Empty;
+    }
+
+    [JsonPropertyName("idToken")]
+    public string? IdTokenCamel
+    {
+        set { if (!string.IsNullOrEmpty(value)) _idToken = value; }
+    }
 }
 
 /// <summary>Solicitud de recuperación de contraseña. Acepta cédula o correo institucional.</summary>

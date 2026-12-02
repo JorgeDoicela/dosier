@@ -154,7 +154,7 @@ export function useProjectCore() {
             if (isPeaTemplate) {
                 const rawData = res.data || {};
                 const pea = rawData.peaData || rawData;
-                const isDocenteRole = user?.roles?.includes('DOSIER_DOCENTE') || user?.roles?.includes('DOCENTE') || user?.role === 'DOSIER_DOCENTE' || user?.role === 'Docente';
+                const isDocenteRole = user?.roles?.includes('dosier_docente') || user?.roles?.includes('DOCENTE') || user?.role === 'dosier_docente' || user?.role === 'Docente';
                 const userIdentifiers = [
                     user?.id_referencia,
                     user?.idSigafi,
@@ -174,9 +174,9 @@ export function useProjectCore() {
 
                 const peaState = pea.estado || rawData.estado || rawData.status || 'Borrador';
                 const userRolesList = user?.roles || [];
-                const isCoordCarrera = userRolesList.includes('DOSIER_COORD_CARRERA') || user?.role === 'DOSIER_COORD_CARRERA';
-                const isCoordAcad = userRolesList.includes('DOSIER_COORD_ACAD') || user?.role === 'DOSIER_COORD_ACAD';
-                const isVicerrector = userRolesList.includes('DOSIER_VICERRECTOR') || user?.role === 'DOSIER_VICERRECTOR';
+                const isCoordCarrera = userRolesList.includes('dosier_coord_carrera') || user?.role === 'dosier_coord_carrera';
+                const isCoordAcad = userRolesList.includes('dosier_coord_acad') || user?.role === 'dosier_coord_acad';
+                const isVicerrector = userRolesList.includes('dosier_vicerrector') || user?.role === 'dosier_vicerrector';
                 const isAuthority = isAdmin || isCoordCarrera || isCoordAcad || isVicerrector;
 
                 // Las autoridades curriculares (Coordinadores, Vicerrectorado y Admin) pueden editar y ajustar datos del PEA durante la formulación y la revisión

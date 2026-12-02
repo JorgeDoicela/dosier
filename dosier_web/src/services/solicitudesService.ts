@@ -15,7 +15,7 @@ export const CATALOGO_TRAMITES_OFICIALES: SolicitudTramiteItem[] = [
         descripcion: 'Canal para reportar inconsistencias en horas distributivas de SIGAFI, soporte técnico e incidencias curriculares.',
         icono: MessageSquarePlus,
         categoria: 'soporte',
-        rolesPermitidos: ['DOSIER_DOCENTE', 'DOSIER_COORD_CARRERA', 'DOSIER_COORD_ACAD', 'DOSIER_VICERRECTOR', 'DOSIER_ADMIN'],
+        rolesPermitidos: ['dosier_docente', 'dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector', 'dosier_admin'],
         tipoAccion: 'ruta',
         rutaDestino: '/incidencias'
     }
@@ -27,9 +27,9 @@ export const solicitudesService = {
      */
     getTramitesPorRoles: (userRoles: string[], isAdmin = false): SolicitudTramiteItem[] => {
         if (isAdmin) return CATALOGO_TRAMITES_OFICIALES;
-        const normalizedUserRoles = userRoles.map(r => r.toUpperCase());
+        const normalizedUserRoles = userRoles.map(r => r.toLowerCase());
         return CATALOGO_TRAMITES_OFICIALES.filter(tramite => 
-            tramite.rolesPermitidos.some(r => normalizedUserRoles.includes(r.toUpperCase()))
+            tramite.rolesPermitidos.some(r => normalizedUserRoles.includes(r.toLowerCase()))
         );
     }
 };

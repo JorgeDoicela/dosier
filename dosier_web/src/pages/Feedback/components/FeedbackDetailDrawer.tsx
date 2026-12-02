@@ -65,7 +65,7 @@ export const FeedbackDetailDrawer: React.FC<FeedbackDetailDrawerProps> = ({
     onReportUpdated
 }) => {
     const { user } = useAuth();
-    const isDosierAdmin = isAdmin || user?.roles?.includes('DOSIER_ADMIN') || user?.roles?.includes('ADMINISTRADOR');
+    const isDosierAdmin = isAdmin || user?.roles?.includes('dosier_admin') || user?.roles?.includes('ADMINISTRADOR');
     const [activeMediaIndex, setActiveMediaIndex] = useState<number>(initialMediaIndex);
     const [dragOffset, setDragOffset] = useState<number>(0);
     const [isDragging, setIsDragging] = useState<boolean>(false);

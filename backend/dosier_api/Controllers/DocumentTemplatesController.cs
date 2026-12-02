@@ -40,15 +40,15 @@ namespace dosier_api.Controllers
 
         private bool CanManageTemplates()
         {
-            return User.IsInRole("DOSIER_ADMIN") ||
-                   User.IsInRole("DOSIER_COORD_ACAD") ||
-                   User.IsInRole("DOSIER_VICERRECTOR") ||
+            return User.IsInRole("dosier_admin") ||
+                   User.IsInRole("dosier_coord_acad") ||
+                   User.IsInRole("dosier_vicerrector") ||
                    User.FindFirst("es_admin")?.Value == "true";
         }
 
         private bool IsAdminUser()
         {
-            return User.IsInRole("DOSIER_ADMIN") ||
+            return User.IsInRole("dosier_admin") ||
                    User.IsInRole("ADMIN") ||
                    User.FindFirst("es_admin")?.Value == "true" ||
                    User.FindFirst("administrador")?.Value == "true";
@@ -114,7 +114,7 @@ namespace dosier_api.Controllers
         /// Registra una nueva plantilla institucional en el catálogo maestro.
         /// </summary>
         [HttpPost]
-        [Authorize(Roles = "DOSIER_ADMIN,DOSIER_COORD_ACAD,DOSIER_VICERRECTOR")]
+        [Authorize(Roles = "dosier_admin,dosier_coord_acad,dosier_vicerrector")]
         public async Task<IActionResult> Create([FromBody] CreateTemplateRequest request, CancellationToken ct)
         {
             if (string.IsNullOrWhiteSpace(request.Code) || string.IsNullOrWhiteSpace(request.Name))
@@ -221,7 +221,7 @@ namespace dosier_api.Controllers
         /// Actualiza el HTML de una plantilla existente en base de datos.
         /// El cambio aplica inmediatamente en el siguiente documento generado.
         /// </summary>
-        [Authorize(Roles = "DOSIER_ADMIN,DOSIER_COORD_ACAD,DOSIER_VICERRECTOR")]
+        [Authorize(Roles = "dosier_admin,dosier_coord_acad,dosier_vicerrector")]
         [HttpPut("{code}")]
         public async Task<IActionResult> Update(string code, [FromBody] UpdateTemplateRequest request, CancellationToken ct)
         {
@@ -271,7 +271,7 @@ namespace dosier_api.Controllers
         /// <summary>
         /// Restablece una plantilla en la BD a sus archivos físicos oficiales (HTML y CSS).
         /// </summary>
-        [Authorize(Roles = "DOSIER_ADMIN,DOSIER_COORD_ACAD,DOSIER_VICERRECTOR")]
+        [Authorize(Roles = "dosier_admin,dosier_coord_acad,dosier_vicerrector")]
         [HttpPost("{code}/reset-to-default")]
         public async Task<IActionResult> ResetToDefault(string code, CancellationToken ct)
         {
@@ -293,7 +293,7 @@ namespace dosier_api.Controllers
         /// <summary>
         /// Actualiza la configuración de firmas de una plantilla.
         /// </summary>
-        [Authorize(Roles = "DOSIER_ADMIN,DOSIER_COORD_ACAD,DOSIER_VICERRECTOR")]
+        [Authorize(Roles = "dosier_admin,dosier_coord_acad,dosier_vicerrector")]
         [HttpPut("{code}/signature-config")]
         public async Task<IActionResult> UpdateSignatureConfig(string code, [FromBody] UpdateSignatureConfigRequest request, CancellationToken ct)
         {
@@ -314,9 +314,9 @@ namespace dosier_api.Controllers
 
         /// <summary>
         /// Actualiza el patrón de nomenclatura institucional del archivo exportado para una plantilla.
-        /// Exclusivo para DOSIER_ADMIN, DOSIER_COORD_ACAD y DOSIER_VICERRECTOR.
+        /// Exclusivo para dosier_admin, dosier_coord_acad y dosier_vicerrector.
         /// </summary>
-        [Authorize(Roles = "DOSIER_ADMIN,DOSIER_COORD_ACAD,DOSIER_VICERRECTOR")]
+        [Authorize(Roles = "dosier_admin,dosier_coord_acad,dosier_vicerrector")]
         [HttpPut("{code}/filename-pattern")]
         public async Task<IActionResult> UpdateFilenamePattern(string code, [FromBody] UpdateFilenamePatternRequest request, CancellationToken ct)
         {
@@ -399,7 +399,7 @@ namespace dosier_api.Controllers
         /// <summary>
         /// Actualiza el tema visual global de la institución.
         /// </summary>
-        [Authorize(Roles = "DOSIER_ADMIN,DOSIER_COORD_ACAD,DOSIER_VICERRECTOR")]
+        [Authorize(Roles = "dosier_admin,dosier_coord_acad,dosier_vicerrector")]
         [HttpPut("global-theme")]
         public async Task<IActionResult> UpdateGlobalTheme([FromBody] UpdateGlobalThemeRequest request, CancellationToken ct)
         {
@@ -410,7 +410,7 @@ namespace dosier_api.Controllers
         /// <summary>
         /// Actualiza el orden de las plantillas en el catálogo.
         /// </summary>
-        [Authorize(Roles = "DOSIER_ADMIN,DOSIER_COORD_ACAD,DOSIER_VICERRECTOR")]
+        [Authorize(Roles = "dosier_admin,dosier_coord_acad,dosier_vicerrector")]
         [HttpPut("order")]
         public async Task<IActionResult> UpdateOrder([FromBody] UpdateTemplatesOrderRequest request, CancellationToken ct)
         {

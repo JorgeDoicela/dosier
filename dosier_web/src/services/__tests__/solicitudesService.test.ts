@@ -3,30 +3,30 @@ import { solicitudesService, CATALOGO_TRAMITES_OFICIALES } from '../solicitudesS
 
 describe('solicitudesService — Gestión de Trámites y Roles Curriculares', () => {
     it('el administrador tiene acceso a todos los trámites oficiales', () => {
-        const tramites = solicitudesService.getTramitesPorRoles(['DOSIER_ADMIN'], true);
+        const tramites = solicitudesService.getTramitesPorRoles(['dosier_admin'], true);
         expect(tramites.length).toBe(CATALOGO_TRAMITES_OFICIALES.length);
     });
 
     it('el docente tiene acceso al buzón de incidencias curriculares', () => {
-        const tramites = solicitudesService.getTramitesPorRoles(['DOSIER_DOCENTE'], false);
+        const tramites = solicitudesService.getTramitesPorRoles(['dosier_docente'], false);
         const ids = tramites.map(t => t.id);
         expect(ids).toContain('incidencia_curricular');
     });
 
     it('la coordinación de carrera tiene acceso al buzón de incidencias curriculares', () => {
-        const tramites = solicitudesService.getTramitesPorRoles(['DOSIER_COORD_CARRERA'], false);
+        const tramites = solicitudesService.getTramitesPorRoles(['dosier_coord_carrera'], false);
         const ids = tramites.map(t => t.id);
         expect(ids).toContain('incidencia_curricular');
     });
 
     it('la coordinación académica tiene acceso al buzón de incidencias curriculares', () => {
-        const tramites = solicitudesService.getTramitesPorRoles(['DOSIER_COORD_ACAD'], false);
+        const tramites = solicitudesService.getTramitesPorRoles(['dosier_coord_acad'], false);
         const ids = tramites.map(t => t.id);
         expect(ids).toContain('incidencia_curricular');
     });
 
     it('el vicerrectorado académico tiene acceso al buzón de incidencias curriculares', () => {
-        const tramites = solicitudesService.getTramitesPorRoles(['DOSIER_VICERRECTOR'], false);
+        const tramites = solicitudesService.getTramitesPorRoles(['dosier_vicerrector'], false);
         const ids = tramites.map(t => t.id);
         expect(ids).toContain('incidencia_curricular');
     });

@@ -14,7 +14,7 @@ export const DEFAULT_EMAIL_SCOPE: EmailEngineScope = {
     canManageTemplates: false,
     canDeleteTemplates: false,
     canViewAllHistory: false,
-    allowedBroadcastRoles: ['DOSIER_DOCENTE'],
+    allowedBroadcastRoles: ['dosier_docente'],
     allowedCarreraIds: [],
     allowedCarreras: [],
     availableModalidades: []
@@ -74,7 +74,7 @@ export const mapScopeToCamelCase = (s: EmailEngineScopeDto | null | undefined): 
         canManageTemplates: Boolean(s.can_manage_templates ?? s.canManageTemplates),
         canDeleteTemplates: Boolean(s.can_delete_templates ?? s.canDeleteTemplates),
         canViewAllHistory: Boolean(s.can_view_all_history ?? s.canViewAllHistory),
-        allowedBroadcastRoles: s.allowed_broadcast_roles ?? s.allowedBroadcastRoles ?? ['DOSIER_DOCENTE'],
+        allowedBroadcastRoles: s.allowed_broadcast_roles ?? s.allowedBroadcastRoles ?? ['dosier_docente'],
         allowedCarreraIds: s.allowed_carrera_ids ?? s.allowedCarreraIds ?? [],
         allowedCarreras: rawCarreras.map(mapCarreraToCamelCase),
         availableModalidades: rawModalidades.map(m => ({

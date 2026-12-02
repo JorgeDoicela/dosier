@@ -172,13 +172,13 @@ function useRoleFilter() {
     const { isAdmin, isDocente, isCoordCarrera, isCoordAcad, isVicerrector, isEstudiante, roles, hasPermission, activeRole } = useAuth();
     return useCallback((item: SearchItem): boolean => {
         const effectiveRole = activeRole || (
-            isAdmin ? 'DOSIER_ADMIN' :
-            isVicerrector ? 'DOSIER_VICERRECTOR' :
-            isCoordAcad ? 'DOSIER_COORD_ACAD' :
-            isCoordCarrera ? 'DOSIER_COORD_CARRERA' :
-            isDocente ? 'DOSIER_DOCENTE' : ''
+            isAdmin ? 'dosier_admin' :
+            isVicerrector ? 'dosier_vicerrector' :
+            isCoordAcad ? 'dosier_coord_acad' :
+            isCoordCarrera ? 'dosier_coord_carrera' :
+            isDocente ? 'dosier_docente' : ''
         );
-        const isVicerrectorMode = effectiveRole === 'DOSIER_VICERRECTOR' || (isVicerrector && effectiveRole !== 'DOSIER_ADMIN');
+        const isVicerrectorMode = effectiveRole === 'dosier_vicerrector' || (isVicerrector && effectiveRole !== 'dosier_admin');
 
         if (isVicerrectorMode) {
             if (item.path === '/salas-curriculares' || item.path === '/documentacion/mis-proyectos' || item.id === 'mis-proyectos') {
@@ -187,7 +187,7 @@ function useRoleFilter() {
         }
 
         if (item.id === 'derechos-arco' && isAdmin) return false;
-        if (effectiveRole === 'DOSIER_ADMIN' && isAdmin) return true;
+        if (effectiveRole === 'dosier_admin' && isAdmin) return true;
         if (item.permission) {
             const [module, op] = item.permission.split(':');
             return hasPermission(module, op);
@@ -198,9 +198,9 @@ function useRoleFilter() {
 
             if (!isVicerrectorMode) {
                 const checkRoles = item.roles.map(r => r.toUpperCase());
-                if (checkRoles.includes('DOSIER_DOCENTE') && isDocente) return true;
-                if (checkRoles.includes('DOSIER_COORD_CARRERA') && isCoordCarrera) return true;
-                if (checkRoles.includes('DOSIER_COORD_ACAD') && isCoordAcad) return true;
+                if (checkRoles.includes('dosier_docente') && isDocente) return true;
+                if (checkRoles.includes('dosier_coord_carrera') && isCoordCarrera) return true;
+                if (checkRoles.includes('dosier_coord_acad') && isCoordAcad) return true;
                 if (checkRoles.includes('DOSIER_ESTUDIANTE') && isEstudiante) return true;
                 return item.roles.some(r => roles.includes(r.toUpperCase()));
             }
@@ -225,16 +225,16 @@ function buildStaticItems(
     return [
         // ── Navegación ──────────────────────────────────────────────────
         { id: 'dashboard', label: 'Tablero Principal', description: 'Vista general con métricas y actividad reciente', category: 'Navegación', icon: LayoutDashboard, path: '/dashboard', shortcut: 'D', roles: ['ANY'], keywords: ['inicio', 'home', 'panel', 'resumen'], boost: 8 },
-        { id: 'documentacion', label: 'Supervisión Curricular', description: 'Bandeja de revisión, aprobación y legalización del PEA', category: 'Navegación', icon: ClipboardList, path: '/documentacion', shortcut: 'P', roles: ['DOSIER_ADMIN', 'DOSIER_COORD_CARRERA', 'DOSIER_COORD_ACAD', 'DOSIER_VICERRECTOR'], keywords: ['supervision', 'documentacion', 'pea', 'revision', 'expedientes'], boost: 9 },
-        { id: 'mis-proyectos', label: 'Mis Asignaturas (PEA)', description: 'Distributivo académico y formulación curricular del PEA', category: 'Navegación', icon: ListChecks, path: '/documentacion/mis-proyectos', roles: ['DOSIER_DOCENTE'], keywords: ['mis materias', 'mis asignaturas', 'pea', 'docente', 'distributivo'], boost: isDocente ? 10 : 5 },
+        { id: 'documentacion', label: 'Supervisión Curricular', description: 'Bandeja de revisión, aprobación y legalización del PEA', category: 'Navegación', icon: ClipboardList, path: '/documentacion', shortcut: 'P', roles: ['dosier_admin', 'dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector'], keywords: ['supervision', 'documentacion', 'pea', 'revision', 'expedientes'], boost: 9 },
+        { id: 'mis-proyectos', label: 'Mis Asignaturas (PEA)', description: 'Distributivo académico y formulación curricular del PEA', category: 'Navegación', icon: ListChecks, path: '/documentacion/mis-proyectos', roles: ['dosier_docente'], keywords: ['mis materias', 'mis asignaturas', 'pea', 'docente', 'distributivo'], boost: isDocente ? 10 : 5 },
         { id: 'calendario', label: 'Agenda y Calendario Curricular', description: 'Cronograma de entregas, revisiones y fechas límite CACES', category: 'Navegación', icon: Calendar, path: '/calendario', shortcut: 'C', roles: ['ANY'], keywords: ['calendario', 'agenda', 'fechas', 'cronograma', 'plazos', 'hitos'], boost: 7 },
         { id: 'notificaciones', label: 'Centro de Notificaciones', description: 'Historial completo de alertas y mensajes del sistema', category: 'Navegación', icon: Bell, path: '/notificaciones', roles: ['ANY'], keywords: ['notificacion', 'alertas', 'mensajes', 'inbox'], boost: 5 },
         { id: 'verificar', label: 'Verificar Documento', description: 'Comprueba la autenticidad con código QR o de verificación', category: 'Navegación', icon: ShieldCheck, path: '/verificacion', roles: ['ANY'], keywords: ['verificar', 'verificacion', 'documento', 'validar', 'hash', 'qr', 'trazabilidad'], boost: 4 },
         // ── Administración ────────────────────────────────────────────
-        { id: 'analiticas', label: 'Seguimiento de PEAs', description: 'Avance de elaboración, revisión y firmas de los PEA', category: 'Administración', icon: BarChart3, path: '/analiticas', shortcut: 'A', roles: ['DOSIER_ADMIN', 'DOSIER_COORD_CARRERA', 'DOSIER_COORD_ACAD', 'DOSIER_VICERRECTOR'], keywords: ['analitica', 'seguimiento', 'avance', 'metricas', 'estadisticas', 'materias', 'firmas'], boost: isAdmin ? 9 : 0 },
-        { id: 'usuarios', label: 'Gestión de Usuarios', description: 'Consultar nómina de docentes y autoridades institucionales', category: 'Administración', icon: Users, path: '/usuarios', shortcut: 'U', roles: ['DOSIER_ADMIN', 'DOSIER_COORD_ACAD', 'DOSIER_VICERRECTOR'], keywords: ['usuarios', 'cuentas', 'personas', 'perfiles', 'docentes'], boost: (isAdmin || isCoordAcad || isVicerrector) ? 8 : 0 },
-        { id: 'auditoria', label: 'Auditoría del Sistema', description: 'Registro forense de firmas y cambios de estado en el sistema', category: 'Administración', icon: Activity, path: '/auditoria', roles: ['DOSIER_ADMIN'], keywords: ['auditoria', 'logs', 'forense', 'eventos', 'historial'], boost: isAdmin ? 7 : 0 },
-        { id: 'lopdp-admin', label: 'Panel LOPDP', description: 'Gestión de consentimientos y cumplimiento de protección de datos', category: 'Administración', icon: ShieldCheck, path: '/lopdp', roles: ['DOSIER_ADMIN'], keywords: ['lopdp', 'proteccion datos', 'consentimiento', 'rgpd'], boost: 4 },
+        { id: 'analiticas', label: 'Seguimiento de PEAs', description: 'Avance de elaboración, revisión y firmas de los PEA', category: 'Administración', icon: BarChart3, path: '/analiticas', shortcut: 'A', roles: ['dosier_admin', 'dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector'], keywords: ['analitica', 'seguimiento', 'avance', 'metricas', 'estadisticas', 'materias', 'firmas'], boost: isAdmin ? 9 : 0 },
+        { id: 'usuarios', label: 'Gestión de Usuarios', description: 'Consultar nómina de docentes y autoridades institucionales', category: 'Administración', icon: Users, path: '/usuarios', shortcut: 'U', roles: ['dosier_admin', 'dosier_coord_acad', 'dosier_vicerrector'], keywords: ['usuarios', 'cuentas', 'personas', 'perfiles', 'docentes'], boost: (isAdmin || isCoordAcad || isVicerrector) ? 8 : 0 },
+        { id: 'auditoria', label: 'Auditoría del Sistema', description: 'Registro forense de firmas y cambios de estado en el sistema', category: 'Administración', icon: Activity, path: '/auditoria', roles: ['dosier_admin'], keywords: ['auditoria', 'logs', 'forense', 'eventos', 'historial'], boost: isAdmin ? 7 : 0 },
+        { id: 'lopdp-admin', label: 'Panel LOPDP', description: 'Gestión de consentimientos y cumplimiento de protección de datos', category: 'Administración', icon: ShieldCheck, path: '/lopdp', roles: ['dosier_admin'], keywords: ['lopdp', 'proteccion datos', 'consentimiento', 'rgpd'], boost: 4 },
         {
             id: 'plantillas',
             label: canEditTemplates ? 'Editor de Plantillas' : 'Formatos Oficiales',
@@ -246,12 +246,12 @@ function buildStaticItems(
             keywords: ['plantillas', 'templates', 'formatos', 'editor', 'documentos', 'formatos oficiales', 'oficiales', 'descargar', 'pea'],
             boost: canEditTemplates ? 6 : 4
         },
-        { id: 'correos', label: 'Correos Institucionales', description: 'Plantillas y notificaciones por correo del sistema', category: 'Administración', icon: Mail, path: '/emails', roles: ['DOSIER_ADMIN', 'DOSIER_COORD_ACAD', 'DOSIER_VICERRECTOR'], keywords: ['correos', 'emails', 'plantillas', 'smtp'], boost: 4 },
+        { id: 'correos', label: 'Correos Institucionales', description: 'Plantillas y notificaciones por correo del sistema', category: 'Administración', icon: Mail, path: '/emails', roles: ['dosier_admin', 'dosier_coord_acad', 'dosier_vicerrector'], keywords: ['correos', 'emails', 'plantillas', 'smtp'], boost: 4 },
         // ── Parámetros Normativos ───────────────────────────────────────
-        { id: 'parametros-normativos', label: 'Parámetros Normativos', description: 'Períodos académicos e hitos curriculares institucionales', category: 'Parámetros Normativos', icon: Settings, path: '/parametros-normativos', roles: ['DOSIER_ADMIN'], keywords: ['parametros', 'periodos', 'calendario', 'fechas', 'catalogos'], boost: isAdmin ? 6 : 0 },
+        { id: 'parametros-normativos', label: 'Parámetros Normativos', description: 'Períodos académicos e hitos curriculares institucionales', category: 'Parámetros Normativos', icon: Settings, path: '/parametros-normativos', roles: ['dosier_admin'], keywords: ['parametros', 'periodos', 'calendario', 'fechas', 'catalogos'], boost: isAdmin ? 6 : 0 },
         { id: 'settings', label: 'Configuración', description: 'Preferencias de cuenta, firma digital y ajustes personales', category: 'Configuración', icon: Settings, path: '/configuracion', roles: ['ANY'], keywords: ['perfil', 'cuenta', 'preferencias', 'firma', 'configuracion', 'settings'], boost: 4 },
         // ── Acciones Rápidas ──────────────────────────────────────────
-        { id: 'export-analiticas', label: 'Exportar Reporte PDF', description: 'Descargar reporte consolidado de analíticas curriculares', category: 'Acciones Rápidas', icon: FileDown, shortcut: 'E', action: () => navigate('/analiticas'), roles: ['DOSIER_ADMIN'], keywords: ['exportar', 'pdf', 'descargar', 'reporte', 'informe'], boost: isAdmin ? 6 : 0 },
+        { id: 'export-analiticas', label: 'Exportar Reporte PDF', description: 'Descargar reporte consolidado de analíticas curriculares', category: 'Acciones Rápidas', icon: FileDown, shortcut: 'E', action: () => navigate('/analiticas'), roles: ['dosier_admin'], keywords: ['exportar', 'pdf', 'descargar', 'reporte', 'informe'], boost: isAdmin ? 6 : 0 },
         {
             id: 'logout',
             label: 'Cerrar Sesión',

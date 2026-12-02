@@ -95,9 +95,9 @@ const Login = ({ currentTheme = 'dark', toggleTheme }: LoginProps) => {
             // Determinar página de destino si no viene de una ruta específica
             let target = from;
             if (target === '/dashboard') {
-                const roles = (user.roles || [user.role] || []).map((r: string) => r.toUpperCase());
-                const isAdmin = user.administrador || roles.includes('DOSIER_ADMIN');
-                const isDocente = roles.includes('DOSIER_DOCENTE');
+                const roles = (user.roles || [user.role] || []).map((r: string) => r.toLowerCase());
+                const isAdmin = user.administrador || roles.includes('dosier_admin');
+                const isDocente = roles.includes('dosier_docente');
 
                 if (isAdmin) target = '/usuarios';
                 else if (isDocente) target = '/documentacion/mis-proyectos';
@@ -120,35 +120,53 @@ const Login = ({ currentTheme = 'dark', toggleTheme }: LoginProps) => {
         }
     };
 
-    const handleMicrosoftLogin = () => {
-        const clientId = import.meta.env.VITE_MICROSOFT_CLIENT_ID;
-        const isMockMode = !clientId || clientId.includes('YOUR_') || clientId === 'placeholder';
-
-        if (isMockMode) {
-            setShowMockModal(true);
-        } else {
-            // Redirect to real Microsoft OAuth page
-            const redirectUri = window.location.origin + '/auth/microsoft-callback';
-            const tenant = import.meta.env.VITE_MICROSOFT_TENANT_ID || 'common';
-            const scope = encodeURIComponent('openid profile email');
-            const responseMode = 'fragment';
-            const state = Math.random().toString(36).substring(2, 15);
-            const nonce = Math.random().toString(36).substring(2, 15);
-
-            localStorage.setItem('microsoft_oauth_state', state);
-            localStorage.setItem('microsoft_oauth_nonce', nonce);
-
-            const authUrl = `https://login.microsoftonline.com/${tenant}/oauth2/v2.0/authorize?` +
-                `client_id=${clientId}` +
-                `&response_type=id_token` +
-                `&redirect_uri=${encodeURIComponent(redirectUri)}` +
-                `&scope=${scope}` +
-                `&response_mode=${responseMode}` +
-                `&state=${state}` +
-                `&nonce=${nonce}`;
-
-            window.location.href = authUrl;
+    const generateOAuthToken = (): string => {
+        if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+            return crypto.randomUUID().replace(/-/g, '');
         }
+        const bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+    };
+
+    const microsoftClientId = (import.meta.env.VITE_MICROSOFT_CLIENT_ID || '').trim();
+    const isMicrosoftConfigured = Boolean(
+        microsoftClientId &&
+        !microsoftClientId.includes('YOUR_') &&
+        microsoftClientId !== 'placeholder'
+    );
+
+    const handleMicrosoftLogin = () => {
+        if (!isMicrosoftConfigured) {
+            if (import.meta.env.DEV) {
+                setShowMockModal(true);
+            } else {
+                setError('El inicio de sesión con Microsoft no está configurado en este entorno. Contacte al administrador.');
+            }
+            return;
+        }
+
+        const baseUrl = import.meta.env.BASE_URL || '/';
+        const redirectUri = new URL('auth/microsoft-callback', window.location.origin + baseUrl).toString();
+        const tenant = (import.meta.env.VITE_MICROSOFT_TENANT_ID || 'common').trim();
+        const scope = encodeURIComponent('openid profile email');
+        const responseMode = 'fragment';
+        const state = generateOAuthToken();
+        const nonce = generateOAuthToken();
+
+        sessionStorage.setItem('microsoft_oauth_state', state);
+        sessionStorage.setItem('microsoft_oauth_nonce', nonce);
+
+        const authUrl = `https://login.microsoftonline.com/${encodeURIComponent(tenant)}/oauth2/v2.0/authorize?` +
+            `client_id=${encodeURIComponent(microsoftClientId)}` +
+            `&response_type=id_token` +
+            `&redirect_uri=${encodeURIComponent(redirectUri)}` +
+            `&scope=${scope}` +
+            `&response_mode=${responseMode}` +
+            `&state=${encodeURIComponent(state)}` +
+            `&nonce=${encodeURIComponent(nonce)}`;
+
+        window.location.href = authUrl;
     };
 
     const handleMockSubmit = async (e: React.FormEvent) => {
@@ -162,9 +180,9 @@ const Login = ({ currentTheme = 'dark', toggleTheme }: LoginProps) => {
 
             let target = from;
             if (target === '/dashboard') {
-                const roles = (user.roles || [user.role] || []).map((r: string) => r.toUpperCase());
-                const isAdmin = user.administrador || roles.includes('DOSIER_ADMIN');
-                const isDocente = roles.includes('DOSIER_DOCENTE');
+                const roles = (user.roles || [user.role] || []).map((r: string) => r.toLowerCase());
+                const isAdmin = user.administrador || roles.includes('dosier_admin');
+                const isDocente = roles.includes('dosier_docente');
 
                 if (isAdmin) target = '/usuarios';
                 else if (isDocente) target = '/documentacion/mis-proyectos';
@@ -308,26 +326,30 @@ const Login = ({ currentTheme = 'dark', toggleTheme }: LoginProps) => {
                                 )}
                             </button>
 
-                            <div className="flex items-center">
-                                <div className="flex-1 border-t border-border-thin"></div>
-                                <span className="px-3 text-[8px] sm:text-[9px] font-mono text-text-dim uppercase tracking-wider">o</span>
-                                <div className="flex-1 border-t border-border-thin"></div>
-                            </div>
+                            {isMicrosoftConfigured && (
+                                <>
+                                    <div className="flex items-center">
+                                        <div className="flex-1 border-t border-border-thin"></div>
+                                        <span className="px-3 text-[8px] sm:text-[9px] font-mono text-text-dim uppercase tracking-wider">o</span>
+                                        <div className="flex-1 border-t border-border-thin"></div>
+                                    </div>
 
-                            {/* Microsoft Login Button */}
-                            <button
-                                type="button"
-                                onClick={handleMicrosoftLogin}
-                                className="w-full h-10 sm:h-11 flex items-center justify-center gap-1.5 sm:gap-2 bg-transparent hover:bg-surface/30 text-text-main border border-border-thin rounded-lg font-semibold text-[9px] sm:text-[10px] uppercase tracking-widest transition-all cursor-pointer shadow-none"
-                            >
-                                <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" viewBox="0 0 21 21">
-                                    <rect x="1" y="1" width="9" height="9" fill="#F25022" />
-                                    <rect x="11" y="1" width="9" height="9" fill="#7FBA00" />
-                                    <rect x="1" y="11" width="9" height="9" fill="#00A1F1" />
-                                    <rect x="11" y="11" width="9" height="9" fill="#FFB900" />
-                                </svg>
-                                <span>Microsoft</span>
-                            </button>
+                                    {/* Microsoft Login Button */}
+                                    <button
+                                        type="button"
+                                        onClick={handleMicrosoftLogin}
+                                        className="w-full h-10 sm:h-11 flex items-center justify-center gap-1.5 sm:gap-2 bg-transparent hover:bg-surface/30 text-text-main border border-border-thin rounded-lg font-semibold text-[9px] sm:text-[10px] uppercase tracking-widest transition-all cursor-pointer shadow-none"
+                                    >
+                                        <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" viewBox="0 0 21 21">
+                                            <rect x="1" y="1" width="9" height="9" fill="#F25022" />
+                                            <rect x="11" y="1" width="9" height="9" fill="#7FBA00" />
+                                            <rect x="1" y="11" width="9" height="9" fill="#00A1F1" />
+                                            <rect x="11" y="11" width="9" height="9" fill="#FFB900" />
+                                        </svg>
+                                        <span>Microsoft</span>
+                                    </button>
+                                </>
+                            )}
                         </div>
                     </form>
 
@@ -335,8 +357,8 @@ const Login = ({ currentTheme = 'dark', toggleTheme }: LoginProps) => {
                 </div>
             </div>
 
-            {/* Microsoft Simulation Mock Modal */}
-            {showMockModal && (
+            {/* Microsoft Simulation Mock Modal (solo en desarrollo) */}
+            {import.meta.env.DEV && showMockModal && (
                 <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
                     <div className="w-full max-w-[380px] bg-bg-deep border border-border-thin rounded-2xl p-6 space-y-6 shadow-xl animate-fade-up relative">
                         <button

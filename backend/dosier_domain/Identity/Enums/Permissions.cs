@@ -3,26 +3,26 @@ namespace dosier_domain.Identity.Enums;
 public static class Permissions
 {
     // Módulo de Elaboración y Gestión del PEA
-    public const string PeaVer = "PEA:VER";
-    public const string PeaCrear = "PEA:CREAR";
-    public const string PeaEditar = "PEA:EDITAR";
-    public const string PeaCowork = "PEA:COWORK";
-    public const string PeaObservar = "PEA:OBSERVAR";
-    public const string PeaSubsanar = "PEA:SUBSANAR";
-    public const string PeaAvalCarrera = "PEA:AVALAR_CARRERA";
-    public const string PeaAvalAcademico = "PEA:AVALAR_ACADEMICO";
-    public const string PeaAprobar = "PEA:APROBAR";
-    public const string PeaExportarPdf = "PEA:EXPORTAR_PDF";
+    public const string PeaVer = "pea:ver";
+    public const string PeaCrear = "pea:crear";
+    public const string PeaEditar = "pea:editar";
+    public const string PeaCowork = "pea:cowork";
+    public const string PeaObservar = "pea:observar";
+    public const string PeaSubsanar = "pea:subsanar";
+    public const string PeaAvalCarrera = "pea:avalar_carrera";
+    public const string PeaAvalAcademico = "pea:avalar_academico";
+    public const string PeaAprobar = "pea:aprobar";
+    public const string PeaExportarPdf = "pea:exportar_pdf";
 
     // Módulo de Gobernanza y Antecedentes Curriculares
-    public const string GobernanzaVer = "GOBERNANZA_CURRICULAR:VER";
-    public const string GobernanzaGestionar = "GOBERNANZA_CURRICULAR:GESTIONAR";
+    public const string GobernanzaVer = "gobernanza_curricular:ver";
+    public const string GobernanzaGestionar = "gobernanza_curricular:gestionar";
 
     // Módulo de Auditoría y Acreditación CACES
-    public const string AuditoriaVer = "AUDITORIA_CACES:VER-AUDITORIA";
-    public const string AuditoriaReportes = "AUDITORIA_CACES:REPORTES";
+    public const string AuditoriaVer = "auditoria_caces:ver-auditoria";
+    public const string AuditoriaReportes = "auditoria_caces:reportes";
 
     // Módulo de Configuración del Sistema
-    public const string ConfiguracionVer = "CONFIGURACION:VER";
-    public const string ConfiguracionEditar = "CONFIGURACION:EDITAR";
+    public const string ConfiguracionVer = "configuracion:ver";
+    public const string ConfiguracionEditar = "configuracion:editar";
 }

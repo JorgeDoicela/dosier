@@ -1,4 +1,4 @@
-﻿using System.Linq;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 using Xunit;
@@ -100,11 +100,11 @@ public class RbacServiceTests
     [Fact]
     [Trait("Category", "Unit")]
     [Trait("Feature", "RBAC")]
-    public async Task SynchronizeUserRolesAsync_UsuarioConAdminLegacy_NoRecibeDosierAdmin_YDesactivaBanderaAdmin()
+    public async Task SynchronizeUserRolesAsync_UsuarioConAdminLegacy_NoRecibeDosierAdmin_YPreservaBanderaSigafi()
     {
-        var dbName = nameof(SynchronizeUserRolesAsync_UsuarioConAdminLegacy_NoRecibeDosierAdmin_YDesactivaBanderaAdmin);
+        var dbName = nameof(SynchronizeUserRolesAsync_UsuarioConAdminLegacy_NoRecibeDosierAdmin_YPreservaBanderaSigafi);
         await using var context = CreateInMemoryContext(dbName);
-        // Usuario que no es admin-test pero que venía con Administrador = true por SIGAFI antiguo
+        // Usuario que no es admin-test pero que viene con Administrador = true por otro sistema de SIGAFI (ej. GRECUH)
         var user = new User { IdUsuario = 30, IdSigafi = "1724649338", Nombre = "Docente Con Admin Legacy", Administrador = true, TablaSigafi = "profesor" };
         context.Users.Add(user);
         await context.SaveChangesAsync();
@@ -112,19 +112,19 @@ public class RbacServiceTests
 
         await sut.SynchronizeUserRolesAsync(user);
 
-        // Debe haber corregido la bandera a false y no otorgar DOSIER_ADMIN
-        Assert.False(user.Administrador);
+        // No debe otorgar dosier_admin, pero debe preservar intacta la columna global usuarios.administrador de SIGAFI
+        Assert.True(user.Administrador);
         var userRoles = await context.UserRoles.Include(ur => ur.Role).Where(ur => ur.IdUsuario == 30).ToListAsync();
-        Assert.DoesNotContain(userRoles, ur => ur.Role.CodigoRol == "DOSIER_ADMIN");
-        Assert.Contains(userRoles, ur => ur.Role.CodigoRol == "DOSIER_DOCENTE");
+        Assert.DoesNotContain(userRoles, ur => ur.Role.CodigoRol == "dosier_admin");
+        Assert.Contains(userRoles, ur => ur.Role.CodigoRol == "dosier_docente");
     }
 
     [Fact]
     [Trait("Category", "Unit")]
     [Trait("Feature", "RBAC")]
-    public async Task SynchronizeUserRolesAsync_MasterAdmin_RecibeDosierAdminYActivaBanderaAdmin()
+    public async Task SynchronizeUserRolesAsync_MasterAdmin_RecibeDosierAdminSinMutarBanderaSigafi()
     {
-        var dbName = nameof(SynchronizeUserRolesAsync_MasterAdmin_RecibeDosierAdminYActivaBanderaAdmin);
+        var dbName = nameof(SynchronizeUserRolesAsync_MasterAdmin_RecibeDosierAdminSinMutarBanderaSigafi);
         await using var context = CreateInMemoryContext(dbName);
         // Usuario cuya cédula coincide con Security:MasterAdminId ("admin-test")
         var user = new User { IdUsuario = 40, IdSigafi = "admin-test", Nombre = "Master Admin", Administrador = false, TablaSigafi = "profesor" };
@@ -134,20 +134,20 @@ public class RbacServiceTests
 
         await sut.SynchronizeUserRolesAsync(user);
 
-        // Debe asignar DOSIER_ADMIN y activar la bandera Administrador
-        Assert.True(user.Administrador);
+        // Debe asignar dosier_admin en rbac_usuario_rol sin mutar la bandera global de SIGAFI
+        Assert.False(user.Administrador);
         var userRoles = await context.UserRoles.Include(ur => ur.Role).Where(ur => ur.IdUsuario == 40).ToListAsync();
-        Assert.Contains(userRoles, ur => ur.Role.CodigoRol == "DOSIER_ADMIN");
+        Assert.Contains(userRoles, ur => ur.Role.CodigoRol == "dosier_admin");
     }
 
     [Fact]
     [Trait("Category", "Unit")]
     [Trait("Feature", "RBAC")]
-    public async Task SynchronizeUserRolesAsync_UsuarioConRolDosierAdminActivo_MantieneBanderaAdmin()
+    public async Task SynchronizeUserRolesAsync_UsuarioConRolDosierAdminActivo_PreservaRolSinMutarBanderaSigafi()
     {
-        var dbName = nameof(SynchronizeUserRolesAsync_UsuarioConRolDosierAdminActivo_MantieneBanderaAdmin);
+        var dbName = nameof(SynchronizeUserRolesAsync_UsuarioConRolDosierAdminActivo_PreservaRolSinMutarBanderaSigafi);
         await using var context = CreateInMemoryContext(dbName);
-        var adminRole = new Role { IdRol = 99, CodigoRol = "DOSIER_ADMIN", Nombre = "Administrador DOSIER", EsActivo = true };
+        var adminRole = new Role { IdRol = 99, CodigoRol = "dosier_admin", Nombre = "Administrador DOSIER", EsActivo = true };
         context.Roles.Add(adminRole);
         var user = new User { IdUsuario = 50, IdSigafi = "docente-manual-admin", Nombre = "Admin Manual", Administrador = false, TablaSigafi = "profesor" };
         context.Users.Add(user);
@@ -157,7 +157,8 @@ public class RbacServiceTests
 
         await sut.SynchronizeUserRolesAsync(user);
 
-        // Debe sincronizar Administrador = true porque tiene el rol activo
-        Assert.True(user.Administrador);
+        Assert.False(user.Administrador);
+        var userRoles = await context.UserRoles.Include(ur => ur.Role).Where(ur => ur.IdUsuario == 50 && (ur.EsActivo ?? true)).ToListAsync();
+        Assert.Contains(userRoles, ur => ur.Role.CodigoRol == "dosier_admin");
     }
 }

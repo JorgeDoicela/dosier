@@ -20,11 +20,11 @@ export type PeaStatusKey =
     | 'Rechazado';
 
 export type InstitutionalRole =
-    | 'DOSIER_DOCENTE'
-    | 'DOSIER_COORD_CARRERA'
-    | 'DOSIER_COORD_ACAD'
-    | 'DOSIER_VICERRECTOR'
-    | 'DOSIER_ADMIN';
+    | 'dosier_docente'
+    | 'dosier_coord_carrera'
+    | 'dosier_coord_acad'
+    | 'dosier_vicerrector'
+    | 'dosier_admin';
 
 export interface RoleFlagsContext {
     isAdmin?: boolean;
@@ -103,38 +103,38 @@ export type WorkflowFilterTab =
  * Resuelve de forma canónica el rol institucional desde un string, código RBAC o contexto de useAuth().
  */
 export const resolveRoleKey = (roleContext: RoleContextInput): InstitutionalRole => {
-    if (!roleContext) return 'DOSIER_DOCENTE';
+    if (!roleContext) return 'dosier_docente';
 
     if (typeof roleContext === 'string') {
-        const upper = roleContext.trim().toUpperCase();
-        if (upper === 'DOSIER_ADMIN' || upper === 'ADMIN') return 'DOSIER_ADMIN';
-        if (upper === 'DOSIER_VICERRECTOR' || upper === 'VICERRECTOR') return 'DOSIER_VICERRECTOR';
+        const lower = roleContext.trim().toLowerCase();
+        if (lower === 'dosier_admin' || lower === 'admin') return 'dosier_admin';
+        if (lower === 'dosier_vicerrector' || lower === 'vicerrector') return 'dosier_vicerrector';
         if (
-            upper === 'DOSIER_COORD_ACAD' ||
-            upper === 'COORD_ACAD' ||
-            upper === 'COORDINACION_ACADEMICA' ||
-            upper === 'COORDINADOR_ACADEMICO'
+            lower === 'dosier_coord_acad' ||
+            lower === 'coord_acad' ||
+            lower === 'coordinacion_academica' ||
+            lower === 'coordinador_academico'
         ) {
-            return 'DOSIER_COORD_ACAD';
+            return 'dosier_coord_acad';
         }
         if (
-            upper === 'DOSIER_COORD_CARRERA' ||
-            upper === 'COORD_CARRERA' ||
-            upper === 'COORDINACION_CARRERA' ||
-            upper === 'COORDINADOR_CARRERA'
+            lower === 'dosier_coord_carrera' ||
+            lower === 'coord_carrera' ||
+            lower === 'coordinacion_carrera' ||
+            lower === 'coordinador_carrera'
         ) {
-            return 'DOSIER_COORD_CARRERA';
+            return 'dosier_coord_carrera';
         }
-        return 'DOSIER_DOCENTE';
+        return 'dosier_docente';
     }
 
-    if (roleContext.isAdmin) return 'DOSIER_ADMIN';
-    if (roleContext.isVicerrector) return 'DOSIER_VICERRECTOR';
-    if (roleContext.isCoordAcad) return 'DOSIER_COORD_ACAD';
-    if (roleContext.isCoordCarrera) return 'DOSIER_COORD_CARRERA';
+    if (roleContext.isAdmin) return 'dosier_admin';
+    if (roleContext.isVicerrector) return 'dosier_vicerrector';
+    if (roleContext.isCoordAcad) return 'dosier_coord_acad';
+    if (roleContext.isCoordCarrera) return 'dosier_coord_carrera';
     if (roleContext.activeRole) return resolveRoleKey(roleContext.activeRole);
 
-    return 'DOSIER_DOCENTE';
+    return 'dosier_docente';
 };
 
 /**
@@ -267,19 +267,19 @@ export const isPeaPendienteParaRol = (
     const role = resolveRoleKey(roleContext);
 
     switch (role) {
-        case 'DOSIER_VICERRECTOR':
+        case 'dosier_vicerrector':
             return key === 'RevisadoAcad';
 
-        case 'DOSIER_COORD_ACAD':
+        case 'dosier_coord_acad':
             return key === 'RevisadoCoord';
 
-        case 'DOSIER_COORD_CARRERA':
+        case 'dosier_coord_carrera':
             return key === 'EnRevision' || key === 'Corregido';
 
-        case 'DOSIER_DOCENTE':
+        case 'dosier_docente':
             return key === 'Borrador' || key === 'NoIniciado' || key === 'Observado';
 
-        case 'DOSIER_ADMIN':
+        case 'dosier_admin':
             return (
                 key === 'EnRevision' ||
                 key === 'Corregido' ||
@@ -303,16 +303,16 @@ export const isPeaAprobadoParaRol = (
     const role = resolveRoleKey(roleContext);
 
     switch (role) {
-        case 'DOSIER_VICERRECTOR':
-        case 'DOSIER_ADMIN':
+        case 'dosier_vicerrector':
+        case 'dosier_admin':
             return key === 'Aprobado' || key === 'Publicado';
 
-        case 'DOSIER_COORD_ACAD':
+        case 'dosier_coord_acad':
             // Para Coordinación Académica, solo está aprobado si ya cuenta con aval académico o legalización final
             return key === 'RevisadoAcad' || key === 'Aprobado' || key === 'Publicado';
 
-        case 'DOSIER_COORD_CARRERA':
-        case 'DOSIER_DOCENTE':
+        case 'dosier_coord_carrera':
+        case 'dosier_docente':
             // Para Coordinación de Carrera y Docente, cualquier aval desde carrera en adelante
             return isPeaAvalado(key);
 
@@ -363,9 +363,9 @@ export const getPeaNavegacion = (
     let actionLabel = 'Ver PEA';
 
     if (isPeaPendienteParaRol(key, role)) {
-        if (role === 'DOSIER_VICERRECTOR') {
+        if (role === 'dosier_vicerrector') {
             actionLabel = 'Firmar y Legalizar';
-        } else if (role === 'DOSIER_COORD_ACAD') {
+        } else if (role === 'dosier_coord_acad') {
             actionLabel = 'Aprobación Académica';
         } else {
             actionLabel = 'Revisión Técnica';

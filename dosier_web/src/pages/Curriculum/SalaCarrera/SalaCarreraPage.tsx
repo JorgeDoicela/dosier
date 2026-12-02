@@ -19,10 +19,10 @@ export const SalaCarreraPage: React.FC = () => {
     const navigate = useNavigate();
 
     const effectiveRole = activeRole || (
-        isAdmin ? 'DOSIER_ADMIN' :
-        isVicerrector ? 'DOSIER_VICERRECTOR' : ''
+        isAdmin ? 'dosier_admin' :
+        isVicerrector ? 'dosier_vicerrector' : ''
     );
-    const isVicerrectorMode = effectiveRole === 'DOSIER_VICERRECTOR' || (isVicerrector && effectiveRole !== 'DOSIER_ADMIN');
+    const isVicerrectorMode = effectiveRole === 'dosier_vicerrector' || (isVicerrector && effectiveRole !== 'dosier_admin');
 
     useEffect(() => {
         if (isVicerrectorMode) {
@@ -41,7 +41,7 @@ export const SalaCarreraPage: React.FC = () => {
     const [shellFormData, setShellFormData] = useState<Record<string, unknown>>({});
 
     const esAdmin = useMemo(() => {
-        return !!(user?.administrador || user?.roles?.includes('DOSIER_ADMIN'));
+        return !!(user?.administrador || user?.roles?.includes('dosier_admin'));
     }, [user]);
 
     const resolverPeriodoDefecto = (periodos: PeriodoAcademicoDto[]): string => {

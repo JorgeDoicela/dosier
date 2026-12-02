@@ -70,7 +70,7 @@ public class LopdpController : ControllerBase
     /// Devuelve todos los consentimientos registrados en el sistema (Solo para administradores/directores).
     /// </summary>
     [HttpGet("consentimientos")]
-    [Authorize(Roles = "DOSIER_ADMIN")]
+    [Authorize(Roles = "dosier_admin")]
     public async Task<IActionResult> GetAllConsentimientos()
     {
         var consentimientos = await _lopdpService.GetAllConsentimientosAsync();

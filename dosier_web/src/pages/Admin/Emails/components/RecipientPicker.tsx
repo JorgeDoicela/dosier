@@ -19,11 +19,11 @@ export const USER_TYPES = [
 ];
 
 export const ROLE_OPTIONS = [
-    { value: 'DOSIER_DOCENTE', label: 'Docentes' },
-    { value: 'DOSIER_COORD_CARRERA', label: 'Coordinadores de Carrera' },
-    { value: 'DOSIER_COORD_ACAD', label: 'Coordinación Académica' },
-    { value: 'DOSIER_VICERRECTOR', label: 'Vicerrectorado Académico' },
-    { value: 'DOSIER_ADMIN', label: 'Administradores DOSIER' }
+    { value: 'dosier_docente', label: 'Docentes' },
+    { value: 'dosier_coord_carrera', label: 'Coordinadores de Carrera' },
+    { value: 'dosier_coord_acad', label: 'Coordinación Académica' },
+    { value: 'dosier_vicerrector', label: 'Vicerrectorado Académico' },
+    { value: 'dosier_admin', label: 'Administradores DOSIER' }
 ];
 
 export const TYPE_BADGE: Record<string, string> = {

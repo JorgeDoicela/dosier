@@ -4,6 +4,12 @@
 FROM node:22-alpine AS build
 WORKDIR /app
 
+# Variables de build para Microsoft Entra ID SSO (inyectadas en tiempo de compilación por Vite)
+ARG VITE_MICROSOFT_CLIENT_ID=""
+ARG VITE_MICROSOFT_TENANT_ID=""
+ENV VITE_MICROSOFT_CLIENT_ID=$VITE_MICROSOFT_CLIENT_ID
+ENV VITE_MICROSOFT_TENANT_ID=$VITE_MICROSOFT_TENANT_ID
+
 # Copiar archivos de dependencias
 COPY package*.json ./
 

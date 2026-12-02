@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.AspNetCore.Http;
 using dosier_domain.Identity.Entities;
+using dosier_domain.Identity.Enums;
 using dosier_infrastructure.data.models;
 using dosier_application.Security;
 using dosier_application.Security.DTOs;
@@ -44,8 +45,18 @@ public class AuthService : IAuthService
         _rbacService = rbacService;
         _microsoftAuthService = microsoftAuthService;
         _passwordRecoveryService = passwordRecoveryService;
-        _superAdminCedula = configuration["Security:SuperAdminCedula"]?.Trim() ?? string.Empty;
-        _masterAdminId = configuration["Security:MasterAdminId"]?.Trim() ?? string.Empty;
+        _superAdminCedula = SanitizeBootstrapId(configuration["Security:SuperAdminCedula"]);
+        _masterAdminId = SanitizeBootstrapId(configuration["Security:MasterAdminId"]);
+    }
+
+    private static string SanitizeBootstrapId(string? value)
+    {
+        var trimmed = value?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(trimmed) || trimmed.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Empty;
+        }
+        return trimmed;
     }
 
 
@@ -81,7 +92,20 @@ public class AuthService : IAuthService
             bool tieneRolDosier = false;
             try
             {
-                tieneRolDosier = await _context.UserRoles.AnyAsync(ur => ur.IdUsuario == user.IdUsuario && (ur.EsActivo == true || ur.EsActivo == null));
+                tieneRolDosier = await _context.UserRoles.AsNoTracking()
+                    .AnyAsync(ur => ur.IdUsuario == user.IdUsuario
+                        && (ur.EsActivo ?? true)
+                        && ur.Role != null
+                        && (ur.Role.EsActivo ?? true)
+                        && (ur.Role.CodigoRol.ToLower().StartsWith(DosierRoles.RolePrefix)
+                            || ur.Role.RoleModuleOperations.Any(rmo =>
+                                (rmo.EsActivo ?? true)
+                                && rmo.ModuleOperation != null
+                                && (rmo.ModuleOperation.EsActivo ?? true)
+                                && rmo.ModuleOperation.Module != null
+                                && (rmo.ModuleOperation.Module.EsActivo ?? true)
+                                && rmo.ModuleOperation.Module.Sistema != null
+                                && rmo.ModuleOperation.Module.Sistema.Codigo.ToLower() == DosierRoles.SystemCode)));
             }
             catch
             {
@@ -98,14 +122,12 @@ public class AuthService : IAuthService
                 esProfesorActivo = user.TablaSigafi == "profesor";
             }
 
-            if (user.TablaSigafi == "alumno" && (esAutoridad || esProfesorActivo || tieneRolDosier || user.Administrador))
-            {
-                user.TablaSigafi = esProfesorActivo ? "profesor" : "otros";
-                await _context.SaveChangesAsync();
-            }
+            var esAdminConfigurado = (!string.IsNullOrEmpty(_superAdminCedula) && user.IdSigafi == _superAdminCedula) ||
+                                     (!string.IsNullOrEmpty(_masterAdminId) && user.IdSigafi == _masterAdminId);
 
-            // Restricción institucional: En DOSIER solo ingresa personal docente, autoridades/directivos y administradores
-            if (user.TablaSigafi == "alumno" && !user.Administrador && !esAutoridad && !tieneRolDosier && (string.IsNullOrEmpty(_masterAdminId) || user.IdSigafi != _masterAdminId))
+            // Restricción institucional: En DOSIER solo ingresa personal docente, autoridades/directivos, usuarios con rol DOSIER o administradores designados.
+            // Nunca se muta usuarios.tablaSigafi de SIGAFI para evitar alterar otros sistemas del instituto.
+            if (user.TablaSigafi == "alumno" && !esProfesorActivo && !esAutoridad && !tieneRolDosier && !esAdminConfigurado)
             {
                 await _auditService.LogActionAsync(user.IdUsuario, "LOGIN_DENIED", "Acceso denegado: los estudiantes no tienen acceso a la plataforma curricular DOSIER", "SEGURIDAD");
                 return (null, null);
@@ -297,7 +319,7 @@ public class AuthService : IAuthService
             Nombre = name.Trim(),
             Contrasenia = contraseniaHash,
             Activo = true,
-            Administrador = (!string.IsNullOrEmpty(_masterAdminId) && username == _masterAdminId),
+            Administrador = false,
             TablaSigafi = table,
             EmailInstitucional = email
         };
@@ -321,35 +343,49 @@ public class AuthService : IAuthService
         await _rbacService.SeedRbacStructureAsync();
         await _rbacService.SynchronizeUserRolesAsync(user);
 
-        var userRoles = await _context.UserRoles
+        var allActiveUserRoles = await _context.UserRoles
+            .AsNoTracking()
             .AsSplitQuery()
             .Include(ur => ur.Role)
-                .ThenInclude(r => r.RoleModuleOperations).ThenInclude(rmo => rmo.ModuleOperation).ThenInclude(mo => mo.Module)
+                .ThenInclude(r => r.RoleModuleOperations)
+                    .ThenInclude(rmo => rmo.ModuleOperation)
+                        .ThenInclude(mo => mo.Module)
+                            .ThenInclude(m => m.Sistema)
             .Include(ur => ur.Role)
-                .ThenInclude(r => r.RoleModuleOperations).ThenInclude(rmo => rmo.ModuleOperation).ThenInclude(mo => mo.Operation)
-            .Where(ur => ur.IdUsuario == user.IdUsuario && (ur.EsActivo ?? true))
+                .ThenInclude(r => r.RoleModuleOperations)
+                    .ThenInclude(rmo => rmo.ModuleOperation)
+                        .ThenInclude(mo => mo.Operation)
+            .Where(ur => ur.IdUsuario == user.IdUsuario && (ur.EsActivo ?? true) && ur.Role != null && (ur.Role.EsActivo ?? true))
             .ToListAsync();
 
-        // Aislamiento de Sistema: en DOSIER únicamente se gestionan y emiten roles curriculares del sistema (ID 6 / DOSIER_*)
-        userRoles = userRoles
-            .Where(ur => ur.Role != null && (
-                ur.Role.CodigoRol.StartsWith("DOSIER_") ||
-                ur.Role.RoleModuleOperations.Any(rmo => rmo.ModuleOperation?.Module?.Sistema?.Codigo == "DOSIER")))
-            .OrderBy(ur => ur.Role.CodigoRol switch
-            {
-                "DOSIER_ADMIN" => 1,
-                "DOSIER_VICERRECTOR" => 2,
-                "DOSIER_COORD_ACAD" => 3,
-                "DOSIER_COORD_CARRERA" => 4,
-                "DOSIER_DOCENTE" => 5,
-                _ => 99
-            })
+        // Aislamiento de Sistema: en DOSIER únicamente se emiten roles y permisos del sistema dosier
+        var userRoles = allActiveUserRoles
+            .Where(ur =>
+                DosierRoles.IsDosierRoleCode(ur.Role.CodigoRol) ||
+                ur.Role.RoleModuleOperations.Any(rmo =>
+                    (rmo.EsActivo ?? true)
+                    && rmo.ModuleOperation != null
+                    && (rmo.ModuleOperation.EsActivo ?? true)
+                    && rmo.ModuleOperation.Module != null
+                    && (rmo.ModuleOperation.Module.EsActivo ?? true)
+                    && rmo.ModuleOperation.Module.Sistema != null
+                    && string.Equals(rmo.ModuleOperation.Module.Sistema.Codigo, DosierRoles.SystemCode, StringComparison.OrdinalIgnoreCase)))
+            .GroupBy(ur => DosierRoles.Normalize(ur.Role.CodigoRol), StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First())
+            .OrderBy(ur => DosierRoles.GetHierarchyOrder(ur.Role.CodigoRol))
             .ToList();
 
         var permissions = userRoles
             .SelectMany(ur => ur.Role.RoleModuleOperations)
-            .Where(rmo => (rmo.EsActivo ?? true) && rmo.ModuleOperation != null && (rmo.ModuleOperation.EsActivo ?? true))
-            .Select(rmo => $"{rmo.ModuleOperation.Module.Nombre}:{rmo.ModuleOperation.Operation.NombreOperacion}".ToUpper())
+            .Where(rmo => (rmo.EsActivo ?? true)
+                && rmo.ModuleOperation != null
+                && (rmo.ModuleOperation.EsActivo ?? true)
+                && rmo.ModuleOperation.Module != null
+                && (rmo.ModuleOperation.Module.EsActivo ?? true)
+                && rmo.ModuleOperation.Module.Sistema != null
+                && string.Equals(rmo.ModuleOperation.Module.Sistema.Codigo, DosierRoles.SystemCode, StringComparison.OrdinalIgnoreCase)
+                && rmo.ModuleOperation.Operation != null)
+            .Select(rmo => $"{rmo.ModuleOperation.Module.Nombre}:{rmo.ModuleOperation.Operation.NombreOperacion}".ToLowerInvariant())
             .Distinct()
             .ToList();
 
@@ -372,19 +408,25 @@ public class AuthService : IAuthService
             await _context.SaveChangesAsync();
         }
 
-        var roleCodes = userRoles.Select(ur => ur.Role.CodigoRol).ToList();
-        var sistemas = await _context.RoleModuleOperations
-            .AsNoTracking()
-            .Include(rmo => rmo.Role)
-            .Include(rmo => rmo.ModuleOperation)
-                .ThenInclude(mo => mo.Module)
-                    .ThenInclude(m => m.Sistema)
-            .Where(rmo => rmo.EsActivo == true
-                       && roleCodes.Contains(rmo.Role.CodigoRol)
-                       && rmo.ModuleOperation.Module.Sistema != null)
-            .Select(rmo => rmo.ModuleOperation.Module.Sistema.Codigo)
-            .Distinct()
-            .ToListAsync();
+        var roleCodes = userRoles.Select(ur => DosierRoles.Normalize(ur.Role.CodigoRol)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        // Claim SSO de sistemas SIGAFI: refleja todos los sistemas donde el usuario posee permisos activos
+        var sistemas = allActiveUserRoles
+            .SelectMany(ur => ur.Role.RoleModuleOperations)
+            .Where(rmo => (rmo.EsActivo ?? true)
+                && rmo.ModuleOperation != null
+                && (rmo.ModuleOperation.EsActivo ?? true)
+                && rmo.ModuleOperation.Module != null
+                && (rmo.ModuleOperation.Module.EsActivo ?? true)
+                && rmo.ModuleOperation.Module.Sistema != null)
+            .Select(rmo => rmo.ModuleOperation.Module.Sistema.Codigo.ToLowerInvariant())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (roleCodes.Count > 0 && !sistemas.Contains(DosierRoles.SystemCode, StringComparer.OrdinalIgnoreCase))
+        {
+            sistemas.Add(DosierRoles.SystemCode);
+        }
 
         var systemsClaim = string.Join(",", sistemas);
 
@@ -411,9 +453,7 @@ public class AuthService : IAuthService
             RoleCodes = roleCodes,
             TipoUsuario = user.TablaSigafi,
             Permissions = permissions,
-            Administrador = roleCodes.Contains("DOSIER_ADMIN") ||
-                            (!string.IsNullOrEmpty(_superAdminCedula) && user.IdSigafi == _superAdminCedula) ||
-                            (!string.IsNullOrEmpty(_masterAdminId) && user.IdSigafi == _masterAdminId),
+            Administrador = roleCodes.Contains(DosierRoles.Admin, StringComparer.OrdinalIgnoreCase),
             Email = user.EmailInstitucional ?? "",
             Sistemas = systemsClaim,
             AceptoLopdp = hasAcceptedLopdp

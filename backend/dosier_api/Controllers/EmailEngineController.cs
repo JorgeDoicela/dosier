@@ -11,7 +11,7 @@ namespace dosier_api.Controllers
 {
     [ApiController]
     [Route("api/Admin/email-engine")]
-    [Authorize(Roles = "DOSIER_ADMIN,DOSIER_COORD_ACAD,DOSIER_VICERRECTOR,DOSIER_COORD_CARRERA")]
+    [Authorize(Roles = "dosier_admin,dosier_coord_acad,dosier_vicerrector,dosier_coord_carrera")]
     public class EmailEngineController : ControllerBase
     {
         private readonly IEmailEngineService _emailEngineService;
@@ -106,7 +106,7 @@ namespace dosier_api.Controllers
         }
 
         [HttpPost("templates")]
-        [Authorize(Roles = "DOSIER_ADMIN,DOSIER_COORD_ACAD,DOSIER_VICERRECTOR")]
+        [Authorize(Roles = "dosier_admin,dosier_coord_acad,dosier_vicerrector")]
         public async Task<IActionResult> CreateTemplate([FromBody] EmailTemplateDto template)
         {
             var created = await _emailEngineService.CreateTemplateAsync(template);
@@ -114,7 +114,7 @@ namespace dosier_api.Controllers
         }
 
         [HttpPut("templates/{id}")]
-        [Authorize(Roles = "DOSIER_ADMIN,DOSIER_COORD_ACAD,DOSIER_VICERRECTOR")]
+        [Authorize(Roles = "dosier_admin,dosier_coord_acad,dosier_vicerrector")]
         public async Task<IActionResult> UpdateTemplate(int id, [FromBody] EmailTemplateDto template)
         {
             if (id != template.IdEmailTemplate) return BadRequest("ID no coincide");
@@ -123,7 +123,7 @@ namespace dosier_api.Controllers
         }
 
         [HttpDelete("templates/{id}")]
-        [Authorize(Roles = "DOSIER_ADMIN")]
+        [Authorize(Roles = "dosier_admin")]
         public async Task<IActionResult> DeleteTemplate(int id)
         {
             await _emailEngineService.DeleteTemplateAsync(id);

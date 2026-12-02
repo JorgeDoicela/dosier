@@ -122,30 +122,30 @@ export const RoleRoute = ({ children, allowedRoles }: { children: React.ReactNod
     if (allowedRoles.includes('ANY')) return <>{children}</>;
 
     const effectiveRole = activeRole || (
-        isAdmin ? 'DOSIER_ADMIN' :
-        isVicerrector ? 'DOSIER_VICERRECTOR' :
-        isCoordAcad ? 'DOSIER_COORD_ACAD' :
-        isCoordCarrera ? 'DOSIER_COORD_CARRERA' :
-        isDocente ? 'DOSIER_DOCENTE' : ''
+        isAdmin ? 'dosier_admin' :
+        isVicerrector ? 'dosier_vicerrector' :
+        isCoordAcad ? 'dosier_coord_acad' :
+        isCoordCarrera ? 'dosier_coord_carrera' :
+        isDocente ? 'dosier_docente' : ''
     );
 
-    const isVicerrectorMode = effectiveRole === 'DOSIER_VICERRECTOR' || (isVicerrector && effectiveRole !== 'DOSIER_ADMIN');
+    const isVicerrectorMode = effectiveRole === 'dosier_vicerrector' || (isVicerrector && effectiveRole !== 'dosier_admin');
 
     // Regla institucional: El Vicerrector no participa en Salas Curriculares ni realiza documentos
-    if (isVicerrectorMode && !allowedRoles.includes('DOSIER_VICERRECTOR')) {
+    if (isVicerrectorMode && !allowedRoles.includes('dosier_vicerrector')) {
         return <Navigate to="/documentacion" replace />;
     }
 
-    if (isAdmin && effectiveRole === 'DOSIER_ADMIN') return <>{children}</>;
+    if (isAdmin && effectiveRole === 'dosier_admin') return <>{children}</>;
 
     if (allowedRoles.includes(effectiveRole)) return <>{children}</>;
 
     if (!isVicerrectorMode) {
-        if (roles.some(r => allowedRoles.map(a => a.toUpperCase()).includes(r.toUpperCase()))) return <>{children}</>;
-        if (isDocente && allowedRoles.includes('DOSIER_DOCENTE')) return <>{children}</>;
-        if (isCoordCarrera && allowedRoles.includes('DOSIER_COORD_CARRERA')) return <>{children}</>;
-        if (isCoordAcad && allowedRoles.includes('DOSIER_COORD_ACAD')) return <>{children}</>;
-        if (isVicerrector && allowedRoles.includes('DOSIER_VICERRECTOR')) return <>{children}</>;
+        if (roles.some(r => allowedRoles.map(a => a.toLowerCase()).includes(r.toLowerCase()))) return <>{children}</>;
+        if (isDocente && allowedRoles.includes('dosier_docente')) return <>{children}</>;
+        if (isCoordCarrera && allowedRoles.includes('dosier_coord_carrera')) return <>{children}</>;
+        if (isCoordAcad && allowedRoles.includes('dosier_coord_acad')) return <>{children}</>;
+        if (isVicerrector && allowedRoles.includes('dosier_vicerrector')) return <>{children}</>;
         if (isEstudiante && allowedRoles.includes('DOSIER_ESTUDIANTE')) return <>{children}</>;
     }
 
@@ -158,11 +158,11 @@ const AuthorRoute = ({ children }: { children: React.ReactNode }) => {
     if (!isAuthenticated) return <Navigate to="/login" replace />;
 
     const effectiveRole = activeRole || (
-        isAdmin ? 'DOSIER_ADMIN' :
-        isVicerrector ? 'DOSIER_VICERRECTOR' : ''
+        isAdmin ? 'dosier_admin' :
+        isVicerrector ? 'dosier_vicerrector' : ''
     );
 
-    const isVicerrectorMode = effectiveRole === 'DOSIER_VICERRECTOR' || (isVicerrector && effectiveRole !== 'DOSIER_ADMIN');
+    const isVicerrectorMode = effectiveRole === 'dosier_vicerrector' || (isVicerrector && effectiveRole !== 'dosier_admin');
 
     // El Vicerrector no realiza documentos: redirigir a la bandeja oficial de supervisión
     if (isVicerrectorMode) {
@@ -259,12 +259,12 @@ function App() {
                             <Route path="/settings" element={<RedirectPreserveSearch to="/configuracion" />} />
                             <Route path="/derechos-arco" element={<Navigate to="/dashboard" replace />} />
                             <Route path="/lopdp" element={<AdminRoute><LopdpAdminPage /></AdminRoute>} />
-                            <Route path="/analiticas" element={<RoleRoute allowedRoles={['DOSIER_ADMIN', 'DOSIER_COORD_CARRERA', 'DOSIER_COORD_ACAD', 'DOSIER_VICERRECTOR']}><AnalyticsPage /></RoleRoute>} />
+                            <Route path="/analiticas" element={<RoleRoute allowedRoles={['dosier_admin', 'dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector']}><AnalyticsPage /></RoleRoute>} />
                             <Route path="/notificaciones" element={<NotificationsPage />} />
-                            <Route path="/usuarios" element={<RoleRoute allowedRoles={['DOSIER_ADMIN', 'DOSIER_COORD_ACAD', 'DOSIER_VICERRECTOR']}><UsersPage /></RoleRoute>} />
+                            <Route path="/usuarios" element={<RoleRoute allowedRoles={['dosier_admin', 'dosier_coord_acad', 'dosier_vicerrector']}><UsersPage /></RoleRoute>} />
                             <Route path="/auditoria" element={<AdminRoute><AuditPage /></AdminRoute>} />
                             <Route path="/parametros-normativos" element={<Navigate to="/configuracion?tab=parametros" replace />} />
-                             <Route path="/emails" element={<RoleRoute allowedRoles={['DOSIER_ADMIN', 'DOSIER_COORD_ACAD', 'DOSIER_VICERRECTOR', 'DOSIER_COORD_CARRERA']}><EmailEnginePage /></RoleRoute>} />
+                             <Route path="/emails" element={<RoleRoute allowedRoles={['dosier_admin', 'dosier_coord_acad', 'dosier_vicerrector', 'dosier_coord_carrera']}><EmailEnginePage /></RoleRoute>} />
                              <Route path="/admin/documentos" element={<AdminRoute><DocumentMaintenancePage /></AdminRoute>} />
                              <Route path="/plantillas" element={<RoleRoute allowedRoles={['ANY']}><DocumentTemplatesPage /></RoleRoute>} />
                              <Route path="/formatos" element={<RedirectPreserveSearch to="/plantillas" />} />
@@ -289,17 +289,17 @@ function App() {
                             <Route path="/lopdp/admin" element={<Navigate to="/lopdp" replace />} />
                             
                             {/* Salas Curriculares Colegiadas (Exclusivo Docentes con sus Coordinadores de Carrera) */}
-                            <Route path="/salas-curriculares" element={<RoleRoute allowedRoles={['DOSIER_DOCENTE', 'DOSIER_COORD_CARRERA', 'DOSIER_ADMIN']}><SalaCarreraPage /></RoleRoute>} />
-                            <Route path="/salas-curriculares/:idCarrera" element={<RoleRoute allowedRoles={['DOSIER_DOCENTE', 'DOSIER_COORD_CARRERA', 'DOSIER_ADMIN']}><SalaCarreraPage /></RoleRoute>} />
-                            <Route path="/documentacion/carrera/:idCarrera/sala-curricular" element={<RoleRoute allowedRoles={['DOSIER_DOCENTE', 'DOSIER_COORD_CARRERA', 'DOSIER_ADMIN']}><SalaCarreraPage /></RoleRoute>} />
+                            <Route path="/salas-curriculares" element={<RoleRoute allowedRoles={['dosier_docente', 'dosier_coord_carrera', 'dosier_admin']}><SalaCarreraPage /></RoleRoute>} />
+                            <Route path="/salas-curriculares/:idCarrera" element={<RoleRoute allowedRoles={['dosier_docente', 'dosier_coord_carrera', 'dosier_admin']}><SalaCarreraPage /></RoleRoute>} />
+                            <Route path="/documentacion/carrera/:idCarrera/sala-curricular" element={<RoleRoute allowedRoles={['dosier_docente', 'dosier_coord_carrera', 'dosier_admin']}><SalaCarreraPage /></RoleRoute>} />
 
                             {/* Gestión Curricular de Carrera (Perfil de Egreso, RDAs, Matriz de Tributación y Resolución CES) */}
-                            <Route path="/gestion-carrera" element={<RoleRoute allowedRoles={['DOSIER_ADMIN', 'DOSIER_COORD_CARRERA', 'DOSIER_COORD_ACAD', 'DOSIER_VICERRECTOR']}><GestionCarreraPage /></RoleRoute>} />
+                            <Route path="/gestion-carrera" element={<RoleRoute allowedRoles={['dosier_admin', 'dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector']}><GestionCarreraPage /></RoleRoute>} />
                             
                             {/* Supervision Context (Admin, Coordinadores, Vicerrector) */}
-                            <Route path="/documentacion" element={<RoleRoute allowedRoles={['DOSIER_ADMIN', 'DOSIER_COORD_CARRERA', 'DOSIER_COORD_ACAD', 'DOSIER_VICERRECTOR']}><SupervisionCurricularPage /></RoleRoute>} />
+                            <Route path="/documentacion" element={<RoleRoute allowedRoles={['dosier_admin', 'dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector']}><SupervisionCurricularPage /></RoleRoute>} />
                             <Route path="/documentacion/workspace/:templateCode/:projectUuid" element={<ProtectedRoute><DocumentWorkspace /></ProtectedRoute>} />
-                            <Route path="/documentacion/monitoreo/:projectUuid" element={<RoleRoute allowedRoles={['DOSIER_ADMIN', 'DOSIER_COORD_CARRERA', 'DOSIER_COORD_ACAD', 'DOSIER_VICERRECTOR']}><MonitoreoCurricularPage /></RoleRoute>} />
+                            <Route path="/documentacion/monitoreo/:projectUuid" element={<RoleRoute allowedRoles={['dosier_admin', 'dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector']}><MonitoreoCurricularPage /></RoleRoute>} />
                             <Route path="/documentacion/revision-tecnica/:projectUuid" element={<RevisionCurricularPage />} />
                             
                             {/* Author / Docente Context */}

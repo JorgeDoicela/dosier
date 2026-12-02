@@ -192,7 +192,7 @@ public sealed class HelpVideosController : ControllerBase
             .Union(User.FindAll("roles").Select(c => c.Value));
 
         return roles.Any(r =>
-            r.Equals("DOSIER_ADMIN", StringComparison.OrdinalIgnoreCase) ||
+            r.Equals("dosier_admin", StringComparison.OrdinalIgnoreCase) ||
             r.Equals("ADMINISTRADOR", StringComparison.OrdinalIgnoreCase)) ||
             string.Equals(User.FindFirst("es_super_admin")?.Value, "true", StringComparison.OrdinalIgnoreCase);
     }
@@ -208,11 +208,11 @@ public sealed class HelpVideosController : ControllerBase
         foreach (var r in rawRoles)
         {
             var upper = r.Trim().ToUpperInvariant();
-            if (upper == "DOSIER_ADMIN" || upper == "ADMINISTRADOR") mapped.Add("admin");
-            else if (upper == "DOSIER_DOCENTE") mapped.Add("docente");
-            else if (upper == "DOSIER_COORD_CARRERA") mapped.Add("coord_carrera");
-            else if (upper == "DOSIER_COORD_ACAD") mapped.Add("coord_acad");
-            else if (upper == "DOSIER_VICERRECTOR") mapped.Add("vicerrector");
+            if (upper == "dosier_admin" || upper == "ADMINISTRADOR") mapped.Add("admin");
+            else if (upper == "dosier_docente") mapped.Add("docente");
+            else if (upper == "dosier_coord_carrera") mapped.Add("coord_carrera");
+            else if (upper == "dosier_coord_acad") mapped.Add("coord_acad");
+            else if (upper == "dosier_vicerrector") mapped.Add("vicerrector");
         }
 
         if (string.Equals(User.FindFirst("es_super_admin")?.Value, "true", StringComparison.OrdinalIgnoreCase))

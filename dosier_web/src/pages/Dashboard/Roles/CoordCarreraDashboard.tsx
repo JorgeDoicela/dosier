@@ -69,9 +69,9 @@ export const CoordCarreraDashboard: React.FC = () => {
 
     const esSuperAutoridad = useMemo(() => {
         return !!(user?.administrador || 
-            user?.roles?.includes('DOSIER_ADMIN') || 
-            user?.roles?.includes('DOSIER_VICERRECTOR') || 
-            user?.roles?.includes('DOSIER_COORD_ACAD'));
+            user?.roles?.includes('dosier_admin') || 
+            user?.roles?.includes('dosier_vicerrector') || 
+            user?.roles?.includes('dosier_coord_acad'));
     }, [user]);
 
     // Cargar catálogos iniciales
@@ -153,12 +153,12 @@ export const CoordCarreraDashboard: React.FC = () => {
     }, [user]);
 
     const metrics = useMemo(() => {
-        return getPeaMetricsForRole(peas, 'DOSIER_COORD_CARRERA', user);
+        return getPeaMetricsForRole(peas, 'dosier_coord_carrera', user);
     }, [peas, user]);
 
     const pendientesCount = metrics.pendientes;
     const pendientesRevision = useMemo(() => {
-        return peas.filter(p => isPeaPendienteParaRol(p.estado, 'DOSIER_COORD_CARRERA'));
+        return peas.filter(p => isPeaPendienteParaRol(p.estado, 'dosier_coord_carrera'));
     }, [peas]);
     const misMaterias = useMemo(() => {
         return peas.filter(p => isPeaPropio(p, user));
@@ -191,7 +191,7 @@ export const CoordCarreraDashboard: React.FC = () => {
             const matchesTab = filterTab === 'todos'
                 ? true
                 : filterTab === 'pendientes'
-                    ? isPeaPendienteParaRol(p.estado, 'DOSIER_COORD_CARRERA')
+                    ? isPeaPendienteParaRol(p.estado, 'dosier_coord_carrera')
                     : isPeaPropio(p, user);
 
             const matchesSearch = search === '' ||
@@ -208,7 +208,7 @@ export const CoordCarreraDashboard: React.FC = () => {
     // Navegación inteligente centralizada (editor si es propia vs mesa de revisión técnica)
     const handleAbrirRevision = (p: PeaBandejaItemDto) => {
         recordRecentSubjectOpen({ uuid: p.uuid, id_pea: p.id_pea });
-        const nav = getPeaNavegacion(p, user, 'DOSIER_COORD_CARRERA');
+        const nav = getPeaNavegacion(p, user, 'dosier_coord_carrera');
         navigate(nav.url);
     };
 

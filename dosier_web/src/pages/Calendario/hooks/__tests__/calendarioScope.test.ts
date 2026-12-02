@@ -51,13 +51,13 @@ describe('calendarioService — alcance personal, carrera e institucional', () =
             estado: 'EnProgreso',
             alertaDias: 2,
             recurrenciaAnual: false,
-            rolesVisibles: 'DOSIER_DOCENTE',
+            rolesVisibles: 'dosier_docente',
             idCarrera: 5,
         });
 
         expect(payload.es_privado).toBe(false);
         expect(payload.id_carrera).toBe(5);
-        expect(payload.roles_visibles).toBe('DOSIER_DOCENTE');
+        expect(payload.roles_visibles).toBe('dosier_docente');
         expect(payload.alerta_dias).toBe(2);
     });
 

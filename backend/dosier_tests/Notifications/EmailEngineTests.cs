@@ -243,14 +243,14 @@ namespace dosier_tests.Notifications
             {
                 UserId = 50,
                 Identifier = "1710000001",
-                Roles = new List<string> { "DOSIER_COORD_CARRERA" }
+                Roles = new List<string> { "dosier_coord_carrera" }
             });
 
             Assert.False(scope.IsGlobalScope);
             Assert.False(scope.CanManageTemplates);
             Assert.False(scope.CanDeleteTemplates);
             Assert.False(scope.CanViewAllHistory);
-            Assert.Equal(new[] { "DOSIER_DOCENTE" }, scope.AllowedBroadcastRoles);
+            Assert.Equal(new[] { "dosier_docente" }, scope.AllowedBroadcastRoles);
             Assert.Equal(new[] { 10 }, scope.AllowedCarreraIds);
         }
 
@@ -311,14 +311,14 @@ namespace dosier_tests.Notifications
             {
                 UserId = 50,
                 Identifier = "1710000001",
-                Roles = new List<string> { "DOSIER_COORD_CARRERA" }
+                Roles = new List<string> { "dosier_coord_carrera" }
             };
 
             // 1. Bloquear difusión a rol superior
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
                 sender.SendTemplatedEmailAsync(new EmailSendRequest
                 {
-                    TargetRole = "DOSIER_VICERRECTOR",
+                    TargetRole = "dosier_vicerrector",
                     TargetCarreraId = 10,
                     CustomSubject = "Test",
                     CustomBody = "<p>Test</p>"
@@ -328,7 +328,7 @@ namespace dosier_tests.Notifications
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
                 sender.SendTemplatedEmailAsync(new EmailSendRequest
                 {
-                    TargetRole = "DOSIER_DOCENTE",
+                    TargetRole = "dosier_docente",
                     TargetCarreraId = 20,
                     CustomSubject = "Test",
                     CustomBody = "<p>Test</p>"
@@ -338,7 +338,7 @@ namespace dosier_tests.Notifications
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
                 sender.SendTemplatedEmailAsync(new EmailSendRequest
                 {
-                    TargetRole = "DOSIER_DOCENTE",
+                    TargetRole = "dosier_docente",
                     TargetCarreraId = 10,
                     EntityType = "PEA",
                     EntityUuid = "pea-otra-carrera",
@@ -361,7 +361,7 @@ namespace dosier_tests.Notifications
                     Cuerpo = "<p>A</p>",
                     Estado = "Enviado",
                     FechaEnvio = DateTime.UtcNow,
-                    MetadataJson = "{\"senderUserId\":5,\"senderRole\":\"DOSIER_COORD_CARRERA\"}"
+                    MetadataJson = "{\"senderUserId\":5,\"senderRole\":\"dosier_coord_carrera\"}"
                 },
                 new DocEmailHistorial
                 {
@@ -371,7 +371,7 @@ namespace dosier_tests.Notifications
                     Cuerpo = "<p>B</p>",
                     Estado = "Enviado",
                     FechaEnvio = DateTime.UtcNow,
-                    MetadataJson = "{\"senderUserId\":50,\"senderRole\":\"DOSIER_COORD_CARRERA\"}"
+                    MetadataJson = "{\"senderUserId\":50,\"senderRole\":\"dosier_coord_carrera\"}"
                 },
                 new DocEmailHistorial
                 {
@@ -455,7 +455,7 @@ namespace dosier_tests.Notifications
             var adminActor = new EmailActorContext
             {
                 UserId = 1,
-                Roles = new List<string> { "DOSIER_ADMIN" }
+                Roles = new List<string> { "dosier_admin" }
             };
 
             var scope = await sender.GetScopeAsync(adminActor);
@@ -543,7 +543,7 @@ namespace dosier_tests.Notifications
             {
                 TargetPeaEstado = "Observado",
                 TargetPeriodoId = "ABR2026"
-            }, new EmailActorContext { UserId = 1, Roles = new List<string> { "DOSIER_ADMIN" } });
+            }, new EmailActorContext { UserId = 1, Roles = new List<string> { "dosier_admin" } });
 
             Assert.Equal(1, preview.TotalRecipients);
             Assert.Equal("observado@istpet.edu.ec", preview.Sample[0].Email);

@@ -132,14 +132,18 @@ namespace dosier_infrastructure.Common.Notifications
 
         public async Task NotifyByRoleCodesAsync(string title, string body, IEnumerable<string> roleCodes, string? url = null, Dictionary<string, string>? extraData = null, int? excludeUserId = null)
         {
-            var roleCodesList = roleCodes.ToList();
+            var roleCodesList = roleCodes
+                .Where(r => !string.IsNullOrWhiteSpace(r))
+                .Select(r => r.Trim().ToLowerInvariant())
+                .Distinct()
+                .ToList();
 
             _logger.LogInformation("Iniciando NotifyByRoleCodes: {Title} (Roles: {Roles}, ExcludeUserId: {ExcludeUserId})", title, string.Join(", ", roleCodesList), excludeUserId?.ToString() ?? "Ninguno");
 
             var query = _context.UserRoles
                 .Include(ur => ur.User)
                 .Include(ur => ur.Role)
-                .Where(ur => roleCodesList.Contains(ur.Role.CodigoRol) && (ur.EsActivo ?? true))
+                .Where(ur => ur.Role != null && (ur.Role.EsActivo ?? true) && roleCodesList.Contains(ur.Role.CodigoRol.ToLower()) && (ur.EsActivo ?? true))
                 .Where(ur => ur.User != null && ur.User.Activo);
 
             if (excludeUserId.HasValue)

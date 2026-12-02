@@ -57,6 +57,8 @@ services:
       - FrontendUrl=${FRONTEND_URL:-https://staging-dosier.doicela.dev}
       - Security__SuperAdminCedula=${SECURITY_SUPER_ADMIN_CEDULA}
       - Security__MasterAdminId=${SECURITY_MASTER_ADMIN_ID}
+      - Authentication__Microsoft__ClientId=${MICROSOFT_CLIENT_ID:-}
+      - Authentication__Microsoft__TenantId=${MICROSOFT_TENANT_ID:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     env_file:
@@ -86,6 +88,9 @@ services:
     build:
       context: ./dosier_web
       dockerfile: Dockerfile
+      args:
+        VITE_MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+        VITE_MICROSOFT_TENANT_ID: ${MICROSOFT_TENANT_ID:-}
     container_name: dosier-web
     restart: unless-stopped
     ports:

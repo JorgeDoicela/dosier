@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
+using dosier_domain.Identity.Enums;
 using dosier_infrastructure.data.models;
 
 namespace dosier_infrastructure.Security;
@@ -18,29 +19,43 @@ public class PermissionHandler : AuthorizationHandler<PermissionRequirement>
 
     protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, PermissionRequirement requirement)
     {
-        if (context.User == null) return;
+        if (context.User?.Identity?.IsAuthenticated != true) return;
 
-        var username = context.User.Identity?.Name ?? 
-                      context.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        // Identificador canónico: id_usuario (numérico) o IdSigafi (NameIdentifier / sub). Nunca Identity.Name (NombreCompleto).
+        var idUsuarioClaim = context.User.FindFirst("id_usuario")?.Value;
+        int.TryParse(idUsuarioClaim, out var idUsuario);
 
-        if (string.IsNullOrEmpty(username)) return;
+        var idSigafi = context.User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                    ?? context.User.FindFirst("sub")?.Value;
 
-        // Validar Permiso Modular: Buscamos si existe la relación modular para el usuario
-        var hasPermission = await _context.UserRoles
-            .Include(ur => ur.User)
-            .Include(ur => ur.Role)
-                .ThenInclude(r => r.RoleModuleOperations)
-                    .ThenInclude(rmo => rmo.ModuleOperation)
-                        .ThenInclude(mo => mo.Module)
-            .Include(ur => ur.Role)
-                .ThenInclude(r => r.RoleModuleOperations)
-                    .ThenInclude(rmo => rmo.ModuleOperation)
-                        .ThenInclude(mo => mo.Operation)
-            .Where(ur => ur.User.IdSigafi == username && (ur.EsActivo ?? true))
+        if (idUsuario <= 0 && string.IsNullOrWhiteSpace(idSigafi)) return;
+
+        var targetPermission = requirement.Permission.Trim().ToLowerInvariant();
+
+        // Validar permiso modular estrictamente aislado al sistema dosier y con todas las relaciones activas
+        var query = _context.UserRoles.AsNoTracking()
+            .Where(ur => ur.User != null
+                && ur.User.Activo
+                && (ur.EsActivo ?? true)
+                && ur.Role != null
+                && (ur.Role.EsActivo ?? true));
+
+        query = idUsuario > 0
+            ? query.Where(ur => ur.IdUsuario == idUsuario)
+            : query.Where(ur => ur.User.IdSigafi == idSigafi);
+
+        var hasPermission = await query
             .SelectMany(ur => ur.Role.RoleModuleOperations)
-            .Where(rmo => (rmo.EsActivo ?? true) && rmo.ModuleOperation != null && (rmo.ModuleOperation.EsActivo ?? true))
-            .AnyAsync(rmo => 
-                (rmo.ModuleOperation.Module.Nombre + ":" + rmo.ModuleOperation.Operation.NombreOperacion).ToUpper() == requirement.Permission.ToUpper());
+            .Where(rmo => (rmo.EsActivo ?? true)
+                && rmo.ModuleOperation != null
+                && (rmo.ModuleOperation.EsActivo ?? true)
+                && rmo.ModuleOperation.Module != null
+                && (rmo.ModuleOperation.Module.EsActivo ?? true)
+                && rmo.ModuleOperation.Module.Sistema != null
+                && rmo.ModuleOperation.Module.Sistema.Codigo.ToLower() == DosierRoles.SystemCode
+                && rmo.ModuleOperation.Operation != null)
+            .AnyAsync(rmo =>
+                (rmo.ModuleOperation.Module.Nombre + ":" + rmo.ModuleOperation.Operation.NombreOperacion).ToLower() == targetPermission);
 
         if (hasPermission)
         {

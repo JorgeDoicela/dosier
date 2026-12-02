@@ -181,7 +181,7 @@ namespace dosier_api.Controllers
         public async Task<IActionResult> GetTemplates()
         {
             var templates = await _documentEngine.GetAvailableTemplatesAsync();
-            bool isAdmin = User.IsInRole("DOSIER_ADMIN") ||
+            bool isAdmin = User.IsInRole("dosier_admin") ||
                            User.IsInRole("ADMIN") ||
                            User.FindFirst("es_admin")?.Value == "true" ||
                            User.FindFirst("administrador")?.Value == "true";

@@ -28,14 +28,14 @@ flowchart TD
 ### 2.1. Autenticación Local y Aprovisionamiento JIT (Just-In-Time)
 
 * **Just-In-Time (JIT) Provisioning Docente:**
-  * Cuando un docente ingresa con su cédula o correo institucional por primera vez, `AuthService` valida las credenciales contra la nómina en `profesores` de `sigafi_es`. Si son válidas, aprovisiona de forma transparente su registro en `usuarios` y le asigna el rol `DOSIER_DOCENTE` en el sistema RBAC institucional.
+  * Cuando un docente ingresa con su cédula o correo institucional por primera vez, `AuthService` valida las credenciales contra la nómina en `profesores` de `sigafi_es`. Si son válidas, aprovisiona de forma transparente su registro en `usuarios` y le asigna el rol `dosier_docente` en el sistema RBAC institucional.
 * **Aprovisionamiento de Autoridades Curriculares (`doc_autoridades_curriculares`):**
   * Durante la sincronización de roles en `RbacService.SynchronizeUserRolesAsync`, el sistema consulta las designaciones oficiales activas del usuario:
-    * `VICERRECTOR`: Asigna automáticamente el rol institucional `DOSIER_VICERRECTOR` con privilegios de legalización final y sellado oficial.
-    * `COORD_ACADEMICO`: Asigna el rol institucional `DOSIER_COORD_ACAD` para emisión de avales académicos y auditoría pedagógica.
-    * `COORD_CARRERA`: Asigna el rol `DOSIER_COORD_CARRERA` y vincula la supervisión del PEA y la bandeja curricular a las carreras bajo su coordinación (`idCarrera`).
-* **Superadministrador y Administrador Maestro (`Security:SuperAdminCedula` y `Security:MasterAdminId`):**
-  * Si la cédula o identificador del usuario coincide con las identidades declaradas en la configuración institucional (`appsettings.json` o variables de entorno), `RbacService` asegura automáticamente el rol curricular máximo **`DOSIER_ADMIN`** de forma determinista e idempotente en `rbac_usuario_rol`, garantizando privilegios completos de administración independientemente del entorno (Staging local o AWS Producción).
+    * `VICERRECTOR`: Asigna automáticamente el rol institucional `dosier_vicerrector` con privilegios de legalización final y sellado oficial.
+    * `COORD_ACADEMICO`: Asigna el rol institucional `dosier_coord_acad` para emisión de avales académicos y auditoría pedagógica.
+    * `COORD_CARRERA`: Asigna el rol `dosier_coord_carrera` y vincula la supervisión del PEA y la bandeja curricular a las carreras bajo su coordinación (`idCarrera`).
+* **Administración RBAC Estándar SIGAFI (`dosier_admin`):**
+  * Siguiendo la convención oficial de los demás sistemas de SIGAFI (`grecuh_admin`, `bien_admin`, `gacad_admin`, `gadmi_admin`, `bita_admin`), la condición de administrador en DOSIER se gobierna exclusivamente mediante la asignación activa del rol `dosier_admin` en `rbac_usuario_rol` (gestionable desde GADMI o SQL de producción), sin quemar cédulas personales en los scripts DDL y sin depender ni mutar la columna global `usuarios.administrador`. Los parámetros opcionales `Security:SuperAdminCedula` y `Security:MasterAdminId` permanecen vacíos por defecto en producción y solo actúan como mecanismo de bootstrap si se configuran explícitamente en el entorno.
 * **Protección contra Fuerza Bruta y Bloqueo Temporal:**
   * Ante intentos fallidos consecutivos de inicio de sesión, `AuthService` bloquea temporalmente la cuenta retornando HTTP 423 Locked con la estructura `LoginBlockedResponse`:
     ```json
@@ -51,15 +51,15 @@ flowchart TD
   {
     "id_referencia": "1712345678",
     "nombre_completo": "ING. JUAN PÉREZ",
-    "role": "DOSIER_DOCENTE",
-    "roles": ["DOSIER_DOCENTE"],
-    "role_codes": ["DOSIER_DOCENTE"],
+    "role": "Docente DOSIER",
+    "roles": ["Docente DOSIER"],
+    "role_codes": ["dosier_docente"],
     "tipo_usuario": "profesor",
-    "permissions": ["PEA:VER", "PEA:CREAR", "PEA:EDITAR", "PEA:COWORK"],
+    "permissions": ["pea:ver", "pea:crear", "pea:editar", "pea:cowork"],
     "token": "eyJhbGciOiJIUzI1Ni...",
     "refresh_token": "a8f3c7e2...",
     "email": "juan.perez@traversari.edu.ec",
-    "sistemas": "6",
+    "sistemas": "dosier",
     "administrador": false,
     "id_usuario": 142,
     "user_uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
@@ -70,8 +70,13 @@ flowchart TD
 
 ### 2.2. Single Sign-On (SSO) Microsoft 365 / Entra ID
 * **Servicio:** `MicrosoftAuthService` en `dosier_infrastructure/Security/`.
-* **Mecanismo:** El cliente React autentica al usuario contra Microsoft Identity Platform (MSAL) y transmite el `id_token` mediante `POST /api/auth/microsoft-login`.
-* **Validación Backend:** El servidor valida la firma del token OpenID Connect contra las claves públicas institucionales de Microsoft, verifica el *Audience* (ClientID institucional) y mapea o aprovisiona la cuenta del docente en DOSIER con su correo `@traversari.edu.ec`.
+* **Mecanismo Frontend:** El cliente React (`Login.tsx` y `MicrosoftCallback.tsx`) redirige a Microsoft Identity Platform (`https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize` con `response_type=id_token` y `response_mode=fragment`), genera `state` y `nonce` criptográficos en `sessionStorage`, los valida al recibir el callback en `/auth/microsoft-callback`, limpia el fragmento de la URL y transmite el payload `{ "id_token": "<JWT>" }` mediante `POST /api/auth/microsoft-login`.
+* **Validación Backend:** `MicrosoftAuthService` obtiene y cachea los metadatos OpenID Connect (JWKS) por tenant, valida criptográficamente firma, vigencia, audiencia (`Authentication:Microsoft:ClientId`) y emisor (`Authentication:Microsoft:TenantId` en modo single-tenant), bloquea cuentas `alumno` sin rol `dosier_*` activo ni designación docente/autoridad (permitiendo administradores o autoridades con `tablaSigafi = 'alumno'` y rol `dosier_*` activo en `rbac_usuario_rol`), y mapea o aprovisiona (JIT) la cuenta del docente en DOSIER.
+* **Variables Requeridas:**
+  * Backend: `Authentication:Microsoft:ClientId` (`Authentication__Microsoft__ClientId`) y `Authentication:Microsoft:TenantId` (`Authentication__Microsoft__TenantId`, por defecto `common`).
+  * Frontend (en tiempo de compilación Vite): `VITE_MICROSOFT_CLIENT_ID` y `VITE_MICROSOFT_TENANT_ID`.
+  * En Azure App Registration debe registrarse `<ORIGEN>/auth/microsoft-callback` como Redirect URI y habilitar **ID tokens (used for implicit and hybrid flows)**.
+* **Protección de Modo Simulado:** El prefijo de pruebas locales `mock-email:` queda restringido estrictamente al entorno `Development` (`IHostEnvironment.IsDevelopment()` en backend e `import.meta.env.DEV` en frontend) y es rechazado con evento de auditoría `LOGIN_DENIED` en Staging y Producción.
 
 ### 2.3. Gestión y Recuperación Universal de Contraseñas
 Administrado por `PasswordRecoveryService`:
@@ -84,7 +89,7 @@ Administrado por `PasswordRecoveryService`:
 
 ## 3. Modelo de Control de Acceso Basado en Roles Curriculares (RBAC)
 
-DOSIER implementa un modelo de autorización relacional registrado en las tablas `rbac_*` de `sigafi_es`, correspondiente al subsistema institucional con **`id_sistema = 6`** (`DOSIER`):
+DOSIER implementa un modelo de autorización relacional registrado en las tablas `rbac_*` de `sigafi_es`, correspondiente al subsistema institucional **`dosier`** (convención SIGAFI en minúsculas `snake_case`, alineada con `grecuh`, `bien`, `gacad`, `gadmi` y `bita`):
 
 ```mermaid
 classDiagram
@@ -118,15 +123,15 @@ classDiagram
     Module "1" --> "*" Operation : rbac_modulos_operaciones
 ```
 
-### 3.1. Roles Curriculares Oficiales del Sistema (Sistema ID 6)
+### 3.1. Roles Curriculares Oficiales del Sistema (`dosier`)
 
 | Código de Rol | Denominación Institucional | Jerarquía | Módulos y Operaciones Habilitadas |
 | :--- | :--- | :---: | :--- |
-| **`DOSIER_ADMIN`** | Administrador DOSIER | **5** | Control total sobre los 4 módulos: `PEA`, `GOBERNANZA_CURRICULAR`, `AUDITORIA_CACES`, `CONFIGURACION` (16 permisos). |
-| **`DOSIER_VICERRECTOR`** | Vicerrectorado Académico | **4** | Máxima autoridad de legalización: aprobación final y sellado oficial (`PEA:VER`, `PEA:OBSERVAR`, `PEA:APROBAR`, `PEA:EXPORTAR_PDF`), gestión de normativas, auditoría y configuración (10 permisos). |
-| **`DOSIER_COORD_ACAD`** | Coordinación Académica | **3** | Revisión metodológica y cuadre horario (`PEA:VER`, `PEA:OBSERVAR`, `PEA:AVALAR_ACADEMICO`, `PEA:EXPORTAR_PDF`), gestión de normativas, auditoría y reportes CACES (9 permisos). |
-| **`DOSIER_COORD_CARRERA`** | Coordinación de Carrera | **2** | Revisión de coherencia curricular disciplinar (`PEA:VER`, `PEA:OBSERVAR`, `PEA:AVALAR_CARRERA`, `PEA:EXPORTAR_PDF`), perfiles de egreso y cobertura CACES (8 permisos). |
-| **`DOSIER_DOCENTE`** | Docente Elaborador | **1** | Elaboración, co-redacción y subsanación de PEAs asignados (`PEA:VER`, `PEA:CREAR`, `PEA:EDITAR`, `PEA:COWORK`, `PEA:SUBSANAR`, `PEA:EXPORTAR_PDF`), consulta de normativas (8 permisos). |
+| **`dosier_admin`** | Administrador DOSIER | **5** | Control total sobre los 4 módulos: `pea`, `gobernanza_curricular`, `auditoria_caces`, `configuracion` (16 permisos). |
+| **`dosier_vicerrector`** | Vicerrectorado Académico DOSIER | **4** | Máxima autoridad de legalización: aprobación final y sellado oficial (`pea:ver`, `pea:observar`, `pea:aprobar`, `pea:exportar_pdf`), gestión de normativas, auditoría y configuración (10 permisos). |
+| **`dosier_coord_acad`** | Coordinación Académica DOSIER | **3** | Revisión metodológica y cuadre horario (`pea:ver`, `pea:observar`, `pea:avalar_academico`, `pea:exportar_pdf`), gestión de normativas, auditoría y reportes CACES (9 permisos). |
+| **`dosier_coord_carrera`** | Coordinador de Carrera DOSIER | **2** | Revisión de coherencia curricular disciplinar (`pea:ver`, `pea:observar`, `pea:avalar_carrera`, `pea:exportar_pdf`), perfiles de egreso y cobertura CACES (8 permisos). |
+| **`dosier_docente`** | Docente DOSIER | **1** | Elaboración, co-redacción y subsanación de PEAs asignados (`pea:ver`, `pea:crear`, `pea:editar`, `pea:cowork`, `pea:subsanar`, `pea:exportar_pdf`), consulta de normativas (8 permisos). |
 
 ---
 
@@ -143,28 +148,28 @@ namespace dosier_domain.Identity.Enums;
 public static class Permissions
 {
     // Módulo de Elaboración y Gestión del PEA (10 permisos)
-    public const string PeaVer = "PEA:VER";
-    public const string PeaCrear = "PEA:CREAR";
-    public const string PeaEditar = "PEA:EDITAR";
-    public const string PeaCowork = "PEA:COWORK";
-    public const string PeaObservar = "PEA:OBSERVAR";
-    public const string PeaSubsanar = "PEA:SUBSANAR";
-    public const string PeaAvalCarrera = "PEA:AVALAR_CARRERA";
-    public const string PeaAvalAcademico = "PEA:AVALAR_ACADEMICO";
-    public const string PeaAprobar = "PEA:APROBAR";
-    public const string PeaExportarPdf = "PEA:EXPORTAR_PDF";
+    public const string PeaVer = "pea:ver";
+    public const string PeaCrear = "pea:crear";
+    public const string PeaEditar = "pea:editar";
+    public const string PeaCowork = "pea:cowork";
+    public const string PeaObservar = "pea:observar";
+    public const string PeaSubsanar = "pea:subsanar";
+    public const string PeaAvalCarrera = "pea:avalar_carrera";
+    public const string PeaAvalAcademico = "pea:avalar_academico";
+    public const string PeaAprobar = "pea:aprobar";
+    public const string PeaExportarPdf = "pea:exportar_pdf";
 
     // Módulo de Gobernanza y Antecedentes Curriculares (2 permisos)
-    public const string GobernanzaVer = "GOBERNANZA_CURRICULAR:VER";
-    public const string GobernanzaGestionar = "GOBERNANZA_CURRICULAR:GESTIONAR";
+    public const string GobernanzaVer = "gobernanza_curricular:ver";
+    public const string GobernanzaGestionar = "gobernanza_curricular:gestionar";
 
     // Módulo de Auditoría y Acreditación CACES (2 permisos)
-    public const string AuditoriaVer = "AUDITORIA_CACES:VER-AUDITORIA";
-    public const string AuditoriaReportes = "AUDITORIA_CACES:REPORTES";
+    public const string AuditoriaVer = "auditoria_caces:ver-auditoria";
+    public const string AuditoriaReportes = "auditoria_caces:reportes";
 
     // Módulo de Configuración del Sistema (2 permisos)
-    public const string ConfiguracionVer = "CONFIGURACION:VER";
-    public const string ConfiguracionEditar = "CONFIGURACION:EDITAR";
+    public const string ConfiguracionVer = "configuracion:ver";
+    public const string ConfiguracionEditar = "configuracion:editar";
 }
 ```
 
@@ -192,13 +197,16 @@ builder.Services.AddAuthorization(options =>
 
 ---
 
-## 5. Desacoplamiento de Banderas Legacy y Resolución de Contratos
+## 5. Desacoplamiento de Banderas Legacy y Aislamiento Multi-Sistema en `sigafi_es`
 
-1. **Neutralización del Flag Legacy `usuarios.administrador`:**
-   * En la base de datos histórica `sigafi_es`, el campo `administrador = 1` en `usuarios` contenía asignaciones pertenecientes a otros contextos operativos (personal de TICS o Bienestar).
-   * Se eliminó el bypass que concedía `DOSIER_ADMIN` por la simple presencia de dicho flag. En su lugar, el rol administrativo se reserva exclusivamente a las identidades designadas por configuración institucional (`Security:SuperAdminCedula` y `Security:MasterAdminId`) o a asignaciones explícitas en `rbac_usuario_rol`.
-2. **Aislamiento Estricto de Roles:**
-   * La base de datos `sigafi_es` contiene roles compartidos de otros sistemas institucionales (DIITRA, GRECUH, GACAD). `AuthService` en `GetAuthResponseAsync` aplica un filtro de aislamiento estricto que restringe los claims emitidos en el JWT exclusivamente a los roles oficiales de DOSIER (`ur.Role.CodigoRol.StartsWith("DOSIER_")` o asociados al sistema ID 6), garantizando que ningún rol ajeno contamine la sesión.
+1. **Inmutabilidad y Neutralización del Flag Global `usuarios.administrador` y `usuarios.tablaSigafi`:**
+   * En la base de datos compartida `sigafi_es` conviven múltiples sistemas institucionales (`grecuh`, `bien`, `gacad`, `gadmi`, `bita`, `dosier`, `titul`, `bolsa_empleo`, `DIITRA`). La columna `usuarios.administrador` pertenece a otros contextos de SIGAFI.
+   * DOSIER **no modifica** `usuarios.administrador` ni `usuarios.tablaSigafi` durante la sincronización de roles o revocaciones, y **no utiliza** `usuarios.administrador` como sustituto de `dosier_admin`. La condición de administrador en DOSIER se determina exclusivamente por la presencia activa del rol `dosier_admin` en `rbac_usuario_rol`, siguiendo exactamente el patrón de `grecuh_admin`, `bien_admin`, `gacad_admin`, `gadmi_admin` y `bita_admin`.
+2. **Aislamiento Estricto y Convención en Minúsculas del Sistema `dosier`:**
+   * `AuthService`, `AdminService`, `RbacService`, `MicrosoftAuthService` y `PermissionHandler` utilizan la fuente única de verdad `DosierRoles` (`dosier`, prefijo `dosier_`) y filtran todas las consultas, asignaciones, revocaciones y evaluaciones PBAC estrictamente al sistema `dosier` de forma insensible a mayúsculas/minúsculas, verificando estado activo en usuario, asignación (`rbac_usuario_rol`), rol (`rbac_rol`), relación rol-permiso (`rbac_rol_modulo_operacion`), módulo-operación (`rbac_modulos_operaciones`) y módulo (`rbac_modulos`).
+   * `AdminService.AssignRoleAsync` y `RevokeRoleAsync` rechazan modificar roles de otros sistemas y priorizan coincidencia exacta por `codigo_rol` dentro de DOSIER para evitar colisiones de nombres homónimos (por ejemplo, `Docente` en GACAD vs `Docente DOSIER` / `dosier_docente`).
+   * El script `scripts/base_datos/04_seguridad_rbac_roles_curriculares.sql` resuelve `@idSistemaDosier` exclusivamente por `codigo = 'dosier'` (sin sobreescribir IDs ocupados por otros sistemas en producción), migra roles y operaciones de DOSIER in-place a minúsculas preservando `rbac_usuario_rol` y no quema cédulas personales como administradores.
+   * Debido a que `rbac_usuario_rol` en `sigafi_es` no define restricción única sobre `(idUsuario, idRol)`, tanto `RbacService` como `AdminService` reactivan filas inactivas existentes en lugar de insertar duplicados y desactivan todas las filas activas al revocar.
 3. **Segregación de Personal y Resolución Curricular de Contratos:**
    * En `AdminService.GetUsersAsync`, la partición entre personal `DOCENTE` y `ADMINISTRATIVO` evalúa los departamentos institucionales (`DOCENCIA` y `ACADEMIA`), asignaciones en `asignaciones_profesores`, actividades curriculares y autoridades vigentes.
    * Para usuarios con relaciones contractuales mixtas, el sistema prioriza en `AdminService` y en `SignatureProfileSubservice` los contratos vigentes de `DOCENCIA` / `ACADEMIA` con cargo docente por sobre cargos técnicos o secundarios, asegurando la consistencia de sus credenciales pedagógicas y pies de firma oficial.
@@ -211,10 +219,10 @@ En `PeaService.FirmarPeaAsync`, `AgregarObservacionAsync` y `SubsanarObservacion
 
 | Transición / Operación | Estado Previo | Estado Resultante | Rol Curricular Requerido | Endpoint de API |
 | :--- | :--- | :--- | :--- | :--- |
-| **Firma Elaboración** | `Borrador` / `Corregido` | `EnRevision` | `DOSIER_DOCENTE` (o `DOSIER_ADMIN`) | `POST /api/pea/{id}/firmar` o `POST /api/pea/uuid/{uuid}/firmar` |
-| **Aval Curricular de Carrera** | `EnRevision` | `RevisadoCoord` | `DOSIER_COORD_CARRERA` (o `DOSIER_ADMIN`) | `POST /api/pea/{id}/firmar` o `POST /api/pea/uuid/{uuid}/firmar` |
-| **Aval Metodológico Académico** | `RevisadoCoord` | `RevisadoAcad` | `DOSIER_COORD_ACAD` (o `DOSIER_ADMIN`) | `POST /api/pea/{id}/firmar` o `POST /api/pea/uuid/{uuid}/firmar` |
-| **Aprobación y Legalización Final** | `RevisadoAcad` | `Aprobado` | `DOSIER_VICERRECTOR` (o `DOSIER_ADMIN`) | `POST /api/pea/{id}/firmar` o `POST /api/pea/uuid/{uuid}/firmar` |
-| **Registro de Observaciones** | `EnRevision`, `RevisadoCoord`, `RevisadoAcad` | `Observado` | `DOSIER_COORD_CARRERA`, `DOSIER_COORD_ACAD`, `DOSIER_VICERRECTOR`, `DOSIER_ADMIN` | `POST /api/pea/{id}/observaciones` o `/uuid/{uuid}/observaciones` |
-| **Subsanación de Observaciones** | `Observado` | `Corregido` | `DOSIER_DOCENTE` (o `DOSIER_ADMIN`) | `PATCH /api/pea/observaciones/{id}/subsanar` |
-| **Transición Administrativa Forzada** | Cualquier estado | Cualquier estado | Exclusivo `DOSIER_ADMIN` | `PATCH /api/pea/{id}/estado` o `/uuid/{uuid}/estado` |
+| **Firma Elaboración** | `Borrador` / `Corregido` | `EnRevision` | `dosier_docente` (o `dosier_admin`) | `POST /api/pea/{id}/firmar` o `POST /api/pea/uuid/{uuid}/firmar` |
+| **Aval Curricular de Carrera** | `EnRevision` | `RevisadoCoord` | `dosier_coord_carrera` (o `dosier_admin`) | `POST /api/pea/{id}/firmar` o `POST /api/pea/uuid/{uuid}/firmar` |
+| **Aval Metodológico Académico** | `RevisadoCoord` | `RevisadoAcad` | `dosier_coord_acad` (o `dosier_admin`) | `POST /api/pea/{id}/firmar` o `POST /api/pea/uuid/{uuid}/firmar` |
+| **Aprobación y Legalización Final** | `RevisadoAcad` | `Aprobado` | `dosier_vicerrector` (o `dosier_admin`) | `POST /api/pea/{id}/firmar` o `POST /api/pea/uuid/{uuid}/firmar` |
+| **Registro de Observaciones** | `EnRevision`, `RevisadoCoord`, `RevisadoAcad` | `Observado` | `dosier_coord_carrera`, `dosier_coord_acad`, `dosier_vicerrector`, `dosier_admin` | `POST /api/pea/{id}/observaciones` o `/uuid/{uuid}/observaciones` |
+| **Subsanación de Observaciones** | `Observado` | `Corregido` | `dosier_docente` (o `dosier_admin`) | `PATCH /api/pea/observaciones/{id}/subsanar` |
+| **Transición Administrativa Forzada** | Cualquier estado | Cualquier estado | Exclusivo `dosier_admin` | `PATCH /api/pea/{id}/estado` o `/uuid/{uuid}/estado` |

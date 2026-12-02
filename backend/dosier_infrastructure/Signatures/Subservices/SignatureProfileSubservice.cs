@@ -12,10 +12,10 @@ public class SignatureProfileSubservice : ISignatureProfileSubservice
 {
     private static readonly string[] OfficialStampRoleCodes =
     {
-        "DOSIER_ADMIN",
-        "DOSIER_VICERRECTOR",
-        "DOSIER_COORD_ACAD",
-        "DOSIER_COORD_CARRERA"
+        "dosier_admin",
+        "dosier_vicerrector",
+        "dosier_coord_acad",
+        "dosier_coord_carrera"
     };
 
     private readonly DosierContext _context;
@@ -303,7 +303,7 @@ public class SignatureProfileSubservice : ISignatureProfileSubservice
             .AnyAsync(u => u.UserRoles.Any(ur =>
                 (ur.EsActivo ?? true) &&
                 ur.Role != null &&
-                OfficialStampRoleCodes.Contains(ur.Role.CodigoRol)));
+                OfficialStampRoleCodes.Contains(ur.Role.CodigoRol.ToLower())));
 
         if (hasAuthorityRole) return true;
 
@@ -328,7 +328,7 @@ public class SignatureProfileSubservice : ISignatureProfileSubservice
             .AnyAsync(u => u.UserRoles.Any(ur =>
                 (ur.EsActivo ?? true) &&
                 ur.Role != null &&
-                ur.Role.CodigoRol == "DOSIER_DOCENTE"));
+                ur.Role.CodigoRol.ToLower() == "dosier_docente"));
     }
 
     private static string NormalizeTipoSelloForEligibility(string? rawTipo, bool canUseOfficialStamp, bool hasFirma)

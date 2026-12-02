@@ -1,11 +1,14 @@
+using System.Collections.Concurrent;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using dosier_domain.Identity.Entities;
+using dosier_domain.Identity.Enums;
 using dosier_infrastructure.data.models;
 using dosier_application.Security;
 using dosier_application.Security.DTOs;
@@ -15,37 +18,52 @@ namespace dosier_infrastructure.Security;
 
 public class MicrosoftAuthService : IMicrosoftAuthService
 {
+    private static readonly ConcurrentDictionary<string, ConfigurationManager<OpenIdConnectConfiguration>> OidcConfigManagers = new();
+
     private readonly DosierContext _context;
     private readonly IConfiguration _configuration;
     private readonly IAuditService _auditService;
     private readonly IServiceProvider _serviceProvider;
+    private readonly IHostEnvironment _environment;
 
     public MicrosoftAuthService(
         DosierContext context,
         IConfiguration configuration,
         IAuditService auditService,
-        IServiceProvider serviceProvider)
+        IServiceProvider serviceProvider,
+        IHostEnvironment environment)
     {
         _context = context;
         _configuration = configuration;
         _auditService = auditService;
         _serviceProvider = serviceProvider;
+        _environment = environment;
     }
 
     public async Task<AuthResponse?> LoginWithMicrosoftAsync(MicrosoftLoginRequest request)
     {
-        if (string.IsNullOrEmpty(request.IdToken))
+        if (string.IsNullOrWhiteSpace(request.IdToken))
             return null;
 
         string email;
         string fullName;
 
-        // ── DESARROLLO: Simulación de Microsoft SSO para pruebas sin Azure AD ──
+        // Simulación local de Microsoft SSO permitida únicamente en entorno Development
         if (request.IdToken.StartsWith("mock-email:", StringComparison.OrdinalIgnoreCase))
         {
+            if (!_environment.IsDevelopment())
+            {
+                await _auditService.LogActionAsync(
+                    0,
+                    "LOGIN_DENIED",
+                    "Intento rechazado de uso de token Microsoft simulado (mock-email) fuera del entorno de desarrollo.",
+                    "SEGURIDAD");
+                return null;
+            }
+
             var parts = request.IdToken.Split(':');
-            email = parts.Length > 1 ? parts[1] : "docente.test@istpet.edu.ec";
-            fullName = parts.Length > 2 ? parts[2] : "Docente Pruebas Microsoft";
+            email = (parts.Length > 1 ? parts[1] : "docente.test@istpet.edu.ec").Trim().ToLowerInvariant();
+            fullName = (parts.Length > 2 ? parts[2] : "Docente Pruebas Microsoft").Trim();
         }
         else
         {
@@ -66,7 +84,7 @@ public class MicrosoftAuthService : IMicrosoftAuthService
             }
         }
 
-        if (string.IsNullOrEmpty(email))
+        if (string.IsNullOrWhiteSpace(email))
             return null;
 
         var emailPrefix = email.Contains('@') ? email.Split('@')[0] : email;
@@ -104,14 +122,38 @@ public class MicrosoftAuthService : IMicrosoftAuthService
         }
         else
         {
-            // Restricción institucional: En DOSIER los estudiantes no tienen acceso
+            // Restricción institucional: En DOSIER solo ingresa personal docente, autoridades o usuarios con rol dosier_* activo.
             if (user.TablaSigafi == "alumno")
             {
-                await _auditService.LogActionAsync(user.IdUsuario, "LOGIN_DENIED", "Acceso denegado: estudiante no autorizado vía Microsoft SSO en DOSIER", "SEGURIDAD");
-                return null;
+                var tieneRolDosier = await _context.UserRoles.AsNoTracking()
+                    .AnyAsync(ur => ur.IdUsuario == user.IdUsuario
+                        && (ur.EsActivo ?? true)
+                        && ur.Role != null
+                        && (ur.Role.EsActivo ?? true)
+                        && (ur.Role.CodigoRol.ToLower().StartsWith(DosierRoles.RolePrefix)
+                            || ur.Role.RoleModuleOperations.Any(rmo =>
+                                (rmo.EsActivo ?? true)
+                                && rmo.ModuleOperation != null
+                                && (rmo.ModuleOperation.EsActivo ?? true)
+                                && rmo.ModuleOperation.Module != null
+                                && (rmo.ModuleOperation.Module.EsActivo ?? true)
+                                && rmo.ModuleOperation.Module.Sistema != null
+                                && rmo.ModuleOperation.Module.Sistema.Codigo.ToLower() == DosierRoles.SystemCode)));
+
+                var esProfesorActivo = await _context.Profesores.AsNoTracking()
+                    .AnyAsync(p => p.IdProfesor == user.IdSigafi && (p.Activo == 1 || p.Activo == null));
+
+                var esAutoridad = await _context.DocAutoridadesCurriculares.AsNoTracking()
+                    .AnyAsync(a => a.IdSigafi == user.IdSigafi && a.EsActivo);
+
+                if (!tieneRolDosier && !esProfesorActivo && !esAutoridad)
+                {
+                    await _auditService.LogActionAsync(user.IdUsuario, "LOGIN_DENIED", "Acceso denegado: estudiante no autorizado vía Microsoft SSO en DOSIER", "SEGURIDAD");
+                    return null;
+                }
             }
 
-            // Si el usuario existe y no es alumno, registrar auditoría de login
+            // Registrar auditoría de login autorizado
             await _auditService.LogActionAsync(user.IdUsuario, "LOGIN", "Inicio de sesión exitoso (Usuario DOSIER vía Microsoft SSO)", "SEGURIDAD");
         }
 
@@ -126,29 +168,39 @@ public class MicrosoftAuthService : IMicrosoftAuthService
 
     private async Task<(string Email, string Name)?> ValidateMicrosoftTokenAsync(string idToken)
     {
-        var clientId = _configuration["Authentication:Microsoft:ClientId"];
-        var tenantId = _configuration["Authentication:Microsoft:TenantId"] ?? "common";
+        var clientId = _configuration["Authentication:Microsoft:ClientId"]?.Trim();
+        var tenantId = _configuration["Authentication:Microsoft:TenantId"]?.Trim();
+        if (string.IsNullOrWhiteSpace(tenantId))
+            tenantId = "common";
 
-        if (string.IsNullOrEmpty(clientId))
+        if (string.IsNullOrWhiteSpace(clientId) ||
+            clientId.Contains("YOUR_", StringComparison.OrdinalIgnoreCase) ||
+            clientId.Equals("placeholder", StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException("La autenticación con Microsoft no está configurada en el servidor (falta ClientId).");
+            throw new InvalidOperationException("La autenticación con Microsoft no está configurada en el servidor (falta Authentication:Microsoft:ClientId).");
         }
 
         var stsDiscoveryEndpoint = $"https://login.microsoftonline.com/{tenantId}/v2.0/.well-known/openid-configuration";
 
-        var configurationManager = new ConfigurationManager<OpenIdConnectConfiguration>(
+        var configurationManager = OidcConfigManagers.GetOrAdd(
             stsDiscoveryEndpoint,
-            new OpenIdConnectConfigurationRetriever(),
-            new HttpDocumentRetriever { RequireHttps = true }
-        );
+            endpoint => new ConfigurationManager<OpenIdConnectConfiguration>(
+                endpoint,
+                new OpenIdConnectConfigurationRetriever(),
+                new HttpDocumentRetriever { RequireHttps = true }
+            ));
 
         var config = await configurationManager.GetConfigurationAsync(CancellationToken.None);
+
+        var isMultiTenantAlias = tenantId.Equals("common", StringComparison.OrdinalIgnoreCase)
+            || tenantId.Equals("organizations", StringComparison.OrdinalIgnoreCase)
+            || tenantId.Equals("consumers", StringComparison.OrdinalIgnoreCase);
 
         var validationParameters = new TokenValidationParameters
         {
             ValidateAudience = true,
             ValidAudience = clientId,
-            ValidateIssuer = !tenantId.Equals("common", StringComparison.OrdinalIgnoreCase),
+            ValidateIssuer = !isMultiTenantAlias,
             ValidIssuers = new[]
             {
                 $"https://login.microsoftonline.com/{tenantId}/v2.0",
@@ -165,18 +217,20 @@ public class MicrosoftAuthService : IMicrosoftAuthService
             var principal = tokenHandler.ValidateToken(idToken, validationParameters, out SecurityToken validatedToken);
 
             var email = principal.FindFirst("preferred_username")?.Value
+                     ?? principal.FindFirst("email")?.Value
                      ?? principal.FindFirst(ClaimTypes.Email)?.Value
-                     ?? principal.FindFirst(ClaimTypes.Name)?.Value;
+                     ?? principal.FindFirst("upn")?.Value
+                     ?? principal.FindFirst(ClaimTypes.Upn)?.Value;
 
             var name = principal.FindFirst("name")?.Value
-                    ?? $"{principal.FindFirst(ClaimTypes.GivenName)?.Value} {principal.FindFirst(ClaimTypes.Surname)?.Value}";
+                    ?? $"{principal.FindFirst(ClaimTypes.GivenName)?.Value} {principal.FindFirst(ClaimTypes.Surname)?.Value}".Trim();
 
-            if (string.IsNullOrEmpty(email))
+            if (string.IsNullOrWhiteSpace(email))
             {
                 return null;
             }
 
-            return (email.Trim().ToLower(), name ?? "");
+            return (email.Trim().ToLowerInvariant(), name ?? string.Empty);
         }
         catch (Exception ex)
         {

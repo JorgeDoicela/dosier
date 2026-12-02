@@ -92,7 +92,7 @@ export const DocenteActividadesPanel: React.FC<Props> = ({
         };
 
         return materias
-            .filter(m => isPeaPendienteParaRol(m.estado_pea, 'DOSIER_DOCENTE'))
+            .filter(m => isPeaPendienteParaRol(m.estado_pea, 'dosier_docente'))
             .sort((a, b) => {
                 const pA = priorityOrder[a.estado_pea || ''] ?? 99;
                 const pB = priorityOrder[b.estado_pea || ''] ?? 99;

@@ -242,7 +242,7 @@ export const CalendarioTab: React.FC<CalendarioTabProps> = ({ hook, setDetailIte
                                         type="text" 
                                         value={calendarioForm.rolesVisibles}
                                         onChange={(e) => setCalendarioForm(prev => ({ ...prev, rolesVisibles: e.target.value }))}
-                                        placeholder="Ej. DOSIER_ADMIN,DOSIER_DOCENTE"
+                                        placeholder="Ej. dosier_admin,dosier_docente"
                                         className="input-vercel"
                                     />
                                 </div>

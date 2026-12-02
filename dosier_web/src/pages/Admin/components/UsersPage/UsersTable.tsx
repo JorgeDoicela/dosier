@@ -149,10 +149,10 @@ export const UsersTable: React.FC<UsersTableProps> = ({
                                     <div className="flex flex-wrap gap-2.5 items-center">
                                         {userActiveRoles.length > 0 ? (
                                             userActiveRoles.map(r => {
-                                                const isBrand = r.codigo_rol === 'DOSIER_ADMIN';
-                                                const isVicerrector = r.codigo_rol === 'DOSIER_VICERRECTOR';
-                                                const isCoordAcad = r.codigo_rol === 'DOSIER_COORD_ACAD';
-                                                const isCoordCarrera = r.codigo_rol === 'DOSIER_COORD_CARRERA';
+                                                const isBrand = r.codigo_rol === 'dosier_admin';
+                                                const isVicerrector = r.codigo_rol === 'dosier_vicerrector';
+                                                const isCoordAcad = r.codigo_rol === 'dosier_coord_acad';
+                                                const isCoordCarrera = r.codigo_rol === 'dosier_coord_carrera';
                                                 const colorClass = isBrand 
                                                     ? 'text-[#0070f3] dark:text-blue-400' 
                                                     : isVicerrector 

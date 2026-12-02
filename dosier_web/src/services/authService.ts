@@ -88,7 +88,7 @@ export const authService = {
      * Inicia sesión institucional federada mediante token de Microsoft Azure AD / Entra ID.
      */
     loginWithMicrosoft: (idToken: string): Promise<any> =>
-        api.post('/auth/microsoft-login', { idToken }).then(r => r.data),
+        api.post('/auth/microsoft-login', { id_token: idToken }).then(r => r.data),
 
     /**
      * Cierra la sesión activa en el servidor e invalida la cookie o estado.

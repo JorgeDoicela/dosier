@@ -23,19 +23,19 @@ const formatRolObservador = (rol?: string, fallback?: string): string => {
     const roleMap: Record<string, string> = {
         'CoordinadorCarrera': 'Coordinador de Carrera',
         'coordinador_carrera': 'Coordinador de Carrera',
-        'DOSIER_COORD_CARRERA': 'Coordinador de Carrera',
+        'dosier_coord_carrera': 'Coordinador de Carrera',
         'CoordinadorAcademico': 'Coordinador Académico',
         'coordinador_academico': 'Coordinador Académico',
-        'DOSIER_COORD_ACAD': 'Coordinador Académico',
+        'dosier_coord_acad': 'Coordinador Académico',
         'Vicerrector': 'Vicerrectorado',
         'vicerrector': 'Vicerrectorado',
-        'DOSIER_VICERRECTOR': 'Vicerrectorado',
+        'dosier_vicerrector': 'Vicerrectorado',
         'Docente': 'Docente',
         'docente': 'Docente',
-        'DOSIER_DOCENTE': 'Docente',
+        'dosier_docente': 'Docente',
         'Administrador': 'Administrador',
         'admin': 'Administrador',
-        'DOSIER_ADMIN': 'Administrador'
+        'dosier_admin': 'Administrador'
     };
     if (raw && roleMap[raw]) return roleMap[raw];
     if (raw) return raw.replace(/([a-z])([A-Z])/g, '$1 $2');

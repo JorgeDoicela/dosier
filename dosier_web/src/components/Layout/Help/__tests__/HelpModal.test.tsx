@@ -14,7 +14,7 @@ vi.mock('../../../../api/AuthContext', () => ({
         isCoordCarrera: true,
         isCoordAcad: false,
         isVicerrector: false,
-        activeRole: 'DOSIER_COORD_CARRERA',
+        activeRole: 'dosier_coord_carrera',
         roleDisplayName: 'Coordinación de Carrera'
     })
 }));

@@ -123,7 +123,7 @@ namespace dosier_api.Controllers
         public async Task<IActionResult> UpdateComment(int id, [FromBody] UpdateCommentRequest request)
         {
             var userUuid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "0";
-            var isAdmin = User.IsInRole("DOSIER_ADMIN") || User.FindFirst("es_admin")?.Value == "true";
+            var isAdmin = User.IsInRole("dosier_admin") || User.FindFirst("es_admin")?.Value == "true";
 
             var result = await _collaborationService.UpdateCommentAsync(id, request, userUuid, isAdmin);
             return result.Status switch
@@ -143,7 +143,7 @@ namespace dosier_api.Controllers
         public async Task<IActionResult> DeleteComment(int id)
         {
             var userUuid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "0";
-            var isAdmin = User.IsInRole("DOSIER_ADMIN") || User.FindFirst("es_admin")?.Value == "true";
+            var isAdmin = User.IsInRole("dosier_admin") || User.FindFirst("es_admin")?.Value == "true";
 
             var result = await _collaborationService.DeleteCommentAsync(id, userUuid, isAdmin);
             return result.Status switch

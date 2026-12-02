@@ -14,7 +14,7 @@ namespace dosier_api.Controllers
     [Authorize]
     public class CarreraCurricularController : ControllerBase
     {
-        private const string RolesGestionCarrera = "DOSIER_ADMIN,DOSIER_COORD_CARRERA,DOSIER_COORD_ACAD,DOSIER_VICERRECTOR";
+        private const string RolesGestionCarrera = "dosier_admin,dosier_coord_carrera,dosier_coord_acad,dosier_vicerrector";
 
         private readonly IGestionCarreraService _gestionCarreraService;
 
@@ -33,9 +33,9 @@ namespace dosier_api.Controllers
 
         private bool EsSuperAutoridad()
         {
-            return User.IsInRole("DOSIER_ADMIN")
-                || User.IsInRole("DOSIER_COORD_ACAD")
-                || User.IsInRole("DOSIER_VICERRECTOR")
+            return User.IsInRole("dosier_admin")
+                || User.IsInRole("dosier_coord_acad")
+                || User.IsInRole("dosier_vicerrector")
                 || string.Equals(User.FindFirstValue("administrador"), "true", StringComparison.OrdinalIgnoreCase);
         }
 

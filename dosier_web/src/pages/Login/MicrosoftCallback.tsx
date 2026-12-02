@@ -1,39 +1,77 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../api/AuthContext';
 import { Loader2, AlertTriangle } from 'lucide-react';
+
+const decodeJwtPayload = (token: string): Record<string, any> | null => {
+    try {
+        const parts = token.split('.');
+        if (parts.length !== 3) return null;
+        const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+        return JSON.parse(atob(padded));
+    } catch {
+        return null;
+    }
+};
 
 const MicrosoftCallback = () => {
     const { loginWithMicrosoft } = useAuth();
     const navigate = useNavigate();
     const [error, setError] = useState<string | null>(null);
+    const processedRef = useRef(false);
 
     useEffect(() => {
+        if (processedRef.current) return;
+        processedRef.current = true;
+
         const processCallback = async () => {
             try {
                 // Parse hash params (OIDC response_mode=fragment)
                 const hash = window.location.hash;
                 const search = window.location.search;
-                
+
+                // Limpiar inmediatamente el token del historial del navegador
+                if (hash || search) {
+                    window.history.replaceState(null, '', window.location.pathname);
+                }
+
                 let idToken: string | null = null;
+                let returnedState: string | null = null;
                 let errorDescription: string | null = null;
 
                 if (hash) {
                     const params = new URLSearchParams(hash.substring(1));
                     idToken = params.get('id_token');
+                    returnedState = params.get('state');
                     errorDescription = params.get('error_description') || params.get('error');
                 } else if (search) {
                     const params = new URLSearchParams(search);
                     idToken = params.get('id_token');
+                    returnedState = params.get('state');
                     errorDescription = params.get('error_description') || params.get('error');
                 }
+
+                const expectedState = sessionStorage.getItem('microsoft_oauth_state');
+                const expectedNonce = sessionStorage.getItem('microsoft_oauth_nonce');
+                sessionStorage.removeItem('microsoft_oauth_state');
+                sessionStorage.removeItem('microsoft_oauth_nonce');
 
                 if (errorDescription) {
                     throw new Error(errorDescription);
                 }
 
+                if (!expectedState || !returnedState || returnedState !== expectedState) {
+                    throw new Error('La solicitud de autenticación de Microsoft no coincide con la sesión iniciada (state inválido). Intente nuevamente.');
+                }
+
                 if (!idToken) {
-                    throw new Error("No se recibió ningún token de autenticación de Microsoft.");
+                    throw new Error('No se recibió ningún token de autenticación de Microsoft.');
+                }
+
+                const payload = decodeJwtPayload(idToken);
+                if (!payload || (expectedNonce && payload.nonce !== expectedNonce)) {
+                    throw new Error('El token recibido de Microsoft no corresponde a la solicitud actual (nonce inválido). Intente nuevamente.');
                 }
 
                 // Call backend authentication
@@ -41,9 +79,9 @@ const MicrosoftCallback = () => {
                 
                 // Redirect user based on role
                 let target = '/dashboard';
-                const roles = (user.roles || [user.role] || []).map((r: string) => r.toUpperCase());
-                const isAdmin = user.administrador || roles.includes('DOSIER_ADMIN');
-                const isDocente = roles.includes('DOSIER_DOCENTE');
+                const roles = (user.roles || [user.role] || []).map((r: string) => r.toLowerCase());
+                const isAdmin = user.administrador || roles.includes('dosier_admin');
+                const isDocente = roles.includes('dosier_docente');
 
                 if (isAdmin) target = '/usuarios';
                 else if (isDocente) target = '/documentacion/mis-proyectos';

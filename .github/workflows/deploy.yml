@@ -243,6 +243,9 @@ jobs:
           context: ./dosier_web
           file: ./dosier_web/Dockerfile
           push: true
+          build-args: |
+            VITE_MICROSOFT_CLIENT_ID=${{ secrets.MICROSOFT_CLIENT_ID || vars.VITE_MICROSOFT_CLIENT_ID }}
+            VITE_MICROSOFT_TENANT_ID=${{ secrets.MICROSOFT_TENANT_ID || vars.VITE_MICROSOFT_TENANT_ID }}
           tags: |
             ${{ env.REGISTRY }}/${{ env.FRONTEND_IMAGE_NAME }}:latest
             ${{ env.REGISTRY }}/${{ env.FRONTEND_IMAGE_NAME }}:${{ github.sha }}
@@ -380,13 +383,22 @@ jobs:
             if [ -n "$SECURITY_SUPER_ADMIN_CEDULA" ]; then
               echo "Asignando DOSIER_ADMIN a la identidad configurada en .env ($SECURITY_SUPER_ADMIN_CEDULA)..."
               docker compose exec -T dosier-db mysql -u root -p"$MYSQL_PASS" sigafi_es -e "
-                UPDATE usuarios SET administrador = 1 WHERE idSigafi = '$SECURITY_SUPER_ADMIN_CEDULA';
+                UPDATE rbac_usuario_rol ur
+                JOIN usuarios u ON u.idUsuario = ur.idUsuario
+                JOIN rbac_rol r ON r.idRol = ur.idRol
+                SET ur.esActivo = 1, ur.fecha_modificacion = CURDATE()
+                WHERE u.idSigafi = '$SECURITY_SUPER_ADMIN_CEDULA'
+                  AND r.codigo_rol = 'DOSIER_ADMIN';
+
                 INSERT INTO rbac_usuario_rol (idUsuario, idRol, fecha_creacion, esActivo)
                 SELECT u.idUsuario, r.idRol, CURDATE(), 1
                 FROM usuarios u
                 JOIN rbac_rol r ON r.codigo_rol = 'DOSIER_ADMIN'
                 WHERE u.idSigafi = '$SECURITY_SUPER_ADMIN_CEDULA'
-                ON DUPLICATE KEY UPDATE esActivo = 1;
+                  AND NOT EXISTS (
+                    SELECT 1 FROM rbac_usuario_rol ur
+                    WHERE ur.idUsuario = u.idUsuario AND ur.idRol = r.idRol
+                  );
               " 2>&1 | grep -v "Warning: Using a password" || true
             fi
 

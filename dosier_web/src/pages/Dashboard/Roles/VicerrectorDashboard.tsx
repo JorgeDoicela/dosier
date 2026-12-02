@@ -145,15 +145,15 @@ export const VicerrectorDashboard: React.FC = () => {
 
     // Métricas centralizadas para Vicerrectorado
     const metrics = useMemo(() => {
-        return getPeaMetricsForRole(peas, 'DOSIER_VICERRECTOR');
+        return getPeaMetricsForRole(peas, 'dosier_vicerrector');
     }, [peas]);
 
     const peasListosParaFirma = useMemo(() => {
-        return peas.filter(p => isPeaPendienteParaRol(p.estado, 'DOSIER_VICERRECTOR'));
+        return peas.filter(p => isPeaPendienteParaRol(p.estado, 'dosier_vicerrector'));
     }, [peas]);
 
     const peasLegalizados = useMemo(() => {
-        return peas.filter(p => isPeaAprobadoParaRol(p.estado, 'DOSIER_VICERRECTOR'));
+        return peas.filter(p => isPeaAprobadoParaRol(p.estado, 'dosier_vicerrector'));
     }, [peas]);
 
     // Filtrado en vivo según reglas de negocio centralizadas
@@ -169,9 +169,9 @@ export const VicerrectorDashboard: React.FC = () => {
 
             const matchesEstado =
                 filterEstado === 'todos' ? true :
-                filterEstado === 'listos' ? isPeaPendienteParaRol(p.estado, 'DOSIER_VICERRECTOR') :
-                filterEstado === 'legalizados' ? isPeaAprobadoParaRol(p.estado, 'DOSIER_VICERRECTOR') :
-                filterEstado === 'proceso' ? (!isPeaAprobadoParaRol(p.estado, 'DOSIER_VICERRECTOR') && !isPeaPendienteParaRol(p.estado, 'DOSIER_VICERRECTOR')) : true;
+                filterEstado === 'listos' ? isPeaPendienteParaRol(p.estado, 'dosier_vicerrector') :
+                filterEstado === 'legalizados' ? isPeaAprobadoParaRol(p.estado, 'dosier_vicerrector') :
+                filterEstado === 'proceso' ? (!isPeaAprobadoParaRol(p.estado, 'dosier_vicerrector') && !isPeaPendienteParaRol(p.estado, 'dosier_vicerrector')) : true;
 
             return matchesCarrera && matchesSearch && matchesEstado;
         });
