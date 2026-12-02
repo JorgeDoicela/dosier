@@ -7,6 +7,8 @@ using Dosier.Application.Common.Documents;
 using Dosier.Domain.Common.Documents;
 using System.Text.Json;
 using Dosier.Infrastructure.Common.Storage;
+using dosier_application.Curriculum.Interfaces;
+using dosier_infrastructure.Curriculum;
 using dosier_infrastructure.data.models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -814,10 +816,14 @@ namespace Dosier.Infrastructure.Common.Documents
                         : null;
                     var periodoNombre = !string.IsNullOrWhiteSpace(periodo?.Detalle) ? periodo.Detalle : (pea.IdPeriodo ?? "");
 
-                    // Resolver autoridades curriculares oficiales activas del sistema para el PEA
-                    var autoridades = await _context.DocAutoridadesCurriculares.AsNoTracking()
-                        .Where(a => a.EsActivo)
-                        .ToListAsync(ct);
+                    // Resolver autoridades curriculares oficiales para el período del PEA
+                    var autResolver = _serviceProvider.GetService<IAutoridadCurricularResolver>();
+                    var autoridades = autResolver != null
+                        ? await autResolver.GetAutoridadesVigentesAsync(pea.IdPeriodo, ct)
+                        : AutoridadCurricularResolver.SeleccionarAutoridadesVigentes(
+                            await _context.DocAutoridadesCurriculares.AsNoTracking().Where(a => a.EsActivo).ToListAsync(ct),
+                            pea.IdPeriodo,
+                            null);
 
                     var coordCarrera = pea.IdCarrera > 0
                         ? autoridades.FirstOrDefault(a => a.CargoCurricular == "COORD_CARRERA" && a.IdCarrera == pea.IdCarrera)

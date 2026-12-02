@@ -5,6 +5,8 @@ using Microsoft.Extensions.Logging;
 using dosier_application.Academico;
 using dosier_application.Calendario;
 using dosier_application.Common.Notifications;
+using dosier_application.Curriculum.Interfaces;
+using dosier_infrastructure.Curriculum;
 using dosier_infrastructure.data.models;
 using dosier_domain.Identity.Entities;
 using dosier_domain.Curriculum.Entities;
@@ -17,17 +19,20 @@ public class CalendarioService : ICalendarioService
     private readonly IEmailEngineService _emailEngine;
     private readonly IPeriodoInstitucionalResolver _periodoResolver;
     private readonly ILogger<CalendarioService> _logger;
+    private readonly IAutoridadCurricularResolver? _autoridadResolver;
 
     public CalendarioService(
         DosierContext context,
         IEmailEngineService emailEngine,
         IPeriodoInstitucionalResolver periodoResolver,
-        ILogger<CalendarioService> logger)
+        ILogger<CalendarioService> logger,
+        IAutoridadCurricularResolver? autoridadResolver = null)
     {
         _context = context;
         _emailEngine = emailEngine;
         _periodoResolver = periodoResolver;
         _logger = logger;
+        _autoridadResolver = autoridadResolver;
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -77,10 +82,27 @@ public class CalendarioService : ICalendarioService
 
             if (isCoordCarrera)
             {
-                carrerasCoordinadas = await _context.DocAutoridadesCurriculares.AsNoTracking()
-                    .Where(a => a.IdSigafi == user.IdSigafi && a.EsActivo && a.CargoCurricular == "COORD_CARRERA" && a.IdCarrera != null)
-                    .Select(a => a.IdCarrera!.Value)
-                    .ToListAsync();
+                if (_autoridadResolver != null)
+                {
+                    carrerasCoordinadas = await _autoridadResolver.GetCarrerasCoordinadasAsync(user.IdSigafi, idPeriodoActivo);
+                }
+                else
+                {
+                    var activas = await _context.DocAutoridadesCurriculares.AsNoTracking()
+                        .Where(a => a.EsActivo)
+                        .OrderByDescending(a => a.FechaDesignacion)
+                        .ThenByDescending(a => a.IdAutoridad)
+                        .ToListAsync();
+
+                    carrerasCoordinadas = AutoridadCurricularResolver
+                        .SeleccionarAutoridadesVigentes(activas, idPeriodoActivo, idPeriodoActivo)
+                        .Where(a => string.Equals(a.IdSigafi?.Trim(), user.IdSigafi.Trim(), StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(a.CargoCurricular, "COORD_CARRERA", StringComparison.OrdinalIgnoreCase)
+                            && a.IdCarrera.HasValue)
+                        .Select(a => a.IdCarrera!.Value)
+                        .Distinct()
+                        .ToList();
+                }
                 foreach (var id in carrerasCoordinadas) carreraIds.Add(id);
             }
 

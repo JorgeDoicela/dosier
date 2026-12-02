@@ -14,6 +14,7 @@ using dosier_application.Common.Notifications;
 using dosier_application.Curriculum.Interfaces;
 using dosier_domain.Curriculum.Entities;
 using dosier_domain.Identity.Entities;
+using dosier_infrastructure.Curriculum;
 using dosier_infrastructure.data.models;
 using Dosier.Application.Common.Documents;
 
@@ -168,11 +169,28 @@ namespace dosier_infrastructure.Common.Notifications
 
             if (!string.IsNullOrWhiteSpace(idSigafi))
             {
-                var coordCarreras = await _context.DocAutoridadesCurriculares.AsNoTracking()
-                    .Where(a => a.IdSigafi == idSigafi && a.EsActivo && a.CargoCurricular == "COORD_CARRERA" && a.IdCarrera != null)
-                    .Select(a => a.IdCarrera!.Value)
-                    .Distinct()
-                    .ToListAsync();
+                var autResolver = _serviceProvider.GetService<IAutoridadCurricularResolver>();
+                List<int> coordCarreras;
+                if (autResolver != null)
+                {
+                    coordCarreras = await autResolver.GetCarrerasCoordinadasAsync(idSigafi);
+                }
+                else
+                {
+                    var activas = await _context.DocAutoridadesCurriculares.AsNoTracking()
+                        .Where(a => a.EsActivo)
+                        .OrderByDescending(a => a.FechaDesignacion)
+                        .ThenByDescending(a => a.IdAutoridad)
+                        .ToListAsync();
+                    coordCarreras = AutoridadCurricularResolver
+                        .SeleccionarAutoridadesVigentes(activas, null, null)
+                        .Where(a => string.Equals(a.IdSigafi?.Trim(), idSigafi, StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(a.CargoCurricular, "COORD_CARRERA", StringComparison.OrdinalIgnoreCase)
+                            && a.IdCarrera.HasValue)
+                        .Select(a => a.IdCarrera!.Value)
+                        .Distinct()
+                        .ToList();
+                }
                 foreach (var cid in coordCarreras) allowedIds.Add(cid);
 
                 // Fallback si no tiene registro explícito en doc_autoridades_curriculares
@@ -541,11 +559,31 @@ namespace dosier_infrastructure.Common.Notifications
                     sigafiIds.Add(id.Trim());
             }
 
-            var autoridadesIds = await _context.DocAutoridadesCurriculares.AsNoTracking()
-                .Where(a => a.IdCarrera != null && carreraIdList.Contains(a.IdCarrera.Value) && a.EsActivo)
-                .Select(a => a.IdSigafi)
-                .Distinct()
-                .ToListAsync();
+            var autResolver2 = _serviceProvider.GetService<IAutoridadCurricularResolver>();
+            List<string> autoridadesIds;
+            if (autResolver2 != null)
+            {
+                var vigentes = await autResolver2.GetAutoridadesVigentesAsync();
+                autoridadesIds = vigentes
+                    .Where(a => a.IdCarrera != null && carreraIdList.Contains(a.IdCarrera.Value))
+                    .Select(a => a.IdSigafi)
+                    .Distinct()
+                    .ToList();
+            }
+            else
+            {
+                var activas = await _context.DocAutoridadesCurriculares.AsNoTracking()
+                    .Where(a => a.EsActivo)
+                    .OrderByDescending(a => a.FechaDesignacion)
+                    .ThenByDescending(a => a.IdAutoridad)
+                    .ToListAsync();
+                autoridadesIds = AutoridadCurricularResolver
+                    .SeleccionarAutoridadesVigentes(activas, null, null)
+                    .Where(a => a.IdCarrera != null && carreraIdList.Contains(a.IdCarrera.Value))
+                    .Select(a => a.IdSigafi)
+                    .Distinct()
+                    .ToList();
+            }
             foreach (var id in autoridadesIds.Where(x => !string.IsNullOrWhiteSpace(x)))
                 sigafiIds.Add(id.Trim());
 

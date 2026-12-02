@@ -10,6 +10,7 @@ using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using dosier_domain.Identity.Entities;
 using dosier_domain.Identity.Enums;
 using dosier_infrastructure.data.models;
+using dosier_application.Curriculum.Interfaces;
 using dosier_application.Security;
 using dosier_application.Security.DTOs;
 using Microsoft.Extensions.DependencyInjection;
@@ -143,8 +144,11 @@ public class MicrosoftAuthService : IMicrosoftAuthService
                 var esProfesorActivo = await _context.Profesores.AsNoTracking()
                     .AnyAsync(p => p.IdProfesor == user.IdSigafi && (p.Activo == 1 || p.Activo == null));
 
-                var esAutoridad = await _context.DocAutoridadesCurriculares.AsNoTracking()
-                    .AnyAsync(a => a.IdSigafi == user.IdSigafi && a.EsActivo);
+                var autResolver = _serviceProvider.GetService<IAutoridadCurricularResolver>();
+                var esAutoridad = autResolver != null
+                    ? await autResolver.EsAutoridadActivaAsync(user.IdSigafi)
+                    : await _context.DocAutoridadesCurriculares.AsNoTracking()
+                        .AnyAsync(a => a.IdSigafi == user.IdSigafi && a.EsActivo);
 
                 if (!tieneRolDosier && !esProfesorActivo && !esAutoridad)
                 {

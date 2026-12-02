@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Caching.Memory;
+using dosier_application.Academico;
 using dosier_application.Curriculum.Dtos;
 using dosier_application.Curriculum.Interfaces;
 using dosier_domain.Curriculum.Entities;
@@ -21,11 +22,19 @@ namespace dosier_infrastructure.Curriculum
 
         private readonly DosierContext _context;
         private readonly IMemoryCache? _cache;
+        private readonly IPeriodoInstitucionalResolver? _periodoResolver;
+        private readonly IAutoridadCurricularResolver? _autoridadResolver;
 
-        public GestionCarreraService(DosierContext context, IMemoryCache? cache = null)
+        public GestionCarreraService(
+            DosierContext context,
+            IMemoryCache? cache = null,
+            IPeriodoInstitucionalResolver? periodoResolver = null,
+            IAutoridadCurricularResolver? autoridadResolver = null)
         {
             _context = context;
             _cache = cache;
+            _periodoResolver = periodoResolver;
+            _autoridadResolver = autoridadResolver;
         }
 
         private static readonly (string Nombre, string Alias)[] NivelesEstandar =
@@ -96,10 +105,12 @@ namespace dosier_infrastructure.Curriculum
                 .Where(p => idsCarreras.Contains(p.IdCarrera) && p.Activo)
                 .ToListAsync();
 
-            var coordinadores = await _context.DocAutoridadesCurriculares
-                .AsNoTracking()
-                .Where(a => a.CargoCurricular == "COORD_CARRERA" && a.EsActivo && a.IdCarrera.HasValue && idsCarreras.Contains(a.IdCarrera.Value))
-                .ToListAsync();
+            var autoridadesVigentes = await ResolverAutoridadesVigentesAsync();
+            var coordinadores = autoridadesVigentes
+                .Where(a => string.Equals(a.CargoCurricular, "COORD_CARRERA", StringComparison.OrdinalIgnoreCase)
+                    && a.IdCarrera.HasValue
+                    && idsCarreras.Contains(a.IdCarrera.Value))
+                .ToList();
 
             var resultado = new List<CarreraGestionableDto>();
 
@@ -1090,7 +1101,7 @@ namespace dosier_infrastructure.Curriculum
             return true;
         }
 
-        public async Task<List<CandidatoCoordinadorDto>> BuscarCandidatosCoordinadorAsync(string? q = null)
+        public async Task<List<CandidatoCoordinadorDto>> BuscarCandidatosCoordinadorAsync(string? q = null, string? idPeriodo = null)
         {
             var term = q?.Trim();
 
@@ -1170,19 +1181,21 @@ namespace dosier_infrastructure.Curriculum
                 }
             }
 
-            var designacionesActivas = await (
-                from a in _context.DocAutoridadesCurriculares.AsNoTracking()
-                join c in _context.Carreras.AsNoTracking() on a.IdCarrera equals c.IdCarrera
-                where a.CargoCurricular == "COORD_CARRERA" && a.EsActivo && a.IdCarrera != null
-                select new { a.IdSigafi, NombreCarrera = c.Carrera1 ?? $"Carrera #{c.IdCarrera}" }
-            ).ToListAsync();
+            var carrerasMap = await _context.Carreras
+                .AsNoTracking()
+                .ToDictionaryAsync(c => c.IdCarrera, c => c.Carrera1 ?? $"Carrera #{c.IdCarrera}");
 
-            foreach (var d in designacionesActivas)
+            var vigentesPeriodo = await ResolverAutoridadesVigentesAsync(idPeriodo);
+            foreach (var d in vigentesPeriodo.Where(a => string.Equals(a.CargoCurricular, "COORD_CARRERA", StringComparison.OrdinalIgnoreCase) && a.IdCarrera.HasValue))
             {
                 var key = d.IdSigafi?.Trim() ?? string.Empty;
-                if (mapa.TryGetValue(key, out var cand) && !cand.CarrerasActuales.Contains(d.NombreCarrera))
+                var nombreCarrera = carrerasMap.TryGetValue(d.IdCarrera!.Value, out var nc)
+                    ? nc
+                    : $"Carrera #{d.IdCarrera.Value}";
+
+                if (mapa.TryGetValue(key, out var cand) && !cand.CarrerasActuales.Contains(nombreCarrera))
                 {
-                    cand.CarrerasActuales.Add(d.NombreCarrera);
+                    cand.CarrerasActuales.Add(nombreCarrera);
                 }
             }
 
@@ -1210,20 +1223,137 @@ namespace dosier_infrastructure.Curriculum
             if (request == null)
                 throw new ArgumentException("La solicitud de designación es obligatoria.");
 
+            var designado = await DesignarAutoridadPeriodoAsync(new DesignarAutoridadPeriodoRequest
+            {
+                IdPeriodo = request.IdPeriodo,
+                CargoCurricular = "COORD_CARRERA",
+                IdCarrera = idCarrera,
+                IdSigafi = request.IdSigafi,
+                NombreCompleto = request.NombreCompleto
+            }, idUsuario);
+
+            return new CoordinadorCarreraActualDto
+            {
+                IdAutoridad = designado.IdAutoridad,
+                IdSigafi = designado.IdSigafi,
+                NombreCompleto = designado.NombreCompleto,
+                FechaDesignacion = designado.FechaDesignacion
+            };
+        }
+
+        public async Task<AutoridadesPeriodoResumenDto> GetAutoridadesPorPeriodoAsync(string? idPeriodo = null)
+        {
+            var periodoActivo = await ResolverIdPeriodoActivoAsync();
+            var targetPeriodo = string.IsNullOrWhiteSpace(idPeriodo) ? periodoActivo : idPeriodo.Trim();
+
+            var periodoDb = await _context.Periodos
+                .AsNoTracking()
+                .FirstOrDefaultAsync(p => p.IdPeriodo == targetPeriodo);
+
+            if (!string.IsNullOrWhiteSpace(idPeriodo) && periodoDb == null && await _context.Periodos.AnyAsync())
+                throw new KeyNotFoundException($"No se encontró el período académico '{targetPeriodo}' en SIGAFI.");
+
+            var explicitasPeriodo = await _context.DocAutoridadesCurriculares
+                .AsNoTracking()
+                .Where(a => a.EsActivo && a.IdPeriodo == targetPeriodo)
+                .OrderByDescending(a => a.FechaDesignacion)
+                .ThenByDescending(a => a.IdAutoridad)
+                .ToListAsync();
+
+            var resueltasFallback = await ResolverAutoridadesVigentesAsync(targetPeriodo);
+
+            AutoridadPeriodoItemDto? MapSlot(string cargo, int? idCarrera = null)
+            {
+                bool Matches(DocAutoridadCurricular a)
+                {
+                    var cargoNorm = NormalizarCargoAutoridad(a.CargoCurricular);
+                    if (cargoNorm != cargo) return false;
+                    return cargo != "COORD_CARRERA" || a.IdCarrera == idCarrera;
+                }
+
+                var explicita = explicitasPeriodo.FirstOrDefault(Matches);
+                if (explicita != null)
+                {
+                    return MapAutoridadPeriodoItem(explicita, esHeredada: false);
+                }
+
+                var heredada = resueltasFallback.FirstOrDefault(Matches);
+                return heredada != null ? MapAutoridadPeriodoItem(heredada, esHeredada: true) : null;
+            }
+
+            var carrerasActivas = await _context.Carreras
+                .AsNoTracking()
+                .Where(c => c.EsInstituto == 1 && (c.Activa == true || c.Activa == null))
+                .OrderBy(c => c.Carrera1)
+                .ToListAsync();
+
+            var coordinadoresCarrera = carrerasActivas
+                .Select(c => new CoordinadorCarreraPeriodoItemDto
+                {
+                    IdCarrera = c.IdCarrera,
+                    NombreCarrera = c.Carrera1 ?? $"Carrera #{c.IdCarrera}",
+                    AliasCarrera = c.AliasCarrera,
+                    CodigoCarrera = !string.IsNullOrWhiteSpace(c.CodigoCases) ? c.CodigoCases : c.AliasCarrera,
+                    Autoridad = MapSlot("COORD_CARRERA", c.IdCarrera)
+                })
+                .ToList();
+
+            return new AutoridadesPeriodoResumenDto
+            {
+                IdPeriodo = targetPeriodo,
+                DetallePeriodo = !string.IsNullOrWhiteSpace(periodoDb?.Detalle)
+                    ? periodoDb.Detalle.Trim()
+                    : targetPeriodo,
+                EsPeriodoActivo = string.Equals(targetPeriodo, periodoActivo, StringComparison.OrdinalIgnoreCase),
+                TieneConfiguracionPropia = explicitasPeriodo.Any(),
+                TotalConfiguradasPeriodo = explicitasPeriodo.Count,
+                Vicerrector = MapSlot("VICERRECTOR"),
+                CoordinadorAcademico = MapSlot("COORD_ACADEMICO"),
+                CoordinadoresCarrera = coordinadoresCarrera
+            };
+        }
+
+        public async Task<AutoridadPeriodoItemDto> DesignarAutoridadPeriodoAsync(
+            DesignarAutoridadPeriodoRequest request,
+            int idUsuario)
+        {
+            if (request == null)
+                throw new ArgumentException("La solicitud de designación es obligatoria.");
+
+            var cargoNorm = NormalizarCargoAutoridad(request.CargoCurricular);
+            if (cargoNorm is not ("VICERRECTOR" or "COORD_ACADEMICO" or "COORD_CARRERA"))
+                throw new ArgumentException($"Cargo curricular inválido: '{request.CargoCurricular}'. Valores admitidos: VICERRECTOR, COORD_ACADEMICO, COORD_CARRERA.");
+
             var idSigafiNorm = request.IdSigafi?.Trim() ?? string.Empty;
             if (string.IsNullOrWhiteSpace(idSigafiNorm))
-                throw new ArgumentException("Debe especificar la cédula o identificador SIGAFI del coordinador.");
+                throw new ArgumentException("Debe especificar la cédula o identificador SIGAFI de la autoridad.");
 
-            var carrera = await _context.Carreras
-                .FirstOrDefaultAsync(c => c.IdCarrera == idCarrera && c.EsInstituto == 1)
-                ?? throw new KeyNotFoundException($"No se encontró la carrera institucional con ID {idCarrera} en SIGAFI.");
+            int? idCarreraTarget = cargoNorm == "COORD_CARRERA" ? request.IdCarrera : null;
+            Carrera? carrera = null;
+            if (cargoNorm == "COORD_CARRERA")
+            {
+                if (!idCarreraTarget.HasValue || idCarreraTarget.Value <= 0)
+                    throw new ArgumentException("Debe especificar una carrera válida para designar un Coordinador de Carrera.");
 
-            var usuarioNuevo = await _context.Users
-                .FirstOrDefaultAsync(u => u.IdSigafi == idSigafiNorm);
+                carrera = await _context.Carreras
+                    .FirstOrDefaultAsync(c => c.IdCarrera == idCarreraTarget.Value && c.EsInstituto == 1)
+                    ?? throw new KeyNotFoundException($"No se encontró la carrera institucional con ID {idCarreraTarget.Value} en SIGAFI.");
+            }
 
-            var profesorNuevo = await _context.Profesores
-                .AsNoTracking()
-                .FirstOrDefaultAsync(p => p.IdProfesor == idSigafiNorm);
+            var periodoActivo = await ResolverIdPeriodoActivoAsync();
+            var targetPeriodo = string.IsNullOrWhiteSpace(request.IdPeriodo) ? periodoActivo : request.IdPeriodo.Trim();
+
+            if (!string.IsNullOrWhiteSpace(request.IdPeriodo) && await _context.Periodos.AnyAsync())
+            {
+                var existePeriodo = await _context.Periodos.AsNoTracking().AnyAsync(p => p.IdPeriodo == targetPeriodo);
+                if (!existePeriodo)
+                    throw new KeyNotFoundException($"No se encontró el período académico '{targetPeriodo}' en SIGAFI.");
+            }
+
+            var esPeriodoActivo = string.Equals(targetPeriodo, periodoActivo, StringComparison.OrdinalIgnoreCase);
+
+            var usuarioNuevo = await _context.Users.FirstOrDefaultAsync(u => u.IdSigafi == idSigafiNorm);
+            var profesorNuevo = await _context.Profesores.AsNoTracking().FirstOrDefaultAsync(p => p.IdProfesor == idSigafiNorm);
 
             string nombreOficial = !string.IsNullOrWhiteSpace(request.NombreCompleto)
                 ? request.NombreCompleto.Trim().ToUpperInvariant()
@@ -1250,22 +1380,26 @@ namespace dosier_infrastructure.Curriculum
 
                 try
                 {
-                    var autoridadesCarrera = await _context.DocAutoridadesCurriculares
-                        .Where(a => a.CargoCurricular == "COORD_CARRERA" && a.IdCarrera == idCarrera)
+                    var autoridadesSlot = await _context.DocAutoridadesCurriculares
+                        .Where(a => a.CargoCurricular == cargoNorm &&
+                                    a.IdCarrera == idCarreraTarget &&
+                                    (a.IdPeriodo == targetPeriodo || (esPeriodoActivo && a.IdPeriodo == null)))
                         .ToListAsync();
 
-                    var anterioresActivos = autoridadesCarrera
-                        .Where(a => a.EsActivo)
-                        .ToList();
+                    var anterioresActivos = autoridadesSlot.Where(a => a.EsActivo).ToList();
 
                     var snapshotAnterior = JsonSerializer.Serialize(new
                     {
-                        director_carrera = carrera.DirectorCarrera,
-                        coordinadores_activos = anterioresActivos.Select(a => new
+                        id_periodo = targetPeriodo,
+                        cargo_curricular = cargoNorm,
+                        id_carrera = idCarreraTarget,
+                        director_carrera = carrera?.DirectorCarrera,
+                        autoridades_activas = anterioresActivos.Select(a => new
                         {
                             id_autoridad = a.IdAutoridad,
                             id_sigafi = a.IdSigafi,
-                            nombre = a.NombreCompleto
+                            nombre = a.NombreCompleto,
+                            id_periodo = a.IdPeriodo
                         }).ToList()
                     });
 
@@ -1280,8 +1414,9 @@ namespace dosier_infrastructure.Curriculum
                         prev.EsActivo = false;
                     }
 
-                    var registroExistente = autoridadesCarrera
-                        .FirstOrDefault(a => string.Equals(a.IdSigafi, idSigafiNorm, StringComparison.OrdinalIgnoreCase));
+                    var registroExistente = autoridadesSlot
+                        .FirstOrDefault(a => a.IdPeriodo == targetPeriodo &&
+                                             string.Equals(a.IdSigafi, idSigafiNorm, StringComparison.OrdinalIgnoreCase));
 
                     DocAutoridadCurricular autoridadVigente;
                     if (registroExistente != null)
@@ -1298,8 +1433,9 @@ namespace dosier_infrastructure.Curriculum
                             Uuid = Guid.NewGuid().ToString(),
                             IdSigafi = idSigafiNorm,
                             NombreCompleto = nombreOficial,
-                            CargoCurricular = "COORD_CARRERA",
-                            IdCarrera = idCarrera,
+                            CargoCurricular = cargoNorm,
+                            IdCarrera = idCarreraTarget,
+                            IdPeriodo = targetPeriodo,
                             EsActivo = true,
                             FechaDesignacion = today,
                             FechaRegistro = DateTime.UtcNow
@@ -1307,123 +1443,51 @@ namespace dosier_infrastructure.Curriculum
                         _context.DocAutoridadesCurriculares.Add(autoridadVigente);
                     }
 
-                    carrera.DirectorCarrera = directorNombre;
-                    await _context.SaveChangesAsync();
+                    if (esPeriodoActivo && carrera != null)
+                    {
+                        carrera.DirectorCarrera = directorNombre;
+                    }
 
-                    var rolCoord = await _context.Roles
-                        .FirstOrDefaultAsync(r => r.CodigoRol.ToLower() == DosierRoles.CoordCarrera);
+                    await _context.SaveChangesAsync();
 
                     bool usuarioAprovisionado = false;
                     bool rolAsignadoNuevo = false;
                     var rolesRevocados = new List<string>();
 
-                    if (usuarioNuevo == null && profesorNuevo != null)
+                    if (esPeriodoActivo)
                     {
-                        usuarioNuevo = new User
-                        {
-                            IdSigafi = idSigafiNorm,
-                            Nombre = nombreOficial,
-                            Contrasenia = BCrypt.Net.BCrypt.HashPassword(profesorNuevo.Clave ?? "cambiame", 11),
-                            Activo = true,
-                            Administrador = false,
-                            TablaSigafi = "profesor",
-                            EmailInstitucional = profesorNuevo.EmailInstitucional ?? profesorNuevo.Email
-                        };
-                        _context.Users.Add(usuarioNuevo);
-                        await _context.SaveChangesAsync();
-
-                        _context.DocUsuariosMetadata.Add(new DocUsuarioMetadata
-                        {
-                            IdUsuario = usuarioNuevo.IdUsuario,
-                            Uuid = Guid.NewGuid(),
-                            Version = 1
-                        });
-                        await _context.SaveChangesAsync();
-                        usuarioAprovisionado = true;
-                    }
-
-                    if (rolCoord != null)
-                    {
-                        if (usuarioNuevo != null)
-                        {
-                            var filasRolNuevo = await _context.UserRoles
-                                .Where(ur => ur.IdUsuario == usuarioNuevo.IdUsuario && ur.IdRol == rolCoord.IdRol)
-                                .ToListAsync();
-
-                            if (filasRolNuevo.Count > 0)
-                            {
-                                filasRolNuevo[0].EsActivo = true;
-                                filasRolNuevo[0].FechaModificacion = today;
-                                for (int i = 1; i < filasRolNuevo.Count; i++)
-                                {
-                                    filasRolNuevo[i].EsActivo = false;
-                                    filasRolNuevo[i].FechaModificacion = today;
-                                }
-                            }
-                            else
-                            {
-                                _context.UserRoles.Add(new UserRole
-                                {
-                                    IdUsuario = usuarioNuevo.IdUsuario,
-                                    IdRol = rolCoord.IdRol,
-                                    EsActivo = true,
-                                    FechaCreacion = today
-                                });
-                            }
-                            rolAsignadoNuevo = true;
-                        }
-
-                        foreach (var sigafiPrevio in sigafisAnteriores)
-                        {
-                            var coordinaOtraCarrera = await _context.DocAutoridadesCurriculares
-                                .AsNoTracking()
-                                .AnyAsync(a => a.CargoCurricular == "COORD_CARRERA" &&
-                                               a.EsActivo &&
-                                               a.IdCarrera != idCarrera &&
-                                               a.IdSigafi == sigafiPrevio);
-
-                            if (!coordinaOtraCarrera)
-                            {
-                                var usuarioPrevio = await _context.Users
-                                    .AsNoTracking()
-                                    .FirstOrDefaultAsync(u => u.IdSigafi == sigafiPrevio);
-
-                                if (usuarioPrevio != null)
-                                {
-                                    var filasPrev = await _context.UserRoles
-                                        .Where(ur => ur.IdUsuario == usuarioPrevio.IdUsuario &&
-                                                     ur.IdRol == rolCoord.IdRol &&
-                                                     (ur.EsActivo ?? true))
-                                        .ToListAsync();
-
-                                    foreach (var fp in filasPrev)
-                                    {
-                                        fp.EsActivo = false;
-                                        fp.FechaModificacion = today;
-                                    }
-
-                                    if (filasPrev.Any())
-                                    {
-                                        rolesRevocados.Add(sigafiPrevio);
-                                    }
-                                }
-                            }
-                        }
+                        (usuarioAprovisionado, rolAsignadoNuevo, rolesRevocados) =
+                            await SincronizarRbacAutoridadAsync(
+                                cargoNorm,
+                                idSigafiNorm,
+                                nombreOficial,
+                                usuarioNuevo,
+                                profesorNuevo,
+                                sigafisAnteriores,
+                                periodoActivo,
+                                idCarreraTarget,
+                                today);
                     }
 
                     _context.DocAuditAdmin.Add(new DocAuditAdmin
                     {
                         IdUsuarioAdmin = idUsuario > 0 ? idUsuario : null,
-                        Accion = "DESIGNAR_COORDINADOR_CARRERA",
+                        Accion = cargoNorm == "COORD_CARRERA" ? "DESIGNAR_COORDINADOR_CARRERA" : "DESIGNAR_AUTORIDAD_PERIODO",
                         Modulo = "GESTION_CARRERA",
-                        Detalle = $"Designación de {nombreOficial} ({idSigafiNorm}) como Coordinador de Carrera para {carrera.Carrera1} (ID {idCarrera}).",
+                        Detalle = carrera != null
+                            ? $"Designación de {nombreOficial} ({idSigafiNorm}) como Coordinador de Carrera para {carrera.Carrera1} en período {targetPeriodo}."
+                            : $"Designación de {nombreOficial} ({idSigafiNorm}) como {cargoNorm} para período {targetPeriodo}.",
                         ValoresAnteriores = snapshotAnterior,
                         ValoresNuevos = JsonSerializer.Serialize(new
                         {
                             id_autoridad = autoridadVigente.IdAutoridad,
+                            id_periodo = targetPeriodo,
+                            es_periodo_activo = esPeriodoActivo,
+                            cargo_curricular = cargoNorm,
+                            id_carrera = idCarreraTarget,
                             id_sigafi = idSigafiNorm,
                             nombre = nombreOficial,
-                            director_carrera = directorNombre,
+                            director_carrera = carrera?.DirectorCarrera,
                             usuario_aprovisionado = usuarioAprovisionado,
                             rbac_rol_asignado = rolAsignadoNuevo,
                             rbac_roles_revocados = rolesRevocados
@@ -1438,13 +1502,7 @@ namespace dosier_infrastructure.Curriculum
                         await tx.CommitAsync();
                     }
 
-                    return new CoordinadorCarreraActualDto
-                    {
-                        IdAutoridad = autoridadVigente.IdAutoridad,
-                        IdSigafi = autoridadVigente.IdSigafi,
-                        NombreCompleto = autoridadVigente.NombreCompleto,
-                        FechaDesignacion = autoridadVigente.FechaDesignacion.ToString("yyyy-MM-dd")
-                    };
+                    return MapAutoridadPeriodoItem(autoridadVigente, esHeredada: false);
                 }
                 catch
                 {
@@ -1466,6 +1524,378 @@ namespace dosier_infrastructure.Curriculum
             _cache?.Remove(CacheKeyCarreras);
             return resultado;
         }
+
+        public async Task<ClonarAutoridadesPeriodoResultDto> ClonarAutoridadesPeriodoAsync(
+            ClonarAutoridadesPeriodoRequest request,
+            int idUsuario)
+        {
+            if (request == null)
+                throw new ArgumentException("La solicitud de clonación es obligatoria.");
+
+            var origen = request.IdPeriodoOrigen?.Trim() ?? string.Empty;
+            var destino = request.IdPeriodoDestino?.Trim() ?? string.Empty;
+
+            if (string.IsNullOrWhiteSpace(origen) || string.IsNullOrWhiteSpace(destino))
+                throw new ArgumentException("Debe indicar el período origen y el período destino.");
+
+            if (string.Equals(origen, destino, StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("El período origen y el período destino deben ser diferentes.");
+
+            if (await _context.Periodos.AnyAsync())
+            {
+                var existen = await _context.Periodos
+                    .AsNoTracking()
+                    .Where(p => p.IdPeriodo == origen || p.IdPeriodo == destino)
+                    .Select(p => p.IdPeriodo)
+                    .ToListAsync();
+
+                if (!existen.Any(p => string.Equals(p, origen, StringComparison.OrdinalIgnoreCase)))
+                    throw new KeyNotFoundException($"No se encontró el período origen '{origen}' en SIGAFI.");
+                if (!existen.Any(p => string.Equals(p, destino, StringComparison.OrdinalIgnoreCase)))
+                    throw new KeyNotFoundException($"No se encontró el período destino '{destino}' en SIGAFI.");
+            }
+
+            var autoridadesOrigen = await _context.DocAutoridadesCurriculares
+                .AsNoTracking()
+                .Where(a => a.EsActivo && a.IdPeriodo == origen)
+                .OrderByDescending(a => a.FechaDesignacion)
+                .ThenByDescending(a => a.IdAutoridad)
+                .ToListAsync();
+
+            if (!autoridadesOrigen.Any())
+                throw new ArgumentException($"El período origen '{origen}' no tiene autoridades activas parametrizadas para copiar.");
+
+            var slotsOrigen = autoridadesOrigen
+                .GroupBy(a => new { Cargo = NormalizarCargoAutoridad(a.CargoCurricular), a.IdCarrera })
+                .Select(g => g.First())
+                .ToList();
+
+            var periodoActivo = await ResolverIdPeriodoActivoAsync();
+            var destinoEsActivo = string.Equals(destino, periodoActivo, StringComparison.OrdinalIgnoreCase);
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+            var strategy = _context.Database.CreateExecutionStrategy();
+            var result = await strategy.ExecuteAsync(async () =>
+            {
+                IDbContextTransaction? tx = _context.Database.IsRelational()
+                    ? await _context.Database.BeginTransactionAsync()
+                    : null;
+
+                try
+                {
+                    var existentesDestino = await _context.DocAutoridadesCurriculares
+                        .Where(a => a.IdPeriodo == destino)
+                        .ToListAsync();
+
+                    int copiadas = 0;
+                    int omitidas = 0;
+                    var slotsSincronizar = new List<(string Cargo, int? IdCarrera, string IdSigafi, string Nombre, List<string> Anteriores)>();
+
+                    foreach (var src in slotsOrigen)
+                    {
+                        var cargoNorm = NormalizarCargoAutoridad(src.CargoCurricular);
+                        var activosEnSlot = existentesDestino
+                            .Where(a => a.EsActivo &&
+                                        NormalizarCargoAutoridad(a.CargoCurricular) == cargoNorm &&
+                                        a.IdCarrera == src.IdCarrera)
+                            .ToList();
+
+                        if (activosEnSlot.Any() && !request.SobrescribirExistentes)
+                        {
+                            omitidas++;
+                            continue;
+                        }
+
+                        var sigafisPrev = activosEnSlot
+                            .Select(a => a.IdSigafi)
+                            .Where(s => !string.Equals(s, src.IdSigafi, StringComparison.OrdinalIgnoreCase))
+                            .Distinct(StringComparer.OrdinalIgnoreCase)
+                            .ToList();
+
+                        foreach (var prev in activosEnSlot)
+                        {
+                            prev.EsActivo = false;
+                        }
+
+                        _context.DocAutoridadesCurriculares.Add(new DocAutoridadCurricular
+                        {
+                            Uuid = Guid.NewGuid().ToString(),
+                            IdSigafi = src.IdSigafi,
+                            NombreCompleto = src.NombreCompleto,
+                            CargoCurricular = cargoNorm,
+                            IdCarrera = src.IdCarrera,
+                            IdPeriodo = destino,
+                            EsActivo = true,
+                            FechaDesignacion = today,
+                            FechaRegistro = DateTime.UtcNow
+                        });
+
+                        copiadas++;
+                        slotsSincronizar.Add((cargoNorm, src.IdCarrera, src.IdSigafi, src.NombreCompleto, sigafisPrev));
+                    }
+
+                    await _context.SaveChangesAsync();
+
+                    if (destinoEsActivo && slotsSincronizar.Any())
+                    {
+                        foreach (var slot in slotsSincronizar)
+                        {
+                            if (slot.Cargo == "COORD_CARRERA" && slot.IdCarrera.HasValue)
+                            {
+                                var car = await _context.Carreras.FirstOrDefaultAsync(c => c.IdCarrera == slot.IdCarrera.Value);
+                                if (car != null)
+                                {
+                                    car.DirectorCarrera = slot.Nombre.Length > 100 ? slot.Nombre.Substring(0, 100) : slot.Nombre;
+                                }
+                            }
+
+                            var usr = await _context.Users.FirstOrDefaultAsync(u => u.IdSigafi == slot.IdSigafi);
+                            var prof = await _context.Profesores.AsNoTracking().FirstOrDefaultAsync(p => p.IdProfesor == slot.IdSigafi);
+
+                            await SincronizarRbacAutoridadAsync(
+                                slot.Cargo,
+                                slot.IdSigafi,
+                                slot.Nombre,
+                                usr,
+                                prof,
+                                slot.Anteriores,
+                                periodoActivo,
+                                slot.IdCarrera,
+                                today);
+                        }
+                    }
+
+                    _context.DocAuditAdmin.Add(new DocAuditAdmin
+                    {
+                        IdUsuarioAdmin = idUsuario > 0 ? idUsuario : null,
+                        Accion = "CLONAR_AUTORIDADES_PERIODO",
+                        Modulo = "GESTION_CARRERA",
+                        Detalle = $"Clonación de autoridades de período {origen} hacia {destino}: {copiadas} copiadas, {omitidas} omitidas.",
+                        ValoresAnteriores = JsonSerializer.Serialize(new { id_periodo_origen = origen, sobrescribir = request.SobrescribirExistentes }),
+                        ValoresNuevos = JsonSerializer.Serialize(new
+                        {
+                            id_periodo_destino = destino,
+                            total_copiadas = copiadas,
+                            total_omitidas = omitidas,
+                            sincronizo_rbac = destinoEsActivo && copiadas > 0
+                        }),
+                        Fecha = DateTime.UtcNow
+                    });
+
+                    await _context.SaveChangesAsync();
+
+                    if (tx != null)
+                    {
+                        await tx.CommitAsync();
+                    }
+
+                    return new ClonarAutoridadesPeriodoResultDto
+                    {
+                        IdPeriodoOrigen = origen,
+                        IdPeriodoDestino = destino,
+                        TotalCopiadas = copiadas,
+                        TotalOmitidas = omitidas,
+                        SincronizoRbac = destinoEsActivo && copiadas > 0
+                    };
+                }
+                catch
+                {
+                    if (tx != null)
+                    {
+                        await tx.RollbackAsync();
+                    }
+                    throw;
+                }
+                finally
+                {
+                    if (tx != null)
+                    {
+                        await tx.DisposeAsync();
+                    }
+                }
+            });
+
+            _cache?.Remove(CacheKeyCarreras);
+            return result;
+        }
+
+        private async Task<(bool UsuarioAprovisionado, bool RolAsignado, List<string> RolesRevocados)> SincronizarRbacAutoridadAsync(
+            string cargoNorm,
+            string idSigafiNorm,
+            string nombreOficial,
+            User? usuarioNuevo,
+            Profesore? profesorNuevo,
+            List<string> sigafisAnteriores,
+            string periodoActivo,
+            int? idCarreraTarget,
+            DateOnly today)
+        {
+            var codigoRolRbac = cargoNorm switch
+            {
+                "VICERRECTOR" => DosierRoles.Vicerrector,
+                "COORD_ACADEMICO" => DosierRoles.CoordAcad,
+                "COORD_CARRERA" => DosierRoles.CoordCarrera,
+                _ => string.Empty
+            };
+
+            if (string.IsNullOrWhiteSpace(codigoRolRbac))
+                return (false, false, new List<string>());
+
+            var rolRbac = await _context.Roles
+                .FirstOrDefaultAsync(r => r.CodigoRol.ToLower() == codigoRolRbac);
+
+            bool usuarioAprovisionado = false;
+            bool rolAsignadoNuevo = false;
+            var rolesRevocados = new List<string>();
+
+            if (usuarioNuevo == null && profesorNuevo != null)
+            {
+                usuarioNuevo = new User
+                {
+                    IdSigafi = idSigafiNorm,
+                    Nombre = nombreOficial,
+                    Contrasenia = BCrypt.Net.BCrypt.HashPassword(profesorNuevo.Clave ?? "cambiame", 11),
+                    Activo = true,
+                    Administrador = false,
+                    TablaSigafi = "profesor",
+                    EmailInstitucional = profesorNuevo.EmailInstitucional ?? profesorNuevo.Email
+                };
+                _context.Users.Add(usuarioNuevo);
+                await _context.SaveChangesAsync();
+
+                _context.DocUsuariosMetadata.Add(new DocUsuarioMetadata
+                {
+                    IdUsuario = usuarioNuevo.IdUsuario,
+                    Uuid = Guid.NewGuid(),
+                    Version = 1
+                });
+                await _context.SaveChangesAsync();
+                usuarioAprovisionado = true;
+            }
+
+            if (rolRbac != null)
+            {
+                if (usuarioNuevo != null)
+                {
+                    var filasRolNuevo = await _context.UserRoles
+                        .Where(ur => ur.IdUsuario == usuarioNuevo.IdUsuario && ur.IdRol == rolRbac.IdRol)
+                        .ToListAsync();
+
+                    if (filasRolNuevo.Count > 0)
+                    {
+                        filasRolNuevo[0].EsActivo = true;
+                        filasRolNuevo[0].FechaModificacion = today;
+                        for (int i = 1; i < filasRolNuevo.Count; i++)
+                        {
+                            filasRolNuevo[i].EsActivo = false;
+                            filasRolNuevo[i].FechaModificacion = today;
+                        }
+                    }
+                    else
+                    {
+                        _context.UserRoles.Add(new UserRole
+                        {
+                            IdUsuario = usuarioNuevo.IdUsuario,
+                            IdRol = rolRbac.IdRol,
+                            EsActivo = true,
+                            FechaCreacion = today
+                        });
+                    }
+                    rolAsignadoNuevo = true;
+                }
+
+                foreach (var sigafiPrevio in sigafisAnteriores)
+                {
+                    var conservaCargoEnPeriodoActivo = await _context.DocAutoridadesCurriculares
+                        .AsNoTracking()
+                        .AnyAsync(a => a.CargoCurricular == cargoNorm &&
+                                       a.EsActivo &&
+                                       a.IdSigafi == sigafiPrevio &&
+                                       (a.IdPeriodo == periodoActivo || a.IdPeriodo == null) &&
+                                       (cargoNorm != "COORD_CARRERA" || a.IdCarrera != idCarreraTarget));
+
+                    if (!conservaCargoEnPeriodoActivo)
+                    {
+                        var usuarioPrevio = await _context.Users
+                            .AsNoTracking()
+                            .FirstOrDefaultAsync(u => u.IdSigafi == sigafiPrevio);
+
+                        if (usuarioPrevio != null)
+                        {
+                            var filasPrev = await _context.UserRoles
+                                .Where(ur => ur.IdUsuario == usuarioPrevio.IdUsuario &&
+                                             ur.IdRol == rolRbac.IdRol &&
+                                             (ur.EsActivo ?? true))
+                                .ToListAsync();
+
+                            foreach (var fp in filasPrev)
+                            {
+                                fp.EsActivo = false;
+                                fp.FechaModificacion = today;
+                            }
+
+                            if (filasPrev.Any())
+                            {
+                                rolesRevocados.Add(sigafiPrevio);
+                            }
+                        }
+                    }
+                }
+            }
+
+            return (usuarioAprovisionado, rolAsignadoNuevo, rolesRevocados);
+        }
+
+        private async Task<string> ResolverIdPeriodoActivoAsync()
+        {
+            if (_periodoResolver != null)
+                return await _periodoResolver.GetIdPeriodoActivoAsync();
+
+            var periodo = await _context.Periodos
+                .AsNoTracking()
+                .Where(p => p.EsConduccion == 0 || p.EsConduccion == null)
+                .OrderByDescending(p => p.Periodoactivoinstituto == 1)
+                .ThenByDescending(p => p.FechaInicial)
+                .FirstOrDefaultAsync();
+
+            return periodo?.IdPeriodo ?? "OCT2026";
+        }
+
+        private async Task<List<DocAutoridadCurricular>> ResolverAutoridadesVigentesAsync(string? idPeriodo = null)
+        {
+            if (_autoridadResolver != null)
+                return await _autoridadResolver.GetAutoridadesVigentesAsync(idPeriodo);
+
+            var periodoActivo = await ResolverIdPeriodoActivoAsync();
+            var targetPeriodo = string.IsNullOrWhiteSpace(idPeriodo) ? periodoActivo : idPeriodo.Trim();
+
+            var activas = await _context.DocAutoridadesCurriculares
+                .AsNoTracking()
+                .Where(a => a.EsActivo)
+                .OrderByDescending(a => a.FechaDesignacion)
+                .ThenByDescending(a => a.IdAutoridad)
+                .ToListAsync();
+
+            return AutoridadCurricularResolver.SeleccionarAutoridadesVigentes(activas, targetPeriodo, periodoActivo);
+        }
+
+        private static string NormalizarCargoAutoridad(string? cargo)
+        {
+            var upper = cargo?.Trim().ToUpperInvariant() ?? string.Empty;
+            return upper == "COORD_ACAD" ? "COORD_ACADEMICO" : upper;
+        }
+
+        private static AutoridadPeriodoItemDto MapAutoridadPeriodoItem(DocAutoridadCurricular a, bool esHeredada) => new()
+        {
+            IdAutoridad = a.IdAutoridad,
+            IdSigafi = a.IdSigafi,
+            NombreCompleto = a.NombreCompleto,
+            CargoCurricular = NormalizarCargoAutoridad(a.CargoCurricular),
+            IdCarrera = a.IdCarrera,
+            IdPeriodo = a.IdPeriodo,
+            FechaDesignacion = a.FechaDesignacion.ToString("yyyy-MM-dd"),
+            EsHeredada = esHeredada
+        };
 
         public async Task<GobernanzaCarreraResumenDto?> GetGobernanzaCarreraAsync(
             int idCarrera,
@@ -1499,19 +1929,20 @@ namespace dosier_infrastructure.Curriculum
                     .FirstOrDefaultAsync();
             }
 
-            var coordinadorActual = await _context.DocAutoridadesCurriculares
-                .AsNoTracking()
-                .Where(a => a.CargoCurricular == "COORD_CARRERA" && a.IdCarrera == idCarrera && a.EsActivo)
-                .OrderByDescending(a => a.FechaDesignacion)
-                .ThenByDescending(a => a.IdAutoridad)
-                .Select(a => new CoordinadorCarreraActualDto
+            var autoridadesAct = await ResolverAutoridadesVigentesAsync();
+            var coordEnt = autoridadesAct.FirstOrDefault(a =>
+                string.Equals(a.CargoCurricular, "COORD_CARRERA", StringComparison.OrdinalIgnoreCase) &&
+                a.IdCarrera == idCarrera);
+
+            var coordinadorActual = coordEnt == null
+                ? null
+                : new CoordinadorCarreraActualDto
                 {
-                    IdAutoridad = a.IdAutoridad,
-                    IdSigafi = a.IdSigafi,
-                    NombreCompleto = a.NombreCompleto,
-                    FechaDesignacion = a.FechaDesignacion.ToString("yyyy-MM-dd")
-                })
-                .FirstOrDefaultAsync();
+                    IdAutoridad = coordEnt.IdAutoridad,
+                    IdSigafi = coordEnt.IdSigafi,
+                    NombreCompleto = coordEnt.NombreCompleto,
+                    FechaDesignacion = coordEnt.FechaDesignacion.ToString("yyyy-MM-dd")
+                };
 
             if (malla == null)
             {
@@ -2208,15 +2639,14 @@ namespace dosier_infrastructure.Curriculum
 
             var idSigafi = user.IdSigafi.Trim();
 
-            return await _context.DocAutoridadesCurriculares
-                .AsNoTracking()
-                .Where(a => a.IdSigafi == idSigafi
-                    && a.CargoCurricular == "COORD_CARRERA"
-                    && a.EsActivo
+            var vigentesUsuario = await ResolverAutoridadesVigentesAsync();
+            return vigentesUsuario
+                .Where(a => string.Equals(a.IdSigafi?.Trim(), idSigafi, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(a.CargoCurricular, "COORD_CARRERA", StringComparison.OrdinalIgnoreCase)
                     && a.IdCarrera.HasValue)
                 .Select(a => a.IdCarrera!.Value)
                 .Distinct()
-                .ToListAsync();
+                .ToList();
         }
 
         private async Task ValidarPermisoCarreraAsync(int idCarrera, int idUsuario, bool esSuperAutoridad)

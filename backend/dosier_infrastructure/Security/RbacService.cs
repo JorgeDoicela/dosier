@@ -2,7 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using dosier_domain.Identity.Entities;
 using dosier_domain.Identity.Enums;
+using dosier_infrastructure.Curriculum;
 using dosier_infrastructure.data.models;
+using dosier_application.Curriculum.Interfaces;
 using dosier_application.Security;
 
 namespace dosier_infrastructure.Security;
@@ -10,13 +12,18 @@ namespace dosier_infrastructure.Security;
 public class RbacService : IRbacService
 {
     private readonly DosierContext _context;
+    private readonly IAutoridadCurricularResolver? _autoridadResolver;
     private readonly string _superAdminCedula;
     private readonly string _masterAdminId;
     private static bool _rbacSeeded = false;
 
-    public RbacService(DosierContext context, IConfiguration configuration)
+    public RbacService(
+        DosierContext context,
+        IConfiguration configuration,
+        IAutoridadCurricularResolver? autoridadResolver = null)
     {
         _context = context;
+        _autoridadResolver = autoridadResolver;
         _superAdminCedula = SanitizeBootstrapId(configuration["Security:SuperAdminCedula"]);
         _masterAdminId = SanitizeBootstrapId(configuration["Security:MasterAdminId"]);
     }
@@ -370,50 +377,60 @@ public class RbacService : IRbacService
             requiredRoleCodes.Add(DosierRoles.Docente);
         }
 
-        // Designaciones Curriculares Institucionales (doc_autoridades_curriculares)
+        // Designaciones Curriculares Institucionales (doc_autoridades_curriculares) para el período activo
         var deactivatedAuthorityRoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (!string.IsNullOrEmpty(user.IdSigafi))
         {
-            List<(string Cargo, bool EsActivo)> designaciones = new();
-            try
-            {
-                var rawDesignaciones = await _context.DocAutoridadesCurriculares
-                    .AsNoTracking()
-                    .Where(a => a.IdSigafi == user.IdSigafi)
-                    .Select(a => new { a.CargoCurricular, a.EsActivo })
-                    .ToListAsync();
-
-                designaciones = rawDesignaciones.Select(d => (d.CargoCurricular, d.EsActivo)).ToList();
-            }
-            catch
-            {
-                designaciones = new();
-            }
-
             static string? MapCargoToRoleCode(string cargo) => cargo switch
             {
                 "VICERRECTOR" => DosierRoles.Vicerrector,
-                "COORD_ACADEMICO" => DosierRoles.CoordAcad,
+                "COORD_ACADEMICO" or "COORD_ACAD" => DosierRoles.CoordAcad,
                 "COORD_CARRERA" => DosierRoles.CoordCarrera,
                 _ => null
             };
 
-            foreach (var (cargo, esActivo) in designaciones.Where(d => d.EsActivo))
+            try
             {
-                var roleCode = MapCargoToRoleCode(cargo);
-                if (roleCode != null)
+                var sigafiTrim = user.IdSigafi.Trim();
+                var vigentesPeriodoActivo = _autoridadResolver != null
+                    ? await _autoridadResolver.GetAutoridadesVigentesAsync()
+                    : AutoridadCurricularResolver.SeleccionarAutoridadesVigentes(
+                        await _context.DocAutoridadesCurriculares.AsNoTracking()
+                            .Where(a => a.EsActivo)
+                            .OrderByDescending(a => a.FechaDesignacion)
+                            .ThenByDescending(a => a.IdAutoridad)
+                            .ToListAsync(),
+                        null,
+                        null);
+
+                foreach (var aut in vigentesPeriodoActivo.Where(a => string.Equals(a.IdSigafi?.Trim(), sigafiTrim, StringComparison.OrdinalIgnoreCase)))
                 {
-                    requiredRoleCodes.Add(roleCode);
+                    var roleCode = MapCargoToRoleCode(aut.CargoCurricular);
+                    if (roleCode != null)
+                    {
+                        requiredRoleCodes.Add(roleCode);
+                    }
+                }
+
+                var rawInactivas = await _context.DocAutoridadesCurriculares
+                    .AsNoTracking()
+                    .Where(a => a.IdSigafi == user.IdSigafi && !a.EsActivo)
+                    .Select(a => a.CargoCurricular)
+                    .Distinct()
+                    .ToListAsync();
+
+                foreach (var cargo in rawInactivas)
+                {
+                    var roleCode = MapCargoToRoleCode(cargo);
+                    if (roleCode != null && !requiredRoleCodes.Contains(roleCode))
+                    {
+                        deactivatedAuthorityRoles.Add(roleCode);
+                    }
                 }
             }
-
-            foreach (var (cargo, _) in designaciones.Where(d => !d.EsActivo))
+            catch
             {
-                var roleCode = MapCargoToRoleCode(cargo);
-                if (roleCode != null && !requiredRoleCodes.Contains(roleCode))
-                {
-                    deactivatedAuthorityRoles.Add(roleCode);
-                }
+                // Tolerante ante tablas no migradas en tests aislados
             }
         }
 

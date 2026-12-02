@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using System.Buffers.Binary;
+using dosier_application.Curriculum.Interfaces;
 using dosier_infrastructure.data.models;
 using dosier_infrastructure.data.models.Cowork;
 
@@ -24,11 +25,16 @@ namespace dosier_infrastructure.Collaboration
 
         private readonly ILogger<CollaborationHub> _logger;
         private readonly DosierContext _db;
+        private readonly IAutoridadCurricularResolver? _autoridadResolver;
 
-        public CollaborationHub(ILogger<CollaborationHub> logger, DosierContext db)
+        public CollaborationHub(
+            ILogger<CollaborationHub> logger,
+            DosierContext db,
+            IAutoridadCurricularResolver? autoridadResolver = null)
         {
             _logger = logger;
             _db = db;
+            _autoridadResolver = autoridadResolver;
         }
 
         public async Task<HandshakeResponse> JoinDocument(string documentId, string userName, string userUuid, string userRole)
@@ -85,10 +91,10 @@ namespace dosier_infrastructure.Collaboration
 
             if (!isCurricularAuthority)
             {
-                // Verificar designación activa en doc_autoridades_curriculares
-                var tieneDesignacion = await _db.DocAutoridadesCurriculares
-                    .AsNoTracking()
-                    .AnyAsync(a => a.IdSigafi == user.IdSigafi && a.EsActivo);
+                // Verificar designación activa en el período vigente (doc_autoridades_curriculares)
+                var tieneDesignacion = _autoridadResolver != null
+                    ? await _autoridadResolver.EsAutoridadActivaAsync(user.IdSigafi)
+                    : await _db.DocAutoridadesCurriculares.AsNoTracking().AnyAsync(a => a.IdSigafi == user.IdSigafi && a.EsActivo);
                 if (tieneDesignacion)
                 {
                     isCurricularAuthority = true;

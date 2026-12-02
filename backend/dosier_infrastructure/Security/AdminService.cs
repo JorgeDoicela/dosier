@@ -3,8 +3,10 @@ using Microsoft.AspNetCore.Http;
 using System;
 using System.Linq;
 using dosier_application.Academico;
+using dosier_application.Curriculum.Interfaces;
 using dosier_application.Security;
 using dosier_application.Security.DTOs;
+using dosier_infrastructure.Curriculum;
 using dosier_infrastructure.data.models;
 using dosier_domain.Identity.Entities;
 using dosier_domain.Identity.Enums;
@@ -17,6 +19,7 @@ public class AdminService : IAdminService
     private readonly IAuditService _auditService;
     private readonly IPeriodoInstitucionalResolver _periodoResolver;
     private readonly IRbacService _rbacService;
+    private readonly IAutoridadCurricularResolver? _autoridadResolver;
     private readonly string? _superAdminCedula;
     private readonly string? _masterAdminId;
 
@@ -25,7 +28,8 @@ public class AdminService : IAdminService
         IAuditService auditService,
         Microsoft.Extensions.Configuration.IConfiguration configuration,
         IPeriodoInstitucionalResolver periodoResolver,
-        IRbacService rbacService)
+        IRbacService rbacService,
+        IAutoridadCurricularResolver? autoridadResolver = null)
     {
         _context = context;
         _auditService = auditService;
@@ -35,6 +39,7 @@ public class AdminService : IAdminService
         _masterAdminId = string.IsNullOrEmpty(rawMasterAdmin) || rawMasterAdmin.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase) ? null : rawMasterAdmin;
         _periodoResolver = periodoResolver;
         _rbacService = rbacService;
+        _autoridadResolver = autoridadResolver;
     }
 
     public async Task<PagedResult<UserManagementDto>> GetUsersAsync(
@@ -222,7 +227,7 @@ public class AdminService : IAdminService
                  || _context.AsignacionesProfesores.Any(ap => ap.IdProfesor == p.IdProfesor && ap.Activo == 1)
                  || _context.ProfesoresCarrerasPeriodos.Any(pc => pc.IdProfesor == p.IdProfesor)
                  || _context.ProfesoresActividades.Any(pa => pa.IdProfesor == p.IdProfesor)
-                 || _context.DocAutoridadesCurriculares.Any(ac => ac.IdSigafi == p.IdProfesor && ac.EsActivo)
+                 || _context.DocAutoridadesCurriculares.Any(ac => ac.IdSigafi == p.IdProfesor && ac.EsActivo && (ac.IdPeriodo == periodId || ac.IdPeriodo == null))
                 ));
 
             // Filtrar por docentes con carga docente en el periodo actual
@@ -787,10 +792,21 @@ public class AdminService : IAdminService
             PeriodoActivo = periodId
         };
 
-        // 1. Cargar Autoridades Curriculares Institucionales
-        var autoridades = await _context.DocAutoridadesCurriculares.AsNoTracking()
-            .Where(a => a.EsActivo)
-            .ToListAsync();
+        // 1. Cargar Autoridades Curriculares Institucionales para el período
+        List<dosier_domain.Curriculum.Entities.DocAutoridadCurricular> autoridades;
+        if (_autoridadResolver != null)
+        {
+            autoridades = await _autoridadResolver.GetAutoridadesVigentesAsync(periodId);
+        }
+        else
+        {
+            var activas = await _context.DocAutoridadesCurriculares.AsNoTracking()
+                .Where(a => a.EsActivo)
+                .OrderByDescending(a => a.FechaDesignacion)
+                .ThenByDescending(a => a.IdAutoridad)
+                .ToListAsync();
+            autoridades = AutoridadCurricularResolver.SeleccionarAutoridadesVigentes(activas, periodId, periodId);
+        }
 
         var autoridadSigafiIds = autoridades.Select(a => a.IdSigafi.Trim()).Distinct().ToList();
         var profAutoridades = await _context.Profesores.AsNoTracking()

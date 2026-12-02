@@ -2,23 +2,38 @@ import React, { useEffect, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import {
     carreraCurricularService,
-    type CandidatoCoordinadorDto
+    type CandidatoCoordinadorDto,
+    type CargoCurricularTipo
 } from '../../../../services/carreraCurricularService';
 import { useNotifications } from '../../../../api/NotificationsContext';
 
 interface DesignarCoordinadorModalProps {
     isOpen: boolean;
-    idCarrera: number;
-    nombreCarrera: string;
+    idCarrera?: number | null;
+    nombreCarrera?: string;
+    cargoCurricular?: CargoCurricularTipo;
+    idPeriodo?: string | null;
+    detallePeriodo?: string | null;
+    esPeriodoActivo?: boolean;
     coordinadorActualSigafi?: string | null;
     onClose: () => void;
     onDesignated: () => Promise<void> | void;
 }
 
+const CARGO_LABELS: Record<CargoCurricularTipo, string> = {
+    VICERRECTOR: 'Vicerrector Académico',
+    COORD_ACADEMICO: 'Coordinador Académico',
+    COORD_CARRERA: 'Coordinador de Carrera'
+};
+
 export const DesignarCoordinadorModal: React.FC<DesignarCoordinadorModalProps> = ({
     isOpen,
-    idCarrera,
-    nombreCarrera,
+    idCarrera = null,
+    nombreCarrera = '',
+    cargoCurricular = 'COORD_CARRERA',
+    idPeriodo = null,
+    detallePeriodo = null,
+    esPeriodoActivo = true,
     coordinadorActualSigafi,
     onClose,
     onDesignated
@@ -38,7 +53,7 @@ export const DesignarCoordinadorModal: React.FC<DesignarCoordinadorModalProps> =
         const timer = setTimeout(() => {
             setLoading(true);
             carreraCurricularService
-                .buscarCandidatosCoordinador(query)
+                .buscarCandidatosCoordinador(query, idPeriodo)
                 .then(list => {
                     if (!active) return;
                     setCandidatos(list);
@@ -63,7 +78,7 @@ export const DesignarCoordinadorModal: React.FC<DesignarCoordinadorModalProps> =
             setQuery('');
             setSelected(null);
         }
-    }, [isOpen, idCarrera]);
+    }, [isOpen, idCarrera, cargoCurricular, idPeriodo]);
 
     if (!isOpen) return null;
 
@@ -72,17 +87,30 @@ export const DesignarCoordinadorModal: React.FC<DesignarCoordinadorModalProps> =
         onClose();
     };
 
+    const cargoLabel = CARGO_LABELS[cargoCurricular];
+    const contextoDescripcion =
+        cargoCurricular === 'COORD_CARRERA'
+            ? nombreCarrera
+            : 'Nivel Institucional';
+    const periodoTexto = detallePeriodo || idPeriodo || 'Período activo';
+
     const handleConfirm = async () => {
         if (!selected) return;
         setSubmitting(true);
         try {
-            await carreraCurricularService.designarCoordinadorCarrera(idCarrera, {
+            await carreraCurricularService.designarAutoridadPeriodo({
+                id_periodo: idPeriodo || null,
+                cargo_curricular: cargoCurricular,
+                id_carrera: cargoCurricular === 'COORD_CARRERA' ? idCarrera : null,
                 id_sigafi: selected.id_sigafi,
                 nombre_completo: selected.nombre_completo
             });
+
             addToast(
-                'Coordinador designado',
-                `${selected.nombre_completo} fue designado como Coordinador de ${nombreCarrera} con permisos RBAC sincronizados.`,
+                'Autoridad designada',
+                esPeriodoActivo
+                    ? `${selected.nombre_completo} fue designado como ${cargoLabel} (${contextoDescripcion}) con permisos RBAC sincronizados.`
+                    : `${selected.nombre_completo} fue parametrizado como ${cargoLabel} para el período ${periodoTexto}.`,
                 'success'
             );
             await onDesignated();
@@ -91,7 +119,7 @@ export const DesignarCoordinadorModal: React.FC<DesignarCoordinadorModalProps> =
             const msg =
                 (err as { response?: { data?: { error?: string; message?: string } } })?.response?.data?.error ||
                 (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
-                'No se pudo designar al coordinador de carrera.';
+                'No se pudo completar la designación.';
             addToast('Error al designar', msg, 'error');
         } finally {
             setSubmitting(false);
@@ -112,10 +140,13 @@ export const DesignarCoordinadorModal: React.FC<DesignarCoordinadorModalProps> =
                             id="designar-coord-modal-title"
                             className="text-base font-semibold text-slate-900 dark:text-zinc-100"
                         >
-                            Designar Coordinador de Carrera
+                            Designar {cargoLabel}
                         </h2>
                         <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                            {nombreCarrera} · Actualiza autoridad, director en SIGAFI y rol RBAC.
+                            {contextoDescripcion} · {periodoTexto}
+                            {esPeriodoActivo
+                                ? ' · Sincroniza autoridad y rol RBAC.'
+                                : ' · Solo parametrización del período (no altera RBAC vigente).'}
                         </p>
                     </div>
                     <button

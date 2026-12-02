@@ -800,5 +800,110 @@ namespace dosier_tests.Curriculum
             Assert.Equal("dosier_admin,dosier_vicerrector", buscar?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
             Assert.Equal("dosier_admin,dosier_vicerrector", designar?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
         }
+
+        [Fact]
+        public async Task DesignarAutoridadPeriodo_PeriodoActivoVsFuturo_ProtegeRbacActivo()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(DesignarAutoridadPeriodo_PeriodoActivoVsFuturo_ProtegeRbacActivo));
+            await SeedBaseAsync(ctx);
+
+            ctx.Periodos.AddRange(
+                new Periodo { IdPeriodo = "OCT2026", Detalle = "OCTUBRE 2026 - MARZO 2027", Periodoactivoinstituto = 1, EsInstituto = 1 },
+                new Periodo { IdPeriodo = "ENE2027", Detalle = "ENERO - JULIO 2027", Periodoactivoinstituto = 0, EsInstituto = 1 }
+            );
+            ctx.Roles.AddRange(
+                new Role { IdRol = 46, CodigoRol = "dosier_coord_carrera", Nombre = "Coordinador de Carrera", EsActivo = true },
+                new Role { IdRol = 48, CodigoRol = "dosier_vicerrector", Nombre = "Vicerrector", EsActivo = true }
+            );
+            ctx.Users.AddRange(
+                new User { IdUsuario = 60, IdSigafi = "1802707511", Nombre = "FREDDY BANO", Activo = true, TablaSigafi = "profesor" },
+                new User { IdUsuario = 61, IdSigafi = "1809999999", Nombre = "VICERRECTOR FUTURO", Activo = true, TablaSigafi = "profesor" }
+            );
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+
+            // 1. Designar Vicerrector en período activo OCT2026 -> asigna RBAC dosier_vicerrector
+            var viceActivo = await service.DesignarAutoridadPeriodoAsync(new DesignarAutoridadPeriodoRequest
+            {
+                IdPeriodo = "OCT2026",
+                CargoCurricular = "VICERRECTOR",
+                IdSigafi = "1802707511"
+            }, idUsuario: 2);
+
+            Assert.Equal("OCT2026", viceActivo.IdPeriodo);
+            Assert.True((await ctx.UserRoles.FirstAsync(ur => ur.IdUsuario == 60 && ur.IdRol == 48)).EsActivo);
+
+            // 2. Designar Vicerrector distinto para período futuro ENE2027 -> NO debe revocar RBAC de usuario 60 ni dar RBAC a usuario 61 aún
+            var viceFuturo = await service.DesignarAutoridadPeriodoAsync(new DesignarAutoridadPeriodoRequest
+            {
+                IdPeriodo = "ENE2027",
+                CargoCurricular = "VICERRECTOR",
+                IdSigafi = "1809999999"
+            }, idUsuario: 2);
+
+            Assert.Equal("ENE2027", viceFuturo.IdPeriodo);
+            Assert.True((await ctx.UserRoles.FirstAsync(ur => ur.IdUsuario == 60 && ur.IdRol == 48)).EsActivo);
+            Assert.False(await ctx.UserRoles.AnyAsync(ur => ur.IdUsuario == 61 && ur.IdRol == 48 && (ur.EsActivo ?? true)));
+
+            // 3. Consultar resumen de ENE2027 muestra Vicerrector propio y Coordinador de carrera heredado
+            var resumenFuturo = await service.GetAutoridadesPorPeriodoAsync("ENE2027");
+            Assert.False(resumenFuturo.EsPeriodoActivo);
+            Assert.True(resumenFuturo.TieneConfiguracionPropia);
+            Assert.Equal("1809999999", resumenFuturo.Vicerrector?.IdSigafi);
+            Assert.False(resumenFuturo.Vicerrector!.EsHeredada);
+
+            var coordSoftEnFuturo = resumenFuturo.CoordinadoresCarrera.First(c => c.IdCarrera == 9);
+            Assert.NotNull(coordSoftEnFuturo.Autoridad);
+            Assert.True(coordSoftEnFuturo.Autoridad!.EsHeredada);
+        }
+
+        [Fact]
+        public async Task ClonarAutoridadesPeriodo_CopiaYOmitiendoExistentes_RegistraAuditoria()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(ClonarAutoridadesPeriodo_CopiaYOmitiendoExistentes_RegistraAuditoria));
+            await SeedBaseAsync(ctx);
+            ctx.Periodos.AddRange(
+                new Periodo { IdPeriodo = "OCT2026", Detalle = "OCTUBRE 2026 - MARZO 2027", Periodoactivoinstituto = 1, EsInstituto = 1 },
+                new Periodo { IdPeriodo = "ENE2027", Detalle = "ENERO - JULIO 2027", Periodoactivoinstituto = 0, EsInstituto = 1 }
+            );
+            ctx.DocAutoridadesCurriculares.AddRange(
+                new DocAutoridadCurricular { Uuid = Guid.NewGuid().ToString(), IdSigafi = "1802707511", NombreCompleto = "VICERRECTOR A", CargoCurricular = "VICERRECTOR", IdPeriodo = "OCT2026", EsActivo = true },
+                new DocAutoridadCurricular { Uuid = Guid.NewGuid().ToString(), IdSigafi = "1720004793", NombreCompleto = "COORD ACAD A", CargoCurricular = "COORD_ACADEMICO", IdPeriodo = "OCT2026", EsActivo = true },
+                new DocAutoridadCurricular { Uuid = Guid.NewGuid().ToString(), IdSigafi = "1809999999", NombreCompleto = "VICERRECTOR FUTURO", CargoCurricular = "VICERRECTOR", IdPeriodo = "ENE2027", EsActivo = true }
+            );
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+
+            // Sin sobrescribir: copia COORD_ACADEMICO y omite VICERRECTOR porque ya existe en ENE2027
+            var resSinSobrescribir = await service.ClonarAutoridadesPeriodoAsync(new ClonarAutoridadesPeriodoRequest
+            {
+                IdPeriodoOrigen = "OCT2026",
+                IdPeriodoDestino = "ENE2027",
+                SobrescribirExistentes = false
+            }, idUsuario: 2);
+
+            Assert.Equal(1, resSinSobrescribir.TotalCopiadas);
+            Assert.Equal(1, resSinSobrescribir.TotalOmitidas);
+            Assert.False(resSinSobrescribir.SincronizoRbac);
+
+            var resumen = await service.GetAutoridadesPorPeriodoAsync("ENE2027");
+            Assert.Equal("1809999999", resumen.Vicerrector?.IdSigafi);
+            Assert.Equal("1720004793", resumen.CoordinadorAcademico?.IdSigafi);
+            Assert.Equal(1, await ctx.DocAuditAdmin.CountAsync(a => a.Accion == "CLONAR_AUTORIDADES_PERIODO"));
+        }
+
+        [Fact]
+        public void CarreraCurricularController_AccionesAutoridadesPeriodo_RestringidasAVicerrectorYAdmin()
+        {
+            var get = typeof(CarreraCurricularController).GetMethod(nameof(CarreraCurricularController.GetAutoridadesPorPeriodo));
+            var put = typeof(CarreraCurricularController).GetMethod(nameof(CarreraCurricularController.DesignarAutoridadPeriodo));
+            var clonar = typeof(CarreraCurricularController).GetMethod(nameof(CarreraCurricularController.ClonarAutoridadesPeriodo));
+
+            Assert.Equal("dosier_admin,dosier_vicerrector", get?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
+            Assert.Equal("dosier_admin,dosier_vicerrector", put?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
+            Assert.Equal("dosier_admin,dosier_vicerrector", clonar?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
+        }
     }
 }

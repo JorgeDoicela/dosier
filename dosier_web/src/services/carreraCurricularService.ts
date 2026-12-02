@@ -180,6 +180,60 @@ export interface CoordinadorCarreraActualDto {
     fecha_designacion: string;
 }
 
+export type CargoCurricularTipo = 'VICERRECTOR' | 'COORD_ACADEMICO' | 'COORD_CARRERA';
+
+export interface AutoridadPeriodoItemDto {
+    id_autoridad: number;
+    id_sigafi: string;
+    nombre_completo: string;
+    cargo_curricular: CargoCurricularTipo | string;
+    id_carrera?: number | null;
+    id_periodo?: string | null;
+    fecha_designacion: string;
+    es_heredada: boolean;
+}
+
+export interface CoordinadorCarreraPeriodoItemDto {
+    id_carrera: number;
+    nombre_carrera: string;
+    alias_carrera?: string | null;
+    codigo_carrera?: string | null;
+    autoridad: AutoridadPeriodoItemDto | null;
+}
+
+export interface AutoridadesPeriodoResumenDto {
+    id_periodo: string;
+    detalle_periodo: string;
+    es_periodo_activo: boolean;
+    tiene_configuracion_propia: boolean;
+    total_configuradas_periodo: number;
+    vicerrector: AutoridadPeriodoItemDto | null;
+    coordinador_academico: AutoridadPeriodoItemDto | null;
+    coordinadores_carrera: CoordinadorCarreraPeriodoItemDto[];
+}
+
+export interface DesignarAutoridadPeriodoPayload {
+    id_periodo?: string | null;
+    cargo_curricular: CargoCurricularTipo;
+    id_carrera?: number | null;
+    id_sigafi: string;
+    nombre_completo?: string | null;
+}
+
+export interface ClonarAutoridadesPeriodoPayload {
+    id_periodo_origen: string;
+    id_periodo_destino: string;
+    sobrescribir_existentes: boolean;
+}
+
+export interface ClonarAutoridadesPeriodoResultDto {
+    id_periodo_origen: string;
+    id_periodo_destino: string;
+    total_copiadas: number;
+    total_omitidas: number;
+    sincronizo_rbac: boolean;
+}
+
 export interface RdaOficialPeaItem {
     id_resultado_perfil: number;
     codigo: string;
@@ -288,6 +342,27 @@ const mapAsignatura = (raw: Record<string, unknown>): AsignaturaMallaCurricularD
           }))
         : []
 });
+
+const mapAutoridadPeriodoItem = (
+    raw: Record<string, unknown> | null | undefined
+): AutoridadPeriodoItemDto | null => {
+    if (!raw) return null;
+    return {
+        id_autoridad: Number(raw.id_autoridad ?? raw.idAutoridad ?? 0),
+        id_sigafi: String(raw.id_sigafi ?? raw.idSigafi ?? ''),
+        nombre_completo: String(raw.nombre_completo ?? raw.nombreCompleto ?? ''),
+        cargo_curricular: String(raw.cargo_curricular ?? raw.cargoCurricular ?? ''),
+        id_carrera:
+            raw.id_carrera != null
+                ? Number(raw.id_carrera)
+                : raw.idCarrera != null
+                ? Number(raw.idCarrera)
+                : null,
+        id_periodo: (raw.id_periodo ?? raw.idPeriodo ?? null) as string | null,
+        fecha_designacion: String(raw.fecha_designacion ?? raw.fechaDesignacion ?? ''),
+        es_heredada: Boolean(raw.es_heredada ?? raw.esHeredada)
+    };
+};
 
 // =============================================================================
 // FACHADA REST
@@ -411,9 +486,13 @@ export const carreraCurricularService = {
         await api.delete(`/carrera-curricular/${idCarrera}/mallas/${idMalla}/materias/${idDetalleMalla}`);
     },
 
-    async buscarCandidatosCoordinador(q?: string): Promise<CandidatoCoordinadorDto[]> {
+    async buscarCandidatosCoordinador(q?: string, idPeriodo?: string | null): Promise<CandidatoCoordinadorDto[]> {
+        const params: Record<string, string> = {};
+        if (q && q.trim()) params.q = q.trim();
+        if (idPeriodo && idPeriodo.trim()) params.idPeriodo = idPeriodo.trim();
+
         const res = await api.get('/carrera-curricular/candidatos-coordinador', {
-            params: q && q.trim() ? { q: q.trim() } : undefined
+            params: Object.keys(params).length > 0 ? params : undefined
         });
         return Array.isArray(res.data)
             ? (res.data as Record<string, unknown>[]).map(c => ({
@@ -429,11 +508,12 @@ export const carreraCurricularService = {
 
     async designarCoordinadorCarrera(
         idCarrera: number,
-        payload: { id_sigafi: string; nombre_completo?: string | null }
+        payload: { id_sigafi: string; nombre_completo?: string | null; id_periodo?: string | null }
     ): Promise<CoordinadorCarreraActualDto> {
         const res = await api.put(`/carrera-curricular/${idCarrera}/coordinador`, {
             id_sigafi: payload.id_sigafi,
-            nombre_completo: payload.nombre_completo || null
+            nombre_completo: payload.nombre_completo || null,
+            id_periodo: payload.id_periodo || null
         });
         const raw = res.data as Record<string, unknown>;
         return {
@@ -441,6 +521,72 @@ export const carreraCurricularService = {
             id_sigafi: String(raw.id_sigafi ?? raw.idSigafi ?? ''),
             nombre_completo: String(raw.nombre_completo ?? raw.nombreCompleto ?? ''),
             fecha_designacion: String(raw.fecha_designacion ?? raw.fechaDesignacion ?? '')
+        };
+    },
+
+    async getAutoridadesPorPeriodo(idPeriodo?: string | null): Promise<AutoridadesPeriodoResumenDto> {
+        const res = await api.get('/carrera-curricular/autoridades-periodo', {
+            params: idPeriodo && idPeriodo.trim() ? { idPeriodo: idPeriodo.trim() } : undefined
+        });
+        const raw = res.data as Record<string, unknown>;
+        const coordsRaw = (raw.coordinadores_carrera ?? raw.coordinadoresCarrera) as
+            | Record<string, unknown>[]
+            | undefined;
+
+        return {
+            id_periodo: String(raw.id_periodo ?? raw.idPeriodo ?? ''),
+            detalle_periodo: String(raw.detalle_periodo ?? raw.detallePeriodo ?? ''),
+            es_periodo_activo: Boolean(raw.es_periodo_activo ?? raw.esPeriodoActivo),
+            tiene_configuracion_propia: Boolean(raw.tiene_configuracion_propia ?? raw.tieneConfiguracionPropia),
+            total_configuradas_periodo: Number(raw.total_configuradas_periodo ?? raw.totalConfiguradasPeriodo ?? 0),
+            vicerrector: mapAutoridadPeriodoItem(
+                (raw.vicerrector ?? null) as Record<string, unknown> | null
+            ),
+            coordinador_academico: mapAutoridadPeriodoItem(
+                (raw.coordinador_academico ?? raw.coordinadorAcademico ?? null) as Record<string, unknown> | null
+            ),
+            coordinadores_carrera: Array.isArray(coordsRaw)
+                ? coordsRaw.map(item => ({
+                      id_carrera: Number(item.id_carrera ?? item.idCarrera ?? 0),
+                      nombre_carrera: String(item.nombre_carrera ?? item.nombreCarrera ?? ''),
+                      alias_carrera: (item.alias_carrera ?? item.aliasCarrera ?? null) as string | null,
+                      codigo_carrera: (item.codigo_carrera ?? item.codigoCarrera ?? null) as string | null,
+                      autoridad: mapAutoridadPeriodoItem(
+                          (item.autoridad ?? null) as Record<string, unknown> | null
+                      )
+                  }))
+                : []
+        };
+    },
+
+    async designarAutoridadPeriodo(
+        payload: DesignarAutoridadPeriodoPayload
+    ): Promise<AutoridadPeriodoItemDto> {
+        const res = await api.put('/carrera-curricular/autoridades-periodo', {
+            id_periodo: payload.id_periodo || null,
+            cargo_curricular: payload.cargo_curricular,
+            id_carrera: payload.id_carrera ?? null,
+            id_sigafi: payload.id_sigafi,
+            nombre_completo: payload.nombre_completo || null
+        });
+        return mapAutoridadPeriodoItem(res.data as Record<string, unknown>)!;
+    },
+
+    async clonarAutoridadesPeriodo(
+        payload: ClonarAutoridadesPeriodoPayload
+    ): Promise<ClonarAutoridadesPeriodoResultDto> {
+        const res = await api.post('/carrera-curricular/autoridades-periodo/clonar', {
+            id_periodo_origen: payload.id_periodo_origen,
+            id_periodo_destino: payload.id_periodo_destino,
+            sobrescribir_existentes: payload.sobrescribir_existentes
+        });
+        const raw = res.data as Record<string, unknown>;
+        return {
+            id_periodo_origen: String(raw.id_periodo_origen ?? raw.idPeriodoOrigen ?? ''),
+            id_periodo_destino: String(raw.id_periodo_destino ?? raw.idPeriodoDestino ?? ''),
+            total_copiadas: Number(raw.total_copiadas ?? raw.totalCopiadas ?? 0),
+            total_omitidas: Number(raw.total_omitidas ?? raw.totalOmitidas ?? 0),
+            sincronizo_rbac: Boolean(raw.sincronizo_rbac ?? raw.sincronizoRbac)
         };
     },
 

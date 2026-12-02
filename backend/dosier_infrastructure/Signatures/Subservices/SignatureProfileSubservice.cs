@@ -1,6 +1,8 @@
 using System.Text.Json;
+using dosier_application.Curriculum.Interfaces;
 using dosier_application.Signatures;
 using dosier_domain.Signatures;
+using dosier_infrastructure.Curriculum;
 using dosier_infrastructure.data.models;
 using Dosier.Infrastructure.Common.Storage;
 using Microsoft.EntityFrameworkCore;
@@ -21,15 +23,18 @@ public class SignatureProfileSubservice : ISignatureProfileSubservice
     private readonly DosierContext _context;
     private readonly IFileStorageService _storageService;
     private readonly ILogger<SignatureProfileSubservice> _logger;
+    private readonly IAutoridadCurricularResolver? _autoridadResolver;
 
     public SignatureProfileSubservice(
         DosierContext context,
         IFileStorageService storageService,
-        ILogger<SignatureProfileSubservice> logger)
+        ILogger<SignatureProfileSubservice> logger,
+        IAutoridadCurricularResolver? autoridadResolver = null)
     {
         _context = context;
         _storageService = storageService;
         _logger = logger;
+        _autoridadResolver = autoridadResolver;
     }
 
     public async Task<UserSignatureProfileDto?> GetProfileAsync(int idUsuario)
@@ -59,16 +64,26 @@ public class SignatureProfileSubservice : ISignatureProfileSubservice
         string? cargoAuto = dto?.Cargo;
         string? deptoAuto = dto?.Departamento;
 
-        // Inferencia inteligente de Cargo y Departamento por Autoridad Curricular oficial o Contrato
+        // Inferencia inteligente de Cargo y Departamento por Autoridad Curricular oficial del período activo
         if (!string.IsNullOrEmpty(user.IdSigafi) && (string.IsNullOrWhiteSpace(cargoAuto) || string.IsNullOrWhiteSpace(deptoAuto)))
         {
-            var autoridad = await _context.DocAutoridadesCurriculares
-                .AsNoTracking()
-                .Where(a => a.IdSigafi == user.IdSigafi && a.EsActivo)
+            var autoridadesVigentes = _autoridadResolver != null
+                ? await _autoridadResolver.GetAutoridadesVigentesAsync()
+                : AutoridadCurricularResolver.SeleccionarAutoridadesVigentes(
+                    await _context.DocAutoridadesCurriculares.AsNoTracking()
+                        .Where(a => a.EsActivo)
+                        .OrderByDescending(a => a.FechaDesignacion)
+                        .ThenByDescending(a => a.IdAutoridad)
+                        .ToListAsync(),
+                    null,
+                    null);
+
+            var autoridad = autoridadesVigentes
+                .Where(a => string.Equals(a.IdSigafi?.Trim(), user.IdSigafi.Trim(), StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(a => a.CargoCurricular == "VICERRECTOR")
                 .ThenByDescending(a => a.CargoCurricular == "COORD_ACADEMICO")
                 .ThenByDescending(a => a.CargoCurricular == "COORD_CARRERA")
-                .FirstOrDefaultAsync();
+                .FirstOrDefault();
 
             if (autoridad != null)
             {
@@ -314,6 +329,9 @@ public class SignatureProfileSubservice : ISignatureProfileSubservice
             .FirstOrDefaultAsync();
 
         if (string.IsNullOrWhiteSpace(idSigafi)) return false;
+
+        if (_autoridadResolver != null)
+            return await _autoridadResolver.EsAutoridadActivaAsync(idSigafi);
 
         return await _context.DocAutoridadesCurriculares
             .AsNoTracking()

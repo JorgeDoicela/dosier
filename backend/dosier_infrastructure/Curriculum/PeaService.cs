@@ -30,6 +30,7 @@ namespace dosier_infrastructure.Curriculum
         private readonly IFirmaElectronicaService _firmaElectronicaService;
         private readonly dosier_application.Common.Notifications.INotificationService? _notificationService;
         private readonly IServiceProvider? _serviceProvider;
+        private readonly IAutoridadCurricularResolver? _autoridadResolver;
 
         public PeaService(
             DosierContext context,
@@ -39,7 +40,8 @@ namespace dosier_infrastructure.Curriculum
             dosier_application.Common.IAppUrlService appUrlService,
             IFirmaElectronicaService firmaElectronicaService,
             dosier_application.Common.Notifications.INotificationService? notificationService = null,
-            IServiceProvider? serviceProvider = null)
+            IServiceProvider? serviceProvider = null,
+            IAutoridadCurricularResolver? autoridadResolver = null)
         {
             _context = context;
             _academicContextResolver = academicContextResolver;
@@ -49,6 +51,54 @@ namespace dosier_infrastructure.Curriculum
             _firmaElectronicaService = firmaElectronicaService;
             _notificationService = notificationService;
             _serviceProvider = serviceProvider;
+            _autoridadResolver = autoridadResolver;
+        }
+
+        private IAutoridadCurricularResolver? GetAutoridadResolver() =>
+            _autoridadResolver ?? _serviceProvider?.GetService<IAutoridadCurricularResolver>();
+
+        private async Task<List<DocAutoridadCurricular>> ResolverAutoridadesPeaAsync(
+            string? idPeriodo,
+            System.Threading.CancellationToken cancellationToken = default)
+        {
+            var resolver = GetAutoridadResolver();
+            if (resolver != null)
+                return await resolver.GetAutoridadesVigentesAsync(idPeriodo, cancellationToken);
+
+            var activas = await _context.DocAutoridadesCurriculares.AsNoTracking()
+                .Where(a => a.EsActivo)
+                .OrderByDescending(a => a.FechaDesignacion)
+                .ThenByDescending(a => a.IdAutoridad)
+                .ToListAsync(cancellationToken);
+
+            var periodoActivo = await _context.Periodos.AsNoTracking()
+                .Where(p => p.EsConduccion == 0 || p.EsConduccion == null)
+                .OrderByDescending(p => p.Periodoactivoinstituto == 1)
+                .ThenByDescending(p => p.FechaInicial)
+                .Select(p => p.IdPeriodo)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            var targetPeriodo = string.IsNullOrWhiteSpace(idPeriodo) ? periodoActivo : idPeriodo.Trim();
+            return AutoridadCurricularResolver.SeleccionarAutoridadesVigentes(activas, targetPeriodo, periodoActivo);
+        }
+
+        private async Task<List<int>> ResolverCarrerasCoordinadasAsync(
+            string idSigafi,
+            string? idPeriodo,
+            System.Threading.CancellationToken cancellationToken = default)
+        {
+            var resolver = GetAutoridadResolver();
+            if (resolver != null)
+                return await resolver.GetCarrerasCoordinadasAsync(idSigafi, idPeriodo, cancellationToken);
+
+            var autoridades = await ResolverAutoridadesPeaAsync(idPeriodo, cancellationToken);
+            return autoridades
+                .Where(a => string.Equals(a.CargoCurricular, "COORD_CARRERA", StringComparison.OrdinalIgnoreCase) &&
+                            a.IdCarrera.HasValue &&
+                            string.Equals(a.IdSigafi?.Trim(), idSigafi.Trim(), StringComparison.OrdinalIgnoreCase))
+                .Select(a => a.IdCarrera!.Value)
+                .Distinct()
+                .ToList();
         }
 
         private dosier_application.Common.Notifications.INotificationService? GetNotificationService()
@@ -202,10 +252,7 @@ namespace dosier_infrastructure.Curriculum
             // Coordinador de Carrera: acceso exclusivo a los PEAs de sus carreras asignadas
             if (userRoles.Contains("dosier_coord_carrera") && !string.IsNullOrEmpty(user.IdSigafi))
             {
-                var carrerasCoordinadas = await _context.DocAutoridadesCurriculares.AsNoTracking()
-                    .Where(a => a.IdSigafi == user.IdSigafi && a.EsActivo && a.CargoCurricular == "COORD_CARRERA" && a.IdCarrera != null)
-                    .Select(a => a.IdCarrera!.Value)
-                    .ToListAsync();
+                var carrerasCoordinadas = await ResolverCarrerasCoordinadasAsync(user.IdSigafi, pea.IdPeriodo);
 
                 if (carrerasCoordinadas.Contains(pea.IdCarrera))
                 {
@@ -1575,11 +1622,13 @@ namespace dosier_infrastructure.Curriculum
                 }
                 string nombreDocente = userDocente?.Nombre ?? "Docente Titular";
 
-                // 3. Resolver coordinadores de la carrera
-                var coordSigafis = await _context.DocAutoridadesCurriculares.AsNoTracking()
-                    .Where(a => a.IdCarrera == pea.IdCarrera && a.EsActivo && a.CargoCurricular == "COORD_CARRERA")
+                // 3. Resolver coordinadores de la carrera para el período del PEA
+                var autoridadesPeriodo = await ResolverAutoridadesPeaAsync(pea.IdPeriodo, cancellationToken);
+                var coordSigafis = autoridadesPeriodo
+                    .Where(a => string.Equals(a.CargoCurricular, "COORD_CARRERA", StringComparison.OrdinalIgnoreCase) &&
+                                a.IdCarrera == pea.IdCarrera)
                     .Select(a => a.IdSigafi)
-                    .ToListAsync(cancellationToken);
+                    .ToList();
 
                 var coordinadoresQuery = _context.Users.AsNoTracking()
                     .Where(u => u.Activo && (
@@ -1931,10 +1980,8 @@ namespace dosier_infrastructure.Curriculum
                 : null;
             string nombrePeriodo = !string.IsNullOrWhiteSpace(periodo?.Detalle) ? periodo.Detalle : pea.IdPeriodo;
 
-            // Cargar autoridades oficiales activas del sistema para el PEA
-            var autoridades = await _context.DocAutoridadesCurriculares.AsNoTracking()
-                .Where(a => a.EsActivo)
-                .ToListAsync();
+            // Cargar autoridades oficiales activas del período del PEA
+            var autoridades = await ResolverAutoridadesPeaAsync(pea.IdPeriodo);
 
             var coordCarrera = pea.IdCarrera > 0
                 ? autoridades.FirstOrDefault(a => a.CargoCurricular == "COORD_CARRERA" && a.IdCarrera == pea.IdCarrera)
@@ -2899,10 +2946,13 @@ namespace dosier_infrastructure.Curriculum
             // 2. Coordinadores de Carrera (dosier_coord_carrera): supervisan las materias de sus carreras asignadas o materias donde son elaboradores.
             else if (isCoordCarrera && !isAdmin && !isVicerrector && !isCoordAcad && !string.IsNullOrEmpty(user.IdSigafi))
             {
-                var carrerasCoordinadas = await _context.DocAutoridadesCurriculares.AsNoTracking()
-                    .Where(a => a.IdSigafi == user.IdSigafi && a.EsActivo && a.CargoCurricular == "COORD_CARRERA" && a.IdCarrera != null)
-                    .Select(a => a.IdCarrera!.Value)
-                    .ToListAsync(cancellationToken);
+                var periodoFiltro = !string.IsNullOrWhiteSpace(idPeriodo) &&
+                                    !string.Equals(idPeriodo, "todos", StringComparison.OrdinalIgnoreCase) &&
+                                    !string.Equals(idPeriodo, "todas", StringComparison.OrdinalIgnoreCase)
+                    ? idPeriodo.Trim()
+                    : null;
+
+                var carrerasCoordinadas = await ResolverCarrerasCoordinadasAsync(user.IdSigafi, periodoFiltro, cancellationToken);
 
                 if (carrerasCoordinadas.Any())
                 {
@@ -2922,10 +2972,13 @@ namespace dosier_infrastructure.Curriculum
                 List<int> carrerasCoordinadas = new();
                 if (isCoordCarrera && !string.IsNullOrEmpty(user.IdSigafi))
                 {
-                    carrerasCoordinadas = await _context.DocAutoridadesCurriculares.AsNoTracking()
-                        .Where(a => a.IdSigafi == user.IdSigafi && a.EsActivo && a.CargoCurricular == "COORD_CARRERA" && a.IdCarrera != null)
-                        .Select(a => a.IdCarrera!.Value)
-                        .ToListAsync(cancellationToken);
+                    var periodoFiltro = !string.IsNullOrWhiteSpace(idPeriodo) &&
+                                        !string.Equals(idPeriodo, "todos", StringComparison.OrdinalIgnoreCase) &&
+                                        !string.Equals(idPeriodo, "todas", StringComparison.OrdinalIgnoreCase)
+                        ? idPeriodo.Trim()
+                        : null;
+
+                    carrerasCoordinadas = await ResolverCarrerasCoordinadasAsync(user.IdSigafi, periodoFiltro, cancellationToken);
                 }
 
                 if (carrerasCoordinadas.Any())

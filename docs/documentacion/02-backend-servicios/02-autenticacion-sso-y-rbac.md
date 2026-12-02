@@ -29,11 +29,12 @@ flowchart TD
 
 * **Just-In-Time (JIT) Provisioning Docente:**
   * Cuando un docente ingresa con su cédula o correo institucional por primera vez, `AuthService` valida las credenciales contra la nómina en `profesores` de `sigafi_es`. Si son válidas, aprovisiona de forma transparente su registro en `usuarios` y le asigna el rol `dosier_docente` en el sistema RBAC institucional.
-* **Aprovisionamiento de Autoridades Curriculares (`doc_autoridades_curriculares`):**
-  * Durante la sincronización de roles en `RbacService.SynchronizeUserRolesAsync`, el sistema consulta las designaciones oficiales activas del usuario:
+* **Aprovisionamiento de Autoridades Curriculares por Período (`doc_autoridades_curriculares` + `IAutoridadCurricularResolver`):**
+  * Las designaciones oficiales en `doc_autoridades_curriculares` se parametrizan por período académico (`idPeriodo`, `CHAR(7)` FK hacia `periodos`). Durante la sincronización de roles en `RbacService`, el sistema consulta al resolvedor central `IAutoridadCurricularResolver` para el **período académico activo institucional** (con respaldo controlado hacia designaciones base sin período):
     * `VICERRECTOR`: Asigna automáticamente el rol institucional `dosier_vicerrector` con privilegios de legalización final y sellado oficial.
     * `COORD_ACADEMICO`: Asigna el rol institucional `dosier_coord_acad` para emisión de avales académicos y auditoría pedagógica.
     * `COORD_CARRERA`: Asigna el rol `dosier_coord_carrera` y vincula la supervisión del PEA y la bandeja curricular a las carreras bajo su coordinación (`idCarrera`).
+  * La parametrización de períodos futuros o históricos actualiza `doc_autoridades_curriculares` sin revocar ni alterar los roles RBAC vigentes en `rbac_usuario_rol` hasta que dicho período pase a ser el período activo.
 * **Administración RBAC Estándar SIGAFI (`dosier_admin`):**
   * Siguiendo la convención oficial de los demás sistemas de SIGAFI (`grecuh_admin`, `bien_admin`, `gacad_admin`, `gadmi_admin`, `bita_admin`), la condición de administrador en DOSIER se gobierna exclusivamente mediante la asignación activa del rol `dosier_admin` en `rbac_usuario_rol` (gestionable desde GADMI o SQL de producción), sin quemar cédulas personales en los scripts DDL y sin depender ni mutar la columna global `usuarios.administrador`. Los parámetros opcionales `Security:SuperAdminCedula` y `Security:MasterAdminId` permanecen vacíos por defecto en producción y solo actúan como mecanismo de bootstrap si se configuran explícitamente en el entorno.
 * **Protección contra Fuerza Bruta y Bloqueo Temporal:**

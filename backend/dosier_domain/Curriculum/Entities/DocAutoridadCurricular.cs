@@ -13,6 +13,7 @@ namespace dosier_domain.Curriculum.Entities
         public string NombreCompleto { get; set; } = string.Empty;
         public string CargoCurricular { get; set; } = string.Empty; // VICERRECTOR, COORD_ACADEMICO, COORD_CARRERA
         public int? IdCarrera { get; set; }
+        public string? IdPeriodo { get; set; }
         public bool EsActivo { get; set; } = true;
         public DateOnly FechaDesignacion { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow);
         public DateTime FechaRegistro { get; set; } = DateTime.UtcNow;

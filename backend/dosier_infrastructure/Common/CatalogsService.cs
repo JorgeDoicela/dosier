@@ -7,6 +7,7 @@ using Microsoft.Extensions.Caching.Memory;
 using dosier_application.Academico;
 using dosier_application.Common.Dtos;
 using dosier_application.Common.Interfaces;
+using dosier_application.Curriculum.Interfaces;
 using dosier_infrastructure.data.models;
 
 namespace dosier_infrastructure.Common
@@ -15,6 +16,7 @@ namespace dosier_infrastructure.Common
     {
         private readonly DosierContext _context;
         private readonly IPeriodoInstitucionalResolver _periodoResolver;
+        private readonly IAutoridadCurricularResolver? _autoridadResolver;
         private readonly IMemoryCache? _cache;
         private const string CacheKeyCarreras = "dosier_catalogo_carreras_instituto_v1";
         private static readonly TimeSpan CacheDurationCarreras = TimeSpan.FromMinutes(30);
@@ -22,11 +24,13 @@ namespace dosier_infrastructure.Common
         public CatalogsService(
             DosierContext context, 
             IPeriodoInstitucionalResolver periodoResolver,
-            IMemoryCache? cache = null)
+            IMemoryCache? cache = null,
+            IAutoridadCurricularResolver? autoridadResolver = null)
         {
             _context = context;
             _periodoResolver = periodoResolver;
             _cache = cache;
+            _autoridadResolver = autoridadResolver;
         }
 
         public async Task<List<ConfigGeneralDto>> GetConfigGeneralAsync(string? prefix = null)
@@ -108,12 +112,14 @@ namespace dosier_infrastructure.Common
                     careerIds.Add(id);
             }
 
-            // 2. Carreras como Coordinador de Carrera en doc_autoridades_curriculares
-            var coordCareers = await _context.DocAutoridadesCurriculares
-                .AsNoTracking()
-                .Where(a => a.IdSigafi.Trim() == trimmedRef && a.EsActivo && a.CargoCurricular == "COORD_CARRERA" && a.IdCarrera != null)
-                .Select(a => a.IdCarrera!.Value)
-                .ToListAsync();
+            // 2. Carreras como Coordinador de Carrera en el período vigente
+            var coordCareers = _autoridadResolver != null
+                ? await _autoridadResolver.GetCarrerasCoordinadasAsync(trimmedRef, currentPeriod?.IdPeriodo)
+                : await _context.DocAutoridadesCurriculares
+                    .AsNoTracking()
+                    .Where(a => a.IdSigafi.Trim() == trimmedRef && a.EsActivo && a.CargoCurricular == "COORD_CARRERA" && a.IdCarrera != null)
+                    .Select(a => a.IdCarrera!.Value)
+                    .ToListAsync();
 
             foreach (var id in coordCareers)
                 careerIds.Add(id);

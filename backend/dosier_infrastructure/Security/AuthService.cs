@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using dosier_domain.Identity.Entities;
 using dosier_domain.Identity.Enums;
 using dosier_infrastructure.data.models;
+using dosier_application.Curriculum.Interfaces;
 using dosier_application.Security;
 using dosier_application.Security.DTOs;
 
@@ -20,6 +21,7 @@ public class AuthService : IAuthService
     private readonly IRbacService _rbacService;
     private readonly IMicrosoftAuthService _microsoftAuthService;
     private readonly IPasswordRecoveryService _passwordRecoveryService;
+    private readonly IAutoridadCurricularResolver? _autoridadResolver;
     private readonly string _superAdminCedula;
     private readonly string _masterAdminId;
 
@@ -34,7 +36,8 @@ public class AuthService : IAuthService
         IPasswordService passwordService,
         IRbacService rbacService,
         IMicrosoftAuthService microsoftAuthService,
-        IPasswordRecoveryService passwordRecoveryService)
+        IPasswordRecoveryService passwordRecoveryService,
+        IAutoridadCurricularResolver? autoridadResolver = null)
     {
         _context = context;
         _configuration = configuration;
@@ -45,6 +48,7 @@ public class AuthService : IAuthService
         _rbacService = rbacService;
         _microsoftAuthService = microsoftAuthService;
         _passwordRecoveryService = passwordRecoveryService;
+        _autoridadResolver = autoridadResolver;
         _superAdminCedula = SanitizeBootstrapId(configuration["Security:SuperAdminCedula"]);
         _masterAdminId = SanitizeBootstrapId(configuration["Security:MasterAdminId"]);
     }
@@ -82,7 +86,9 @@ public class AuthService : IAuthService
             bool esAutoridad = false;
             try
             {
-                esAutoridad = await _context.DocAutoridadesCurriculares.AnyAsync(a => a.IdSigafi == user.IdSigafi && a.EsActivo);
+                esAutoridad = _autoridadResolver != null
+                    ? await _autoridadResolver.EsAutoridadActivaAsync(user.IdSigafi)
+                    : await _context.DocAutoridadesCurriculares.AnyAsync(a => a.IdSigafi == user.IdSigafi && a.EsActivo);
             }
             catch
             {

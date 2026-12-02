@@ -13,8 +13,9 @@ import { MateriasYRdasTab } from './components/MateriasYRdasTab';
 import { ProyectoCesTab } from './components/ProyectoCesTab';
 import { CrearCarreraModal } from './components/CrearCarreraModal';
 import { CrearMallaModal } from './components/CrearMallaModal';
+import { AutoridadesPeriodoTab } from './components/AutoridadesPeriodoTab';
 
-type TabKey = 'resultados' | 'materias' | 'resolucion';
+type TabKey = 'resultados' | 'materias' | 'resolucion' | 'autoridades';
 
 export const GestionCarreraPage: React.FC = () => {
     const { addToast } = useNotifications();
@@ -260,7 +261,7 @@ export const GestionCarreraPage: React.FC = () => {
                 </div>
             </PageHeader>
 
-            {/* 3 Pestañas Claras sobre Riel Plano */}
+            {/* Pestañas Claras sobre Riel Plano */}
             <div className="border-b border-slate-200 dark:border-zinc-800">
                 <nav
                     className="-mb-px flex items-center gap-6 overflow-x-auto overflow-y-hidden no-scrollbar"
@@ -270,7 +271,10 @@ export const GestionCarreraPage: React.FC = () => {
                         [
                             { key: 'resultados', label: 'Resultados de la carrera', count: totalRdas },
                             { key: 'materias', label: 'Malla curricular', count: totalAsignaturas },
-                            { key: 'resolucion', label: 'Datos de la carrera' }
+                            { key: 'resolucion', label: 'Datos de la carrera' },
+                            ...(canManageStructure
+                                ? [{ key: 'autoridades' as TabKey, label: 'Autoridades por período' }]
+                                : [])
                         ] as Array<{ key: TabKey; label: string; count?: number }>
                     ).map(tab => {
                         const isActive = activeTab === tab.key;
@@ -298,7 +302,14 @@ export const GestionCarreraPage: React.FC = () => {
             </div>
 
             {/* Contenido Activo */}
-            {loadingResumen && !resumen ? (
+            {activeTab === 'autoridades' && canManageStructure ? (
+                <AutoridadesPeriodoTab
+                    onAutoridadesChanged={async () => {
+                        await fetchCarreras(selectedCarreraId ?? undefined, selectedMallaId);
+                        await fetchResumen();
+                    }}
+                />
+            ) : loadingResumen && !resumen ? (
                 <div className="h-64 bg-slate-100 dark:bg-zinc-900 rounded-xl animate-pulse" />
             ) : !resumen ? (
                 <div className="bento-card static p-8 text-center text-xs text-text-dim">

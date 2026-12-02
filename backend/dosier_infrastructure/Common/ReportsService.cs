@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using dosier_application.Common.Interfaces;
+using dosier_application.Curriculum.Interfaces;
 using dosier_infrastructure.data.models;
 using dosier_domain.Curriculum.Entities;
 using iText.Kernel.Pdf;
@@ -19,13 +20,16 @@ namespace dosier_infrastructure.Common
     {
         private readonly DosierContext _context;
         private readonly ILogger<ReportsService> _logger;
+        private readonly IAutoridadCurricularResolver? _autoridadResolver;
 
         public ReportsService(
             DosierContext context,
-            ILogger<ReportsService> logger)
+            ILogger<ReportsService> logger,
+            IAutoridadCurricularResolver? autoridadResolver = null)
         {
             _context = context;
             _logger = logger;
+            _autoridadResolver = autoridadResolver;
         }
 
         public async Task<byte[]> GenerateAnalyticsReportPdfAsync(string? period, string? carrera, string userIdRef, bool isAdmin, string userName)
@@ -62,10 +66,18 @@ namespace dosier_infrastructure.Common
 
             if (!esSuperAutoridad && isCoordCarrera && user != null && !string.IsNullOrEmpty(user.IdSigafi))
             {
-                var carrerasCoordinadas = await _context.DocAutoridadesCurriculares.AsNoTracking()
-                    .Where(a => a.IdSigafi == user.IdSigafi && a.EsActivo && a.CargoCurricular == "COORD_CARRERA" && a.IdCarrera != null)
-                    .Select(a => a.IdCarrera!.Value)
-                    .ToListAsync();
+                var periodoFiltro = !string.IsNullOrWhiteSpace(period) &&
+                                    !string.Equals(period, "todos", StringComparison.OrdinalIgnoreCase) &&
+                                    !string.Equals(period, "todas", StringComparison.OrdinalIgnoreCase)
+                    ? period.Trim()
+                    : null;
+
+                var carrerasCoordinadas = _autoridadResolver != null
+                    ? await _autoridadResolver.GetCarrerasCoordinadasAsync(user.IdSigafi, periodoFiltro)
+                    : await _context.DocAutoridadesCurriculares.AsNoTracking()
+                        .Where(a => a.IdSigafi == user.IdSigafi && a.EsActivo && a.CargoCurricular == "COORD_CARRERA" && a.IdCarrera != null)
+                        .Select(a => a.IdCarrera!.Value)
+                        .ToListAsync();
 
                 if (carrerasCoordinadas.Any())
                 {

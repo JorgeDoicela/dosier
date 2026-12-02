@@ -333,5 +333,82 @@ namespace dosier_application.Curriculum.Dtos
 
         [MaxLength(255, ErrorMessage = "El nombre completo no puede exceder 255 caracteres.")]
         public string? NombreCompleto { get; set; }
+
+        [MaxLength(7, ErrorMessage = "El identificador del período no puede exceder 7 caracteres.")]
+        public string? IdPeriodo { get; set; }
+    }
+
+    public class AutoridadPeriodoItemDto
+    {
+        public int IdAutoridad { get; set; }
+        public string IdSigafi { get; set; } = string.Empty;
+        public string NombreCompleto { get; set; } = string.Empty;
+        public string CargoCurricular { get; set; } = string.Empty;
+        public int? IdCarrera { get; set; }
+        public string? IdPeriodo { get; set; }
+        public string FechaDesignacion { get; set; } = string.Empty;
+        public bool EsHeredada { get; set; }
+    }
+
+    public class CoordinadorCarreraPeriodoItemDto
+    {
+        public int IdCarrera { get; set; }
+        public string NombreCarrera { get; set; } = string.Empty;
+        public string? AliasCarrera { get; set; }
+        public string? CodigoCarrera { get; set; }
+        public AutoridadPeriodoItemDto? Autoridad { get; set; }
+    }
+
+    public class AutoridadesPeriodoResumenDto
+    {
+        public string IdPeriodo { get; set; } = string.Empty;
+        public string DetallePeriodo { get; set; } = string.Empty;
+        public bool EsPeriodoActivo { get; set; }
+        public bool TieneConfiguracionPropia { get; set; }
+        public int TotalConfiguradasPeriodo { get; set; }
+        public AutoridadPeriodoItemDto? Vicerrector { get; set; }
+        public AutoridadPeriodoItemDto? CoordinadorAcademico { get; set; }
+        public List<CoordinadorCarreraPeriodoItemDto> CoordinadoresCarrera { get; set; } = new List<CoordinadorCarreraPeriodoItemDto>();
+    }
+
+    public class DesignarAutoridadPeriodoRequest
+    {
+        [MaxLength(7, ErrorMessage = "El identificador del período no puede exceder 7 caracteres.")]
+        public string? IdPeriodo { get; set; }
+
+        [Required(ErrorMessage = "El cargo curricular es obligatorio.")]
+        [MaxLength(50)]
+        public string CargoCurricular { get; set; } = string.Empty; // VICERRECTOR | COORD_ACADEMICO | COORD_CARRERA
+
+        public int? IdCarrera { get; set; }
+
+        [Required(ErrorMessage = "La cédula o identificador SIGAFI es obligatorio.")]
+        [MaxLength(20, ErrorMessage = "El identificador SIGAFI no puede exceder 20 caracteres.")]
+        public string IdSigafi { get; set; } = string.Empty;
+
+        [MaxLength(255, ErrorMessage = "El nombre completo no puede exceder 255 caracteres.")]
+        public string? NombreCompleto { get; set; }
+    }
+
+    public class ClonarAutoridadesPeriodoRequest
+    {
+        [Required(ErrorMessage = "Debe seleccionar el período origen.")]
+        [MaxLength(7)]
+        public string IdPeriodoOrigen { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Debe seleccionar el período destino.")]
+        [MaxLength(7)]
+        public string IdPeriodoDestino { get; set; } = string.Empty;
+
+        public bool SobrescribirExistentes { get; set; } = false;
+    }
+
+    public class ClonarAutoridadesPeriodoResultDto
+    {
+        public string IdPeriodoOrigen { get; set; } = string.Empty;
+        public string IdPeriodoDestino { get; set; } = string.Empty;
+        public int TotalCopiadas { get; set; }
+        public int TotalOmitidas { get; set; }
+        public bool SincronizoRbac { get; set; }
     }
 }

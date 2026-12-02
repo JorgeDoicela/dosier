@@ -215,9 +215,11 @@ namespace dosier_api.Controllers
 
         [HttpGet("candidatos-coordinador")]
         [Authorize(Roles = RolesAutoridadEstructural)]
-        public async Task<IActionResult> BuscarCandidatosCoordinador([FromQuery] string? q = null)
+        public async Task<IActionResult> BuscarCandidatosCoordinador(
+            [FromQuery] string? q = null,
+            [FromQuery] string? idPeriodo = null)
         {
-            var candidatos = await _gestionCarreraService.BuscarCandidatosCoordinadorAsync(q);
+            var candidatos = await _gestionCarreraService.BuscarCandidatosCoordinadorAsync(q, idPeriodo);
             return Ok(candidatos);
         }
 
@@ -234,6 +236,63 @@ namespace dosier_api.Controllers
                     request,
                     ObtenerIdUsuario());
                 return Ok(designado);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { error = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { error = ex.Message });
+            }
+        }
+
+        [HttpGet("autoridades-periodo")]
+        [Authorize(Roles = RolesAutoridadEstructural)]
+        public async Task<IActionResult> GetAutoridadesPorPeriodo([FromQuery] string? idPeriodo = null)
+        {
+            try
+            {
+                var resumen = await _gestionCarreraService.GetAutoridadesPorPeriodoAsync(idPeriodo);
+                return Ok(resumen);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { error = ex.Message });
+            }
+        }
+
+        [HttpPut("autoridades-periodo")]
+        [Authorize(Roles = RolesAutoridadEstructural)]
+        public async Task<IActionResult> DesignarAutoridadPeriodo([FromBody] DesignarAutoridadPeriodoRequest request)
+        {
+            try
+            {
+                var designado = await _gestionCarreraService.DesignarAutoridadPeriodoAsync(
+                    request,
+                    ObtenerIdUsuario());
+                return Ok(designado);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { error = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { error = ex.Message });
+            }
+        }
+
+        [HttpPost("autoridades-periodo/clonar")]
+        [Authorize(Roles = RolesAutoridadEstructural)]
+        public async Task<IActionResult> ClonarAutoridadesPeriodo([FromBody] ClonarAutoridadesPeriodoRequest request)
+        {
+            try
+            {
+                var resultado = await _gestionCarreraService.ClonarAutoridadesPeriodoAsync(
+                    request,
+                    ObtenerIdUsuario());
+                return Ok(resultado);
             }
             catch (KeyNotFoundException ex)
             {

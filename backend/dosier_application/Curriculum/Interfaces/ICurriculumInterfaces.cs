@@ -35,8 +35,11 @@ namespace dosier_application.Curriculum.Interfaces
         Task<CatalogosMallaCarreraDto> GetCatalogosMallaCarreraAsync(int idCarrera, string? busquedaAsignatura = null);
         Task<AsignaturaMallaCurricularDto> AgregarMateriaMallaSigafiAsync(int idCarrera, int idMalla, AgregarMateriaMallaSigafiRequest request, int idUsuario);
         Task<bool> AnularMateriaMallaSigafiAsync(int idCarrera, int idMalla, int idDetalleMalla, int idUsuario);
-        Task<List<CandidatoCoordinadorDto>> BuscarCandidatosCoordinadorAsync(string? q = null);
+        Task<List<CandidatoCoordinadorDto>> BuscarCandidatosCoordinadorAsync(string? q = null, string? idPeriodo = null);
         Task<CoordinadorCarreraActualDto> DesignarCoordinadorCarreraAsync(int idCarrera, DesignarCoordinadorCarreraRequest request, int idUsuario);
+        Task<AutoridadesPeriodoResumenDto> GetAutoridadesPorPeriodoAsync(string? idPeriodo = null);
+        Task<AutoridadPeriodoItemDto> DesignarAutoridadPeriodoAsync(DesignarAutoridadPeriodoRequest request, int idUsuario);
+        Task<ClonarAutoridadesPeriodoResultDto> ClonarAutoridadesPeriodoAsync(ClonarAutoridadesPeriodoRequest request, int idUsuario);
         Task<GobernanzaCarreraResumenDto?> GetGobernanzaCarreraAsync(int idCarrera, int? idMalla, int idUsuario, bool esSuperAutoridad);
         Task<PerfilEgresoDto> GuardarPerfilEgresoAsync(GuardarPerfilEgresoRequest request, int idUsuario, bool esSuperAutoridad);
         Task<PerfilEgresoResultadoDto> GuardarResultadoPerfilAsync(int idCarrera, int idMalla, GuardarResultadoPerfilRequest request, int idUsuario, bool esSuperAutoridad);
