@@ -732,12 +732,63 @@ namespace dosier_tests.Curriculum
         {
             using var ctx = CrearContextoEnMemoria(nameof(BuscarCandidatosCoordinador_FiltraYIncluyeCarrerasActuales));
             await SeedBaseAsync(ctx);
+            ctx.Profesores.AddRange(
+                new Profesore { IdProfesor = "1752781128", PrimerNombre = "JOSUE", PrimerApellido = "MINO", Activo = 1, EmailInstitucional = "jmino@istpet.edu.ec", TipoSangre = "O+" },
+                new Profesore { IdProfesor = "1799999999", PrimerNombre = "INACTIVO", PrimerApellido = "DOCENTE", Activo = 0, EmailInstitucional = "inactivo@istpet.edu.ec", TipoSangre = "O+" }
+            );
+            await ctx.SaveChangesAsync();
+
             var service = new GestionCarreraService(ctx);
 
             var candidatos = await service.BuscarCandidatosCoordinadorAsync("1709890626");
             Assert.Single(candidatos);
             Assert.Equal("1709890626", candidatos[0].IdSigafi);
             Assert.Contains("Desarrollo de Software", candidatos[0].CarrerasActuales);
+
+            var todos = await service.BuscarCandidatosCoordinadorAsync();
+            Assert.Contains(todos, c => c.IdSigafi == "1752781128");
+            Assert.DoesNotContain(todos, c => c.IdSigafi == "1799999999");
+        }
+
+        [Fact]
+        public async Task DesignarCoordinadorCarrera_ProfesorSinCuentaUsuarios_AprovisionaUsuarioYAsignaRolRbac()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(DesignarCoordinadorCarrera_ProfesorSinCuentaUsuarios_AprovisionaUsuarioYAsignaRolRbac));
+            await SeedBaseAsync(ctx);
+
+            ctx.Roles.Add(new Role { IdRol = 46, CodigoRol = "dosier_coord_carrera", Nombre = "Coordinador de Carrera", EsActivo = true });
+            ctx.Profesores.Add(new Profesore
+            {
+                IdProfesor = "1752781128",
+                PrimerNombre = "JOSUE",
+                SegundoNombre = "ISRAEL",
+                PrimerApellido = "MIÑO",
+                SegundoApellido = "SOLIZ",
+                Activo = 1,
+                EmailInstitucional = "jmino@istpet.edu.ec",
+                TipoSangre = "O+"
+            });
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+            var designado = await service.DesignarCoordinadorCarreraAsync(19, new DesignarCoordinadorCarreraRequest
+            {
+                IdSigafi = "1752781128"
+            }, idUsuario: 2);
+
+            Assert.Equal("1752781128", designado.IdSigafi);
+            Assert.Equal("JOSUE ISRAEL MIÑO SOLIZ", designado.NombreCompleto);
+
+            var usuarioCreado = await ctx.Users.FirstOrDefaultAsync(u => u.IdSigafi == "1752781128");
+            Assert.NotNull(usuarioCreado);
+            Assert.Equal("profesor", usuarioCreado!.TablaSigafi);
+
+            var metadata = await ctx.DocUsuariosMetadata.FirstOrDefaultAsync(m => m.IdUsuario == usuarioCreado.IdUsuario);
+            Assert.NotNull(metadata);
+
+            var rolAsignado = await ctx.UserRoles.FirstOrDefaultAsync(ur => ur.IdUsuario == usuarioCreado.IdUsuario && ur.IdRol == 46);
+            Assert.NotNull(rolAsignado);
+            Assert.True(rolAsignado!.EsActivo);
         }
 
         [Fact]

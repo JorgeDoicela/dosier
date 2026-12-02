@@ -1110,10 +1110,12 @@ namespace dosier_infrastructure.Curriculum
 
             var profesores = await _context.Profesores
                 .AsNoTracking()
-                .Where(p => p.IdProfesor != null && p.IdProfesor != "")
+                .Where(p => p.IdProfesor != null && p.IdProfesor != "" && p.Activo == 1)
                 .Select(p => new
                 {
                     IdSigafi = p.IdProfesor.Trim(),
+                    Nombres = p.Nombres ?? string.Empty,
+                    Apellidos = p.Apellidos ?? string.Empty,
                     PrimerNombre = p.PrimerNombre ?? string.Empty,
                     SegundoNombre = p.SegundoNombre ?? string.Empty,
                     PrimerApellido = p.PrimerApellido ?? string.Empty,
@@ -1124,43 +1126,47 @@ namespace dosier_infrastructure.Curriculum
 
             var mapa = new Dictionary<string, CandidatoCoordinadorDto>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (var u in usuarios)
-            {
-                if (string.IsNullOrWhiteSpace(u.IdSigafi) || string.IsNullOrWhiteSpace(u.Nombre))
-                    continue;
-
-                mapa[u.IdSigafi] = new CandidatoCoordinadorDto
-                {
-                    IdSigafi = u.IdSigafi,
-                    NombreCompleto = u.Nombre.ToUpperInvariant(),
-                    EmailInstitucional = u.Email
-                };
-            }
-
             foreach (var p in profesores)
             {
                 if (string.IsNullOrWhiteSpace(p.IdSigafi))
                     continue;
 
-                var nombreComp = string.Join(" ", new[] { p.PrimerNombre, p.SegundoNombre, p.PrimerApellido, p.SegundoApellido }
+                var nombrePartes = string.Join(" ", new[] { p.PrimerNombre, p.SegundoNombre, p.PrimerApellido, p.SegundoApellido }
                     .Where(s => !string.IsNullOrWhiteSpace(s))
-                    .Select(s => s.Trim())).ToUpperInvariant();
+                    .Select(s => s.Trim()));
+
+                var nombreComp = (!string.IsNullOrWhiteSpace(nombrePartes)
+                    ? nombrePartes
+                    : $"{p.Nombres.Trim()} {p.Apellidos.Trim()}".Trim()).ToUpperInvariant();
 
                 if (string.IsNullOrWhiteSpace(nombreComp))
                     continue;
 
-                if (!mapa.TryGetValue(p.IdSigafi, out var existente))
+                mapa[p.IdSigafi] = new CandidatoCoordinadorDto
                 {
-                    mapa[p.IdSigafi] = new CandidatoCoordinadorDto
+                    IdSigafi = p.IdSigafi,
+                    NombreCompleto = nombreComp,
+                    EmailInstitucional = p.Email
+                };
+            }
+
+            foreach (var u in usuarios)
+            {
+                if (string.IsNullOrWhiteSpace(u.IdSigafi) || string.IsNullOrWhiteSpace(u.Nombre))
+                    continue;
+
+                if (!mapa.TryGetValue(u.IdSigafi, out var existente))
+                {
+                    mapa[u.IdSigafi] = new CandidatoCoordinadorDto
                     {
-                        IdSigafi = p.IdSigafi,
-                        NombreCompleto = nombreComp,
-                        EmailInstitucional = p.Email
+                        IdSigafi = u.IdSigafi,
+                        NombreCompleto = u.Nombre.ToUpperInvariant(),
+                        EmailInstitucional = u.Email
                     };
                 }
-                else if (string.IsNullOrWhiteSpace(existente.EmailInstitucional) && !string.IsNullOrWhiteSpace(p.Email))
+                else if (string.IsNullOrWhiteSpace(existente.EmailInstitucional) && !string.IsNullOrWhiteSpace(u.Email))
                 {
-                    existente.EmailInstitucional = p.Email;
+                    existente.EmailInstitucional = u.Email;
                 }
             }
 
@@ -1192,7 +1198,7 @@ namespace dosier_infrastructure.Curriculum
 
             return lista
                 .OrderBy(c => c.NombreCompleto)
-                .Take(60)
+                .Take(200)
                 .ToList();
         }
 
@@ -1307,8 +1313,34 @@ namespace dosier_infrastructure.Curriculum
                     var rolCoord = await _context.Roles
                         .FirstOrDefaultAsync(r => r.CodigoRol.ToLower() == DosierRoles.CoordCarrera);
 
+                    bool usuarioAprovisionado = false;
                     bool rolAsignadoNuevo = false;
                     var rolesRevocados = new List<string>();
+
+                    if (usuarioNuevo == null && profesorNuevo != null)
+                    {
+                        usuarioNuevo = new User
+                        {
+                            IdSigafi = idSigafiNorm,
+                            Nombre = nombreOficial,
+                            Contrasenia = BCrypt.Net.BCrypt.HashPassword(profesorNuevo.Clave ?? "cambiame", 11),
+                            Activo = true,
+                            Administrador = false,
+                            TablaSigafi = "profesor",
+                            EmailInstitucional = profesorNuevo.EmailInstitucional ?? profesorNuevo.Email
+                        };
+                        _context.Users.Add(usuarioNuevo);
+                        await _context.SaveChangesAsync();
+
+                        _context.DocUsuariosMetadata.Add(new DocUsuarioMetadata
+                        {
+                            IdUsuario = usuarioNuevo.IdUsuario,
+                            Uuid = Guid.NewGuid(),
+                            Version = 1
+                        });
+                        await _context.SaveChangesAsync();
+                        usuarioAprovisionado = true;
+                    }
 
                     if (rolCoord != null)
                     {
@@ -1392,6 +1424,7 @@ namespace dosier_infrastructure.Curriculum
                             id_sigafi = idSigafiNorm,
                             nombre = nombreOficial,
                             director_carrera = directorNombre,
+                            usuario_aprovisionado = usuarioAprovisionado,
                             rbac_rol_asignado = rolAsignadoNuevo,
                             rbac_roles_revocados = rolesRevocados
                         }),
