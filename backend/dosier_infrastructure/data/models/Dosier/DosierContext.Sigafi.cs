@@ -540,6 +540,7 @@ public partial class DosierContext
             entity.Property(e => e.CreditosMaximo).HasColumnName("creditos_maximo");
             entity.Property(e => e.CreditosReprobatorio).HasColumnName("creditos_reprobatorio");
             entity.Property(e => e.Activa).HasColumnName("activa");
+            entity.Property(e => e.IdModalidad).HasColumnName("idModalidad");
             entity.Ignore(e => e.Carrera);
             entity.Ignore(e => e.DetalleMallas);
         });
@@ -567,8 +568,12 @@ public partial class DosierContext
             entity.Property(e => e.Creditos).HasColumnName("creditos");
             entity.Property(e => e.Horas).HasColumnName("horas");
             entity.Property(e => e.Anulada).HasColumnName("anulada");
-            entity.Property(e => e.HorasDocente).HasColumnName("horasDocente");
+            entity.Property(e => e.HorasDocente).HasPrecision(10, 2).HasColumnName("horasDocente");
             entity.Property(e => e.HorasPracticoExperimental).HasPrecision(10, 2).HasColumnName("horasPracticoExperimental");
+            entity.Property(e => e.HorasAutonomas).HasPrecision(10, 2).HasColumnName("horasAutonomas");
+            entity.Property(e => e.HorasDocentePeriodo).HasPrecision(10, 2).HasColumnName("horasDocentePeriodo");
+            entity.Property(e => e.HorasPracticoExperimentalPeriodo).HasPrecision(10, 2).HasColumnName("horasPracticoExperimentalPeriodo");
+            entity.Property(e => e.HorasAutonomasPeriodo).HasPrecision(10, 2).HasColumnName("horasAutonomasPeriodo");
             entity.Ignore(e => e.Malla);
             entity.Ignore(e => e.Asignatura);
             entity.Ignore(e => e.TipoAsignaturaNavigation);

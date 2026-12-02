@@ -959,14 +959,17 @@ namespace Dosier.Infrastructure.Common.Documents
                 .AsNoTracking()
                 .FirstOrDefaultAsync(d => d.IdDetalleMalla == pea.IdDetalleMalla, ct);
 
-            if (detalle == null || !detalle.Horas.HasValue || detalle.Horas.Value <= 0) return;
+            if (detalle == null) return;
 
-            decimal sigafiTotal = detalle.Horas.Value;
-            decimal sigafiCd = detalle.HorasDocente ?? 0m;
-            decimal sigafiApe = detalle.HorasPracticoExperimental ?? 0m;
-            if ((sigafiCd <= 0m && sigafiApe <= 0m) || (sigafiCd + sigafiApe) > sigafiTotal) return;
+            var resolvedSigafi = dosier_infrastructure.Academico.DetalleMallaHoursHelper.ResolvePeriodHours(detalle);
+            if (!resolvedSigafi.HasBreakdown || resolvedSigafi.TotalHoras <= 0) return;
 
-            decimal sigafiTa = Math.Max(0m, sigafiTotal - sigafiCd - sigafiApe);
+            decimal sigafiTotal = resolvedSigafi.TotalHoras;
+            decimal sigafiCd = resolvedSigafi.HorasDocente;
+            decimal sigafiApe = resolvedSigafi.HorasPracticoExperimental;
+            if ((sigafiCd + sigafiApe) > sigafiTotal) return;
+
+            decimal sigafiTa = resolvedSigafi.HorasAutonomas;
             decimal sigafiCred = detalle.Creditos ?? pea.Creditos;
 
             Dictionary<string, object?>? snapshot;

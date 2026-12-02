@@ -48,6 +48,7 @@ export const AgregarMateriaMallaModal: React.FC<AgregarMateriaMallaModalProps> =
     const [horas, setHoras] = useState('144');
     const [horasDocente, setHorasDocente] = useState('48');
     const [horasPractico, setHorasPractico] = useState('32');
+    const [horasAutonomo, setHorasAutonomo] = useState('64');
     const [prerrequisitosIds, setPrerrequisitosIds] = useState<number[]>([]);
     const [submitting, setSubmitting] = useState(false);
 
@@ -82,6 +83,7 @@ export const AgregarMateriaMallaModal: React.FC<AgregarMateriaMallaModalProps> =
         setHoras('144');
         setHorasDocente('48');
         setHorasPractico('32');
+        setHorasAutonomo('64');
         setPrerrequisitosIds([]);
 
         return () => {
@@ -102,8 +104,10 @@ export const AgregarMateriaMallaModal: React.FC<AgregarMateriaMallaModalProps> =
     const horasNum = Number(horas) || 0;
     const hDocNum = Number(horasDocente) || 0;
     const hPractNum = Number(horasPractico) || 0;
-    const horasAutonomas = Math.max(0, horasNum - hDocNum - hPractNum);
-    const horasExcedidas = horasNum > 0 && hDocNum + hPractNum > horasNum;
+    const hAutNum = Number(horasAutonomo) || 0;
+    const sumaHoras = Number((hDocNum + hPractNum + hAutNum).toFixed(2));
+    const diferenciaHoras = Number((horasNum - sumaHoras).toFixed(2));
+    const horasDescuadradas = horasNum > 0 && Math.abs(diferenciaHoras) > 0.01;
 
     if (!isOpen) return null;
 
@@ -153,10 +157,10 @@ export const AgregarMateriaMallaModal: React.FC<AgregarMateriaMallaModalProps> =
             addToast('Dato inválido', 'El total de horas debe ser mayor a cero.', 'warning');
             return;
         }
-        if (horasExcedidas) {
+        if (horasDescuadradas) {
             addToast(
                 'Desfase horario RRA',
-                'La suma de horas de docencia y práctico experimental supera el total de horas de la asignatura.',
+                `La suma de CD + APE + AA (${sumaHoras} h) debe ser exactamente igual al total de horas (${horasNum} h).`,
                 'warning'
             );
             return;
@@ -354,17 +358,28 @@ export const AgregarMateriaMallaModal: React.FC<AgregarMateriaMallaModalProps> =
                                         Créditos y distribución horaria (1 crédito = 48 h)
                                     </h3>
                                     <span
-                                        className={`font-mono text-[11px] ${
-                                            horasExcedidas
+                                        className={`inline-flex items-center gap-1.5 font-mono text-[11px] ${
+                                            horasDescuadradas
                                                 ? 'text-rose-600 dark:text-rose-400 font-semibold'
                                                 : 'text-slate-500 dark:text-zinc-400'
                                         }`}
                                     >
-                                        Autónomo: {horasAutonomas} h
+                                        <span
+                                            className={`w-1.5 h-1.5 rounded-full ${
+                                                horasDescuadradas ? 'bg-rose-500' : 'bg-emerald-500'
+                                            }`}
+                                        />
+                                        <span>
+                                            Suma: {sumaHoras} h / {horasNum} h
+                                            {horasDescuadradas &&
+                                                (diferenciaHoras > 0
+                                                    ? ` (faltan ${diferenciaHoras} h)`
+                                                    : ` (excede ${Math.abs(diferenciaHoras)} h)`)}
+                                        </span>
                                     </span>
                                 </div>
 
-                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                                     <div className="space-y-1.5">
                                         <label className="block text-xs font-medium text-text-main">
                                             Créditos *
@@ -393,12 +408,13 @@ export const AgregarMateriaMallaModal: React.FC<AgregarMateriaMallaModalProps> =
                                     </div>
                                     <div className="space-y-1.5">
                                         <label className="block text-xs font-medium text-text-main">
-                                            Contacto docente
+                                            Docencia (CD)
                                         </label>
                                         <input
                                             type="number"
                                             min={0}
                                             max={1000}
+                                            step="0.5"
                                             value={horasDocente}
                                             onChange={e => setHorasDocente(e.target.value)}
                                             className="input-vercel !text-xs font-mono"
@@ -406,7 +422,7 @@ export const AgregarMateriaMallaModal: React.FC<AgregarMateriaMallaModalProps> =
                                     </div>
                                     <div className="space-y-1.5">
                                         <label className="block text-xs font-medium text-text-main">
-                                            Práctico exp.
+                                            Práctico exp. (APE)
                                         </label>
                                         <input
                                             type="number"
@@ -415,6 +431,20 @@ export const AgregarMateriaMallaModal: React.FC<AgregarMateriaMallaModalProps> =
                                             step="0.5"
                                             value={horasPractico}
                                             onChange={e => setHorasPractico(e.target.value)}
+                                            className="input-vercel !text-xs font-mono"
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <label className="block text-xs font-medium text-text-main">
+                                            Autónomo (AA)
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            max={1000}
+                                            step="0.5"
+                                            value={horasAutonomo}
+                                            onChange={e => setHorasAutonomo(e.target.value)}
                                             className="input-vercel !text-xs font-mono"
                                         />
                                     </div>
@@ -466,7 +496,7 @@ export const AgregarMateriaMallaModal: React.FC<AgregarMateriaMallaModalProps> =
                     <button
                         type="submit"
                         form="agregar-materia-form"
-                        disabled={submitting || loadingCatalogos || horasExcedidas}
+                        disabled={submitting || loadingCatalogos || horasDescuadradas}
                         className="btn-brand disabled:opacity-40"
                     >
                         {submitting ? 'Agregando...' : 'Agregar asignatura'}

@@ -196,6 +196,35 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                         </div>
                     )}
 
+                    {!isEditing && (formAlcance === 'carrera' || formAlcance === 'instituto') && (
+                        <div className="space-y-1.5">
+                            <label className="section-label block">Plantillas de hitos curriculares</label>
+                            <div className="flex flex-wrap gap-1.5">
+                                {[
+                                    { titulo: 'Entrega de PEAs', tipo: 'Hito', color: '#F59E0B', alerta: 5 },
+                                    { titulo: 'Revisión disciplinar', tipo: 'Hito', color: '#8B5CF6', alerta: 3 },
+                                    { titulo: 'Subsanación de observaciones', tipo: 'Hito', color: '#EF4444', alerta: 3 },
+                                    { titulo: 'Validación académica', tipo: 'Hito', color: '#3B82F6', alerta: 3 },
+                                    { titulo: 'Legalización y firmas', tipo: 'Hito', color: '#10B981', alerta: 3 },
+                                ].map((preset) => (
+                                    <button
+                                        key={preset.titulo}
+                                        type="button"
+                                        onClick={() => {
+                                            setFormTitulo(preset.titulo);
+                                            setFormTipo(preset.tipo);
+                                            setFormColorHex(preset.color);
+                                            setFormAlertaDias(preset.alerta);
+                                        }}
+                                        className="px-2.5 py-1 text-xs font-medium rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:border-[#0070f3] hover:text-[#0070f3] dark:hover:text-blue-400 transition-colors cursor-pointer"
+                                    >
+                                        {preset.titulo}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
                     {/* Título */}
                     <div className="space-y-1">
                         <label className="section-label mb-1.5 block">Título *</label>
@@ -230,12 +259,23 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                     <div className="grid grid-cols-2 gap-4">
                         {/* Fecha Inicio */}
                         <div className="space-y-1">
-                            <label className="section-label mb-1.5 block">Fecha de Inicio *</label>
+                            <label className="section-label mb-1.5 block">
+                                Fecha de Inicio {formAlcance === 'personal' ? '(opcional en notas)' : '*'}
+                            </label>
                             <input
                                 type="date"
-                                required
+                                required={formAlcance !== 'personal'}
                                 value={formFechaInicio || ''}
-                                onChange={(e) => setFormFechaInicio(e.target.value)}
+                                onChange={(e) => {
+                                    const nextDate = e.target.value;
+                                    setFormFechaInicio(nextDate);
+                                    if (nextDate && formEstado === 'Inbox') {
+                                        setFormEstado('Pendiente');
+                                    } else if (!nextDate && formAlcance === 'personal') {
+                                        setFormFechaFin('');
+                                        setFormEstado('Inbox');
+                                    }
+                                }}
                                 className="input-vercel text-sm"
                             />
                         </div>
@@ -246,9 +286,10 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                             <input
                                 type="date"
                                 min={formFechaInicio || undefined}
+                                disabled={!formFechaInicio}
                                 value={formFechaFin || ''}
                                 onChange={(e) => setFormFechaFin(e.target.value)}
-                                className="input-vercel text-sm"
+                                className="input-vercel text-sm disabled:opacity-50"
                             />
                         </div>
                     </div>
@@ -315,9 +356,19 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                                     <label className="section-label mb-1.5 block">Estado</label>
                                     <select
                                         value={formEstado}
-                                        onChange={(e) => setFormEstado(e.target.value)}
+                                        onChange={(e) => {
+                                            const nextEstado = e.target.value;
+                                            setFormEstado(nextEstado);
+                                            if (nextEstado === 'Inbox') {
+                                                setFormFechaInicio('');
+                                                setFormFechaFin('');
+                                            }
+                                        }}
                                         className="input-vercel text-sm"
                                     >
+                                        {formAlcance === 'personal' && (
+                                            <option value="Inbox">Nota rápida (Sin fecha)</option>
+                                        )}
                                         <option value="Pendiente">Pendiente</option>
                                         <option value="EnProgreso">En Progreso</option>
                                         <option value="Completado">Completado</option>

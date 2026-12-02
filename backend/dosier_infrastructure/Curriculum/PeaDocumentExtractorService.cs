@@ -420,10 +420,11 @@ namespace dosier_infrastructure.Curriculum
                 var detalle = await _context.DetalleMallas.AsNoTracking().FirstOrDefaultAsync(d => d.IdDetalleMalla == pea.IdDetalleMalla, ct);
                 if (detalle != null)
                 {
-                    totalHoras = detalle.Horas ?? 0m;
-                    horasCd = detalle.HorasDocente ?? 0m;
-                    horasApe = detalle.HorasPracticoExperimental ?? 0m;
-                    horasTa = Math.Max(0m, totalHoras - horasCd - horasApe);
+                    var resolved = dosier_infrastructure.Academico.DetalleMallaHoursHelper.ResolvePeriodHours(detalle);
+                    totalHoras = resolved.TotalHoras;
+                    horasCd = resolved.HorasDocente;
+                    horasApe = resolved.HorasPracticoExperimental;
+                    horasTa = resolved.HorasAutonomas;
                 }
             }
 

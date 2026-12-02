@@ -15,8 +15,12 @@ public partial class DetalleMalla
     public int? Creditos { get; set; }
     public int? Horas { get; set; }
     public bool? Anulada { get; set; }
-    public int? HorasDocente { get; set; }
+    public decimal? HorasDocente { get; set; }
     public decimal? HorasPracticoExperimental { get; set; }
+    public decimal? HorasAutonomas { get; set; }
+    public decimal? HorasDocentePeriodo { get; set; }
+    public decimal? HorasPracticoExperimentalPeriodo { get; set; }
+    public decimal? HorasAutonomasPeriodo { get; set; }
 
     public virtual Malla? Malla { get; set; }
     public virtual Asignatura? Asignatura { get; set; }

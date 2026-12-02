@@ -32,20 +32,27 @@ export const EditarMateriaSigafiModal: React.FC<EditarMateriaSigafiModalProps> =
     );
     const [horasDocente, setHorasDocente] = useState<string>(String(materia.horas_docente ?? 0));
     const [horasPractico, setHorasPractico] = useState<string>(String(materia.horas_practico_experimental ?? 0));
+    const [horasAutonomo, setHorasAutonomo] = useState<string>(String(materia.horas_autonomas ?? 0));
     const [saving, setSaving] = useState(false);
 
     const hDoc = Number(horasDocente) || 0;
     const hPrac = Number(horasPractico) || 0;
+    const hAut = Number(horasAutonomo) || 0;
     const hTotal = materia.horas || 0;
-    const hAutonomo = hTotal - hDoc - hPrac;
-    const horasExcedidas = hTotal > 0 && hAutonomo < 0;
+    const sumaHoras = Number((hDoc + hPrac + hAut).toFixed(2));
+    const diferenciaHoras = Number((hTotal - sumaHoras).toFixed(2));
+    const horasDescuadradas = hTotal > 0 && Math.abs(diferenciaHoras) > 0.01;
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (horasExcedidas) {
+        if (horasDescuadradas) {
+            const detalle =
+                diferenciaHoras > 0
+                    ? `faltan ${diferenciaHoras} h para completar las ${hTotal} h`
+                    : `excede por ${Math.abs(diferenciaHoras)} h el total de ${hTotal} h`;
             addToast(
-                'Horas excedidas',
-                `La suma de docencia y práctico experimental (${hDoc + hPrac} h) supera el total de la materia (${hTotal} h).`,
+                'Horas descuadradas',
+                `La suma de CD + APE + AA (${sumaHoras} h) no coincide con el total: ${detalle}.`,
                 'warning'
             );
             return;
@@ -59,7 +66,7 @@ export const EditarMateriaSigafiModal: React.FC<EditarMateriaSigafiModalProps> =
                 id_detalle_malla: materia.id_detalle_malla,
                 codigo_asignatura: codigo.trim() ? codigo.trim().toUpperCase() : null,
                 id_tipo_asignatura: idTipoAsignatura,
-                horas_docente: Math.max(0, Math.round(hDoc)),
+                horas_docente: Math.max(0, hDoc),
                 horas_practico_experimental: Math.max(0, hPrac),
                 prerrequisitos_ids: materia.prerrequisitos.map(p => p.id_asignatura)
             });
@@ -120,6 +127,7 @@ export const EditarMateriaSigafiModal: React.FC<EditarMateriaSigafiModalProps> =
                         type="number"
                         min={0}
                         max={hTotal || 1000}
+                        step="0.5"
                         value={horasDocente}
                         onChange={e => setHorasDocente(e.target.value)}
                         className="input-vercel !text-xs font-mono"
@@ -145,34 +153,56 @@ export const EditarMateriaSigafiModal: React.FC<EditarMateriaSigafiModalProps> =
                     <label className="block text-[11px] font-medium text-text-dim">
                         Autónomo (AA)
                     </label>
-                    <div
-                        className={`w-full rounded-lg border px-3 py-2 text-xs font-mono font-semibold ${
-                            horasExcedidas
-                                ? 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-400'
-                                : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-text-main'
-                        }`}
-                    >
-                        {hAutonomo} h / {hTotal} h
-                    </div>
+                    <input
+                        type="number"
+                        min={0}
+                        max={hTotal || 1000}
+                        step="0.5"
+                        value={horasAutonomo}
+                        onChange={e => setHorasAutonomo(e.target.value)}
+                        className="input-vercel !text-xs font-mono"
+                    />
                 </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200/80 dark:border-zinc-800">
-                <button
-                    type="button"
-                    onClick={onClose}
-                    disabled={saving}
-                    className="btn-vercel-secondary !px-3 !py-1.5"
-                >
-                    Cancelar
-                </button>
-                <button
-                    type="submit"
-                    disabled={saving || horasExcedidas}
-                    className="btn-brand !px-3.5 !py-1.5 disabled:opacity-40"
-                >
-                    {saving ? 'Guardando...' : 'Guardar'}
-                </button>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-200/80 dark:border-zinc-800">
+                <div className="inline-flex items-center gap-1.5 text-xs font-mono">
+                    <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                            horasDescuadradas ? 'bg-rose-500' : 'bg-emerald-500'
+                        }`}
+                    />
+                    <span
+                        className={
+                            horasDescuadradas
+                                ? 'text-rose-600 dark:text-rose-400 font-medium'
+                                : 'text-slate-500 dark:text-zinc-400'
+                        }
+                    >
+                        Total: {sumaHoras} h / {hTotal} h
+                        {horasDescuadradas &&
+                            (diferenciaHoras > 0
+                                ? ` · Faltan ${diferenciaHoras} h`
+                                : ` · Excede ${Math.abs(diferenciaHoras)} h`)}
+                    </span>
+                </div>
+                <div className="flex items-center justify-end gap-2">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        disabled={saving}
+                        className="btn-vercel-secondary !px-3 !py-1.5"
+                    >
+                        Cancelar
+                    </button>
+                    <button
+                        type="submit"
+                        disabled={saving || horasDescuadradas}
+                        className="btn-brand !px-3.5 !py-1.5 disabled:opacity-40"
+                    >
+                        {saving ? 'Guardando...' : 'Guardar'}
+                    </button>
+                </div>
             </div>
         </form>
     );

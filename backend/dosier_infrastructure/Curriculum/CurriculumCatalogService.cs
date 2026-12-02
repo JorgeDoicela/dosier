@@ -107,16 +107,13 @@ namespace dosier_infrastructure.Curriculum
                 where dm.IdMalla == mallaActiva.IdMalla && (dm.Anulada == false || dm.Anulada == null)
                 select new
                 {
+                    Detalle = dm,
                     dm.IdDetalleMalla,
                     dm.IdAsignatura,
                     CodigoAsignatura = a.Codigo,
                     NombreAsignatura = a.Asignatura1 ?? "Asignatura",
                     Semestre = dm.IdNivel.ToString(),
-                    Creditos = (decimal)(dm.Creditos ?? 0),
-                    TotalHoras = dm.Horas ?? 0,
-                    HorasDocencia = dm.HorasDocente ?? 0,
-                    HorasPracticas = (int)(dm.HorasPracticoExperimental ?? 0),
-                    HorasAutonomas = (dm.Horas ?? 0) - (dm.HorasDocente ?? 0) - (int)(dm.HorasPracticoExperimental ?? 0)
+                    Creditos = (decimal)(dm.Creditos ?? 0)
                 }
             ).ToListAsync();
 
@@ -124,7 +121,7 @@ namespace dosier_infrastructure.Curriculum
             var prerequisitosRaw = await (
                 from p in _context.Prerequisitos.AsNoTracking()
                 join a in _context.Asignaturas.AsNoTracking() on p.IdAsignatura equals a.IdAsignatura
-                where idsDetalleMalla.Contains(p.IdDetalleMalla)
+                where idsDetalleMalla.Contains(p.IdDetalleMalla) && (p.Activa == 1 || p.Activa == null)
                 select new
                 {
                     p.IdDetalleMalla,
@@ -147,6 +144,7 @@ namespace dosier_infrastructure.Curriculum
             {
                 var pea = peasExistentes.FirstOrDefault(p => p.IdAsignatura == dm.IdAsignatura);
                 prerequisitosPorDetalle.TryGetValue(dm.IdDetalleMalla, out var prereqs);
+                var resolvedHours = dosier_infrastructure.Academico.DetalleMallaHoursHelper.ResolvePeriodHours(dm.Detalle);
 
                 resultado.Add(new DocenteAsignaturaMallaDto
                 {
@@ -156,11 +154,11 @@ namespace dosier_infrastructure.Curriculum
                     IdCarrera = idCarrera,
                     NombreCarrera = nombreCarrera,
                     Semestre = dm.Semestre,
-                    TotalHoras = dm.TotalHoras,
+                    TotalHoras = resolvedHours.TotalHoras,
                     Creditos = dm.Creditos,
-                    HorasDocencia = dm.HorasDocencia,
-                    HorasPracticas = dm.HorasPracticas,
-                    HorasAutonomas = Math.Max(0, dm.HorasAutonomas),
+                    HorasDocencia = (int)Math.Round(resolvedHours.HorasDocente, MidpointRounding.AwayFromZero),
+                    HorasPracticas = (int)Math.Round(resolvedHours.HorasPracticoExperimental, MidpointRounding.AwayFromZero),
+                    HorasAutonomas = (int)Math.Round(Math.Max(0m, resolvedHours.HorasAutonomas), MidpointRounding.AwayFromZero),
                     Prerrequisitos = prereqs ?? new List<string>(),
                     IdPeaExistente = pea?.IdPea,
                     PeaEstado = pea?.Estado

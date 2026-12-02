@@ -185,19 +185,20 @@ public class AcademicContextResolver : IAcademicContextResolver
             })
             .ToListAsync(cancellationToken);
 
-        var totalHours = detail.Horas ?? 0;
+        var resolvedHours = DetalleMallaHoursHelper.ResolvePeriodHours(detail);
+        var totalHours = resolvedHours.TotalHoras;
         var credits = detail.Creditos ?? 0;
-        if (totalHours <= 0 && credits > 0)
+        if ((detail.Horas ?? 0) <= 0 && credits > 0)
         {
-            totalHours = credits * 48;
             warnings.Add($"SIGAFI no registraba horas totales; se pre-cargaron {totalHours} horas normativas según {credits} créditos (48h/crédito).");
         }
 
-        var teachingHours = (decimal)(detail.HorasDocente ?? 0);
-        var practicalHours = detail.HorasPracticoExperimental ?? 0m;
+        var teachingHours = resolvedHours.HorasDocente;
+        var practicalHours = resolvedHours.HorasPracticoExperimental;
+        var autonomousHours = resolvedHours.HorasAutonomas;
 
         // Distribución inteligente y normativa CACES/CES alineada con la carga semanal del distributivo institucional (16 semanas de clase)
-        if (totalHours > 0 && teachingHours <= 0m && practicalHours <= 0m)
+        if (totalHours > 0 && !resolvedHours.HasBreakdown)
         {
             var weeklyHours = assignment.NumeroHoras ?? 0m;
             if (weeklyHours > 0m && (weeklyHours * 16m) < totalHours)
@@ -212,8 +213,8 @@ public class AcademicContextResolver : IAcademicContextResolver
                 teachingHours = third;
                 practicalHours = third;
             }
+            autonomousHours = Math.Max(0m, (decimal)totalHours - teachingHours - practicalHours);
         }
-        var autonomousHours = Math.Max(0m, (decimal)totalHours - teachingHours - practicalHours);
 
         var period = await _context.Periodos.AsNoTracking()
             .FirstOrDefaultAsync(p => p.IdPeriodo == assignment.IdPeriodo, cancellationToken);

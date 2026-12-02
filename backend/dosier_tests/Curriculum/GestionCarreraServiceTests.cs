@@ -905,5 +905,185 @@ namespace dosier_tests.Curriculum
             Assert.Equal("dosier_admin,dosier_vicerrector", put?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
             Assert.Equal("dosier_admin,dosier_vicerrector", clonar?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
         }
+
+        [Fact]
+        public async Task GetResumenCarrera_UsaHorasPeriodoYTipoCortoSigafi()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(GetResumenCarrera_UsaHorasPeriodoYTipoCortoSigafi));
+            await SeedBaseAsync(ctx);
+
+            ctx.TiposAsignatura.AddRange(
+                new TipoAsignatura { IdTipoAsignatura = 1, TipoAsignatura1 = "BASICA", Activo = 1, NoDefinida = 0 },
+                new TipoAsignatura { IdTipoAsignatura = 2, TipoAsignatura1 = "PROFESIONAL", Activo = 1, NoDefinida = 0 },
+                new TipoAsignatura { IdTipoAsignatura = 3, TipoAsignatura1 = "TRONCO COMUN", Activo = 1, NoDefinida = 0 }
+            );
+            ctx.Asignaturas.AddRange(
+                new Asignatura { IdAsignatura = 201, Codigo = "C-26-26", Asignatura1 = "ALGEBRA LINEAL" },
+                new Asignatura { IdAsignatura = 202, Codigo = "SOF-02", Asignatura1 = "SISTEMAS WEB" },
+                new Asignatura { IdAsignatura = 203, Codigo = "UIC-01", Asignatura1 = "UNIDAD DE INTEGRACION CURRICULAR" },
+                new Asignatura { IdAsignatura = 204, Codigo = "TRI-01-01", Asignatura1 = "COMUNICACION Y REDACCION ACADEMICA" }
+            );
+            ctx.DetalleMallas.AddRange(
+                new DetalleMalla
+                {
+                    IdDetalleMalla = 850,
+                    IdMalla = 23,
+                    IdAsignatura = 201,
+                    IdNivel = 1,
+                    IdTipoAsignatura = 1,
+                    Tipo = "B",
+                    Creditos = 2,
+                    Horas = 96,
+                    HorasDocente = 2m,
+                    HorasPracticoExperimental = 2m,
+                    HorasAutonomas = 2m,
+                    HorasDocentePeriodo = 32m,
+                    HorasPracticoExperimentalPeriodo = 32m,
+                    HorasAutonomasPeriodo = 32m,
+                    Anulada = false
+                },
+                new DetalleMalla
+                {
+                    IdDetalleMalla = 851,
+                    IdMalla = 23,
+                    IdAsignatura = 202,
+                    IdNivel = 1,
+                    IdTipoAsignatura = 1,
+                    Tipo = "P",
+                    Creditos = 2,
+                    Horas = 96,
+                    HorasDocente = 2m,
+                    HorasPracticoExperimental = 3m,
+                    HorasAutonomas = 1m,
+                    HorasDocentePeriodo = 32m,
+                    HorasPracticoExperimentalPeriodo = 48m,
+                    HorasAutonomasPeriodo = 16m,
+                    Anulada = false
+                },
+                new DetalleMalla
+                {
+                    IdDetalleMalla = 852,
+                    IdMalla = 23,
+                    IdAsignatura = 203,
+                    IdNivel = 1,
+                    IdTipoAsignatura = 1,
+                    Tipo = "U",
+                    Creditos = 2,
+                    Horas = 96,
+                    HorasDocente = 2m,
+                    HorasPracticoExperimental = 2m,
+                    HorasAutonomas = 2m,
+                    HorasDocentePeriodo = 32m,
+                    HorasPracticoExperimentalPeriodo = 32m,
+                    HorasAutonomasPeriodo = 32m,
+                    Anulada = false
+                },
+                new DetalleMalla
+                {
+                    IdDetalleMalla = 853,
+                    IdMalla = 23,
+                    IdAsignatura = 204,
+                    IdNivel = 1,
+                    IdTipoAsignatura = 3,
+                    Tipo = "B",
+                    Creditos = 1,
+                    Horas = 48,
+                    HorasDocente = 1m,
+                    HorasPracticoExperimental = 0m,
+                    HorasAutonomas = 2m,
+                    HorasDocentePeriodo = 16m,
+                    HorasPracticoExperimentalPeriodo = 0m,
+                    HorasAutonomasPeriodo = 32m,
+                    Anulada = false
+                }
+            );
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+            var resumen = await service.GetGobernanzaCarreraAsync(9, 23, idUsuario: 2, esSuperAutoridad: true);
+            Assert.NotNull(resumen);
+
+            var algebra = Assert.Single(resumen.Asignaturas, a => a.IdDetalleMalla == 850);
+            Assert.Equal(32m, algebra.HorasDocente);
+            Assert.Equal(32m, algebra.HorasPracticoExperimental);
+            Assert.Equal(32m, algebra.HorasAutonomas);
+            Assert.Equal("Unidad Básica", algebra.UnidadOrganizacion);
+
+            var web = Assert.Single(resumen.Asignaturas, a => a.IdDetalleMalla == 851);
+            Assert.Equal(32m, web.HorasDocente);
+            Assert.Equal(48m, web.HorasPracticoExperimental);
+            Assert.Equal(16m, web.HorasAutonomas);
+            Assert.Equal("Unidad Profesional", web.UnidadOrganizacion);
+            Assert.Equal(2, web.IdTipoAsignatura);
+
+            var uic = Assert.Single(resumen.Asignaturas, a => a.IdDetalleMalla == 852);
+            Assert.Equal("Unidad de Integración Curricular", uic.UnidadOrganizacion);
+
+            var tronco = Assert.Single(resumen.Asignaturas, a => a.IdDetalleMalla == 853);
+            Assert.Equal("Tronco Común", tronco.UnidadOrganizacion);
+            Assert.Equal(3, tronco.IdTipoAsignatura);
+            Assert.Equal(16m, tronco.HorasDocente);
+            Assert.Equal(0m, tronco.HorasPracticoExperimental);
+            Assert.Equal(32m, tronco.HorasAutonomas);
+        }
+
+        [Fact]
+        public async Task ActualizarMateriaMallaSigafi_SincronizaHorasPeriodoYSemanalesYTipoCorto()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(ActualizarMateriaMallaSigafi_SincronizaHorasPeriodoYSemanalesYTipoCorto));
+            await SeedBaseAsync(ctx);
+
+            ctx.TiposAsignatura.AddRange(
+                new TipoAsignatura { IdTipoAsignatura = 1, TipoAsignatura1 = "BASICA", Activo = 1, NoDefinida = 0 },
+                new TipoAsignatura { IdTipoAsignatura = 2, TipoAsignatura1 = "PROFESIONAL", Activo = 1, NoDefinida = 0 }
+            );
+            ctx.Asignaturas.Add(new Asignatura { IdAsignatura = 301, Codigo = "C-26-26", Asignatura1 = "ALGEBRA LINEAL" });
+            ctx.DetalleMallas.Add(new DetalleMalla
+            {
+                IdDetalleMalla = 950,
+                IdMalla = 23,
+                IdAsignatura = 301,
+                IdNivel = 1,
+                IdTipoAsignatura = 1,
+                Tipo = "B",
+                Creditos = 2,
+                Horas = 96,
+                HorasDocente = 2m,
+                HorasPracticoExperimental = 2m,
+                HorasAutonomas = 2m,
+                HorasDocentePeriodo = 32m,
+                HorasPracticoExperimentalPeriodo = 32m,
+                HorasAutonomasPeriodo = 32m,
+                Anulada = false
+            });
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+            var updated = await service.ActualizarMateriaMallaSigafiAsync(new ActualizarMateriaMallaSigafiRequest
+            {
+                IdCarrera = 9,
+                IdMalla = 23,
+                IdDetalleMalla = 950,
+                CodigoAsignatura = "SOF-101",
+                IdTipoAsignatura = 2,
+                HorasDocente = 48m,
+                HorasPracticoExperimental = 16m,
+                PrerrequisitosIds = new List<int>()
+            }, idUsuario: 2, esSuperAutoridad: true);
+
+            Assert.Equal(48m, updated.HorasDocente);
+            Assert.Equal(16m, updated.HorasPracticoExperimental);
+            Assert.Equal(32m, updated.HorasAutonomas);
+            Assert.Equal("Unidad Profesional", updated.UnidadOrganizacion);
+
+            var detalleDb = await ctx.DetalleMallas.FirstAsync(d => d.IdDetalleMalla == 950);
+            Assert.Equal(48m, detalleDb.HorasDocentePeriodo);
+            Assert.Equal(16m, detalleDb.HorasPracticoExperimentalPeriodo);
+            Assert.Equal(32m, detalleDb.HorasAutonomasPeriodo);
+            Assert.Equal(3m, detalleDb.HorasDocente);
+            Assert.Equal(1m, detalleDb.HorasPracticoExperimental);
+            Assert.Equal(2m, detalleDb.HorasAutonomas);
+            Assert.Equal("P", detalleDb.Tipo);
+        }
     }
 }

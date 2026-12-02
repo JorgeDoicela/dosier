@@ -550,7 +550,11 @@ namespace dosier_infrastructure.Curriculum
                                     Horas = d.Horas,
                                     Anulada = false,
                                     HorasDocente = d.HorasDocente,
-                                    HorasPracticoExperimental = d.HorasPracticoExperimental
+                                    HorasPracticoExperimental = d.HorasPracticoExperimental,
+                                    HorasAutonomas = d.HorasAutonomas,
+                                    HorasDocentePeriodo = d.HorasDocentePeriodo,
+                                    HorasPracticoExperimentalPeriodo = d.HorasPracticoExperimentalPeriodo,
+                                    HorasAutonomasPeriodo = d.HorasAutonomasPeriodo
                                 };
                                 _context.DetalleMallas.Add(nuevoDetalle);
                                 paresClonados.Add((d.IdDetalleMalla, nuevoDetalle));
@@ -919,14 +923,17 @@ namespace dosier_infrastructure.Curriculum
                         IdAsignatura = asignatura.IdAsignatura,
                         IdNivel = request.IdNivel,
                         IdTipoAsignatura = request.IdTipoAsignatura,
-                        Tipo = tipoAsignatura.TipoAsignatura1,
+                        Tipo = ResolverCodigoTipoCorto(tipoAsignatura.TipoAsignatura1),
                         Opcional = false,
                         Creditos = request.Creditos,
                         Horas = request.Horas,
-                        Anulada = false,
-                        HorasDocente = request.HorasDocente,
-                        HorasPracticoExperimental = request.HorasPracticoExperimental
+                        Anulada = false
                     };
+                    dosier_infrastructure.Academico.DetalleMallaHoursHelper.ApplyPeriodHours(
+                        nuevoDetalle,
+                        request.Horas,
+                        request.HorasDocente,
+                        request.HorasPracticoExperimental);
 
                     _context.DetalleMallas.Add(nuevoDetalle);
                     await _context.SaveChangesAsync();
@@ -978,6 +985,10 @@ namespace dosier_infrastructure.Curriculum
                             horas = nuevoDetalle.Horas,
                             horas_docente = nuevoDetalle.HorasDocente,
                             horas_practico_experimental = nuevoDetalle.HorasPracticoExperimental,
+                            horas_autonomas = nuevoDetalle.HorasAutonomas,
+                            horas_docente_periodo = nuevoDetalle.HorasDocentePeriodo,
+                            horas_practico_experimental_periodo = nuevoDetalle.HorasPracticoExperimentalPeriodo,
+                            horas_autonomas_periodo = nuevoDetalle.HorasAutonomasPeriodo,
                             prerrequisitos_ids = idsValidosPrereq.OrderBy(id => id).ToList()
                         }),
                         Fecha = DateTime.UtcNow
@@ -1004,7 +1015,7 @@ namespace dosier_infrastructure.Curriculum
                             .ToListAsync()
                         : new List<PrerequisitoMallaItemDto>();
 
-                    var horasAutonomas = Math.Max(0m, request.Horas - request.HorasDocente - request.HorasPracticoExperimental);
+                    var resolvedNew = dosier_infrastructure.Academico.DetalleMallaHoursHelper.ResolvePeriodHours(nuevoDetalle);
 
                     return new AsignaturaMallaCurricularDto
                     {
@@ -1015,12 +1026,14 @@ namespace dosier_infrastructure.Curriculum
                         IdNivel = nuevoDetalle.IdNivel,
                         Semestre = FormatearNivel(nuevoDetalle.IdNivel, curso.Nivel),
                         Creditos = request.Creditos,
-                        Horas = request.Horas,
-                        HorasDocente = request.HorasDocente,
-                        HorasPracticoExperimental = request.HorasPracticoExperimental,
-                        HorasAutonomas = horasAutonomas,
+                        Horas = resolvedNew.TotalHoras,
+                        HorasDocente = resolvedNew.HorasDocente,
+                        HorasPracticoExperimental = resolvedNew.HorasPracticoExperimental,
+                        HorasAutonomas = resolvedNew.HorasAutonomas,
                         IdTipoAsignatura = nuevoDetalle.IdTipoAsignatura,
-                        UnidadOrganizacion = NormalizarUnidadOrganizacion(tipoAsignatura.TipoAsignatura1),
+                        UnidadOrganizacion = ResolverUnidadOrganizacionMalla(
+                            tipoAsignatura.TipoAsignatura1,
+                            nuevoDetalle.Tipo),
                         Prerrequisitos = prereqsDto
                     };
                 }
@@ -1990,6 +2003,7 @@ namespace dosier_infrastructure.Curriculum
                 orderby (cur != null ? (cur.Orden ?? cur.Jerarquia ?? dm.IdNivel) : dm.IdNivel), a.Asignatura1
                 select new
                 {
+                    Detalle = dm,
                     dm.IdAsignatura,
                     dm.IdDetalleMalla,
                     a.Codigo,
@@ -1998,11 +2012,9 @@ namespace dosier_infrastructure.Curriculum
                     NivelNombre = cur != null ? cur.Nivel : null,
                     NivelOrden = cur != null ? (cur.Orden ?? cur.Jerarquia ?? dm.IdNivel) : dm.IdNivel,
                     Creditos = dm.Creditos ?? 0,
-                    Horas = dm.Horas ?? 0,
-                    HorasDocente = dm.HorasDocente ?? 0,
-                    HorasPracticoExperimental = dm.HorasPracticoExperimental ?? 0m,
                     IdTipoAsignatura = dm.IdTipoAsignatura,
-                    TipoNombre = ta != null ? ta.TipoAsignatura1 : dm.Tipo
+                    TipoAsignaturaNombre = ta != null ? ta.TipoAsignatura1 : null,
+                    TipoCorto = dm.Tipo
                 }
             ).ToListAsync();
 
@@ -2035,13 +2047,38 @@ namespace dosier_infrastructure.Curriculum
                     }).ToList()
                 );
 
+            var tiposAsignaturaCatalogo = await _context.TiposAsignatura
+                .AsNoTracking()
+                .Where(t => (t.Activo == 1 || t.Activo == null) && (t.NoDefinida == 0 || t.NoDefinida == null))
+                .OrderBy(t => t.IdTipoAsignatura)
+                .Select(t => new TipoAsignaturaOpcionDto
+                {
+                    IdTipoAsignatura = t.IdTipoAsignatura,
+                    Nombre = NormalizarUnidadOrganizacion(t.TipoAsignatura1) ?? (t.TipoAsignatura1 ?? $"Tipo #{t.IdTipoAsignatura}")
+                })
+                .ToListAsync();
+
+            var idTipoProfesional = tiposAsignaturaCatalogo
+                .FirstOrDefault(t => t.Nombre.Contains("Profesional", StringComparison.OrdinalIgnoreCase))
+                ?.IdTipoAsignatura;
+
             var asignaturas = asignaturasRaw
                 .GroupBy(x => x.IdAsignatura)
                 .Select(g =>
                 {
                     var x = g.First();
-                    var hTotal = x.Horas;
-                    var hAutonomo = Math.Max(0m, hTotal - x.HorasDocente - x.HorasPracticoExperimental);
+                    var resolvedHours = dosier_infrastructure.Academico.DetalleMallaHoursHelper.ResolvePeriodHours(x.Detalle);
+                    var unidadOrg = ResolverUnidadOrganizacionMalla(
+                        x.TipoAsignaturaNombre,
+                        x.TipoCorto);
+                    var idTipoEfectivo = x.IdTipoAsignatura;
+                    if (idTipoProfesional.HasValue &&
+                        string.Equals(x.TipoCorto?.Trim(), "P", StringComparison.OrdinalIgnoreCase) &&
+                        idTipoEfectivo != idTipoProfesional.Value)
+                    {
+                        idTipoEfectivo = idTipoProfesional.Value;
+                    }
+
                     return new
                     {
                         Orden = x.NivelOrden,
@@ -2054,12 +2091,12 @@ namespace dosier_infrastructure.Curriculum
                             IdNivel = x.IdNivel,
                             Semestre = FormatearNivel(x.IdNivel, x.NivelNombre),
                             Creditos = x.Creditos,
-                            Horas = hTotal,
-                            HorasDocente = x.HorasDocente,
-                            HorasPracticoExperimental = x.HorasPracticoExperimental,
-                            HorasAutonomas = hAutonomo,
-                            IdTipoAsignatura = x.IdTipoAsignatura,
-                            UnidadOrganizacion = NormalizarUnidadOrganizacion(x.TipoNombre),
+                            Horas = resolvedHours.TotalHoras,
+                            HorasDocente = resolvedHours.HorasDocente,
+                            HorasPracticoExperimental = resolvedHours.HorasPracticoExperimental,
+                            HorasAutonomas = resolvedHours.HorasAutonomas,
+                            IdTipoAsignatura = idTipoEfectivo,
+                            UnidadOrganizacion = unidadOrg,
                             Prerrequisitos = prereqsPorDetalle.TryGetValue(x.IdDetalleMalla, out var listaPr)
                                 ? listaPr
                                 : new List<PrerequisitoMallaItemDto>()
@@ -2070,17 +2107,6 @@ namespace dosier_infrastructure.Curriculum
                 .ThenBy(a => a.Dto.NombreAsignatura)
                 .Select(a => a.Dto)
                 .ToList();
-
-            var tiposAsignaturaCatalogo = await _context.TiposAsignatura
-                .AsNoTracking()
-                .Where(t => (t.Activo == 1 || t.Activo == null) && (t.NoDefinida == 0 || t.NoDefinida == null))
-                .OrderBy(t => t.IdTipoAsignatura)
-                .Select(t => new TipoAsignaturaOpcionDto
-                {
-                    IdTipoAsignatura = t.IdTipoAsignatura,
-                    Nombre = NormalizarUnidadOrganizacion(t.TipoAsignatura1) ?? (t.TipoAsignatura1 ?? $"Tipo #{t.IdTipoAsignatura}")
-                })
-                .ToListAsync();
 
             var datosSigafi = await ConstruirDatosSigafiAsync(carrera);
 
@@ -2464,8 +2490,13 @@ namespace dosier_infrastructure.Curriculum
             {
                 codigo_asignatura = asignatura.Codigo,
                 id_tipo_asignatura = detalle.IdTipoAsignatura,
+                tipo = detalle.Tipo,
                 horas_docente = detalle.HorasDocente,
                 horas_practico_experimental = detalle.HorasPracticoExperimental,
+                horas_autonomas = detalle.HorasAutonomas,
+                horas_docente_periodo = detalle.HorasDocentePeriodo,
+                horas_practico_experimental_periodo = detalle.HorasPracticoExperimentalPeriodo,
+                horas_autonomas_periodo = detalle.HorasAutonomasPeriodo,
                 prerrequisitos_ids = prereqsPrevios
                     .Where(p => p.Activa == 1 || p.Activa == null)
                     .Select(p => p.IdAsignatura)
@@ -2477,9 +2508,20 @@ namespace dosier_infrastructure.Curriculum
                 ? null
                 : request.CodigoAsignatura.Trim().ToUpperInvariant();
 
+            var preservandoIntegracion = string.Equals(detalle.Tipo?.Trim(), "U", StringComparison.OrdinalIgnoreCase)
+                && request.IdTipoAsignatura == detalle.IdTipoAsignatura;
+
             detalle.IdTipoAsignatura = request.IdTipoAsignatura;
-            detalle.HorasDocente = request.HorasDocente;
-            detalle.HorasPracticoExperimental = request.HorasPracticoExperimental;
+            if (!preservandoIntegracion)
+            {
+                detalle.Tipo = ResolverCodigoTipoCorto(tipoAsignatura.TipoAsignatura1);
+            }
+
+            dosier_infrastructure.Academico.DetalleMallaHoursHelper.ApplyPeriodHours(
+                detalle,
+                totalHoras,
+                request.HorasDocente,
+                request.HorasPracticoExperimental);
 
             var idsSolicitados = (request.PrerrequisitosIds ?? new List<int>())
                 .Where(id => id > 0 && id != asignatura.IdAsignatura)
@@ -2518,8 +2560,13 @@ namespace dosier_infrastructure.Curriculum
             {
                 codigo_asignatura = asignatura.Codigo,
                 id_tipo_asignatura = detalle.IdTipoAsignatura,
+                tipo = detalle.Tipo,
                 horas_docente = detalle.HorasDocente,
                 horas_practico_experimental = detalle.HorasPracticoExperimental,
+                horas_autonomas = detalle.HorasAutonomas,
+                horas_docente_periodo = detalle.HorasDocentePeriodo,
+                horas_practico_experimental_periodo = detalle.HorasPracticoExperimentalPeriodo,
+                horas_autonomas_periodo = detalle.HorasAutonomasPeriodo,
                 prerrequisitos_ids = idsValidosSet.OrderBy(id => id).ToList()
             });
 
@@ -2551,7 +2598,7 @@ namespace dosier_infrastructure.Curriculum
                     .ToListAsync()
                 : new List<PrerequisitoMallaItemDto>();
 
-            var horasAutonomas = Math.Max(0m, totalHoras - request.HorasDocente - request.HorasPracticoExperimental);
+            var resolvedUpdated = dosier_infrastructure.Academico.DetalleMallaHoursHelper.ResolvePeriodHours(detalle);
 
             return new AsignaturaMallaCurricularDto
             {
@@ -2562,12 +2609,14 @@ namespace dosier_infrastructure.Curriculum
                 IdNivel = detalle.IdNivel,
                 Semestre = FormatearNivel(detalle.IdNivel, curso?.Nivel),
                 Creditos = detalle.Creditos ?? 0,
-                Horas = totalHoras,
-                HorasDocente = request.HorasDocente,
-                HorasPracticoExperimental = request.HorasPracticoExperimental,
-                HorasAutonomas = horasAutonomas,
+                Horas = resolvedUpdated.TotalHoras,
+                HorasDocente = resolvedUpdated.HorasDocente,
+                HorasPracticoExperimental = resolvedUpdated.HorasPracticoExperimental,
+                HorasAutonomas = resolvedUpdated.HorasAutonomas,
                 IdTipoAsignatura = detalle.IdTipoAsignatura,
-                UnidadOrganizacion = NormalizarUnidadOrganizacion(tipoAsignatura.TipoAsignatura1),
+                UnidadOrganizacion = ResolverUnidadOrganizacionMalla(
+                    tipoAsignatura.TipoAsignatura1,
+                    detalle.Tipo),
                 Prerrequisitos = prereqsActualizados
             };
         }
@@ -2713,6 +2762,31 @@ namespace dosier_infrastructure.Curriculum
                 6 => "Sexto",
                 _ => $"Nivel {idNivel}"
             };
+        }
+
+        private static string ResolverUnidadOrganizacionMalla(string? tipoAsignaturaNombre, string? tipoCorto)
+        {
+            var shortUpper = tipoCorto?.Trim().ToUpperInvariant();
+            if (shortUpper is "U" or "INTEGRACION" or "INTEGRACIÓN" or "TITULACION" or "TITULACIÓN")
+                return "Unidad de Integración Curricular";
+            if (shortUpper is "P" or "PROFESIONAL")
+                return "Unidad Profesional";
+            if (!string.IsNullOrWhiteSpace(tipoAsignaturaNombre) &&
+                tipoAsignaturaNombre.Contains("TRONCO", StringComparison.OrdinalIgnoreCase))
+                return "Tronco Común";
+
+            return dosier_infrastructure.Academico.AcademicContextResolver.NormalizarUnidadOrganizacion(
+                tipoAsignaturaNombre,
+                tipoCorto);
+        }
+
+        private static string ResolverCodigoTipoCorto(string? tipoAsignaturaNombre)
+        {
+            if (string.IsNullOrWhiteSpace(tipoAsignaturaNombre)) return "B";
+            var upper = tipoAsignaturaNombre.Trim().ToUpperInvariant();
+            if (upper.Contains("TITUL") || upper.Contains("INTEGR")) return "U";
+            if (upper.Contains("PROFESION")) return "P";
+            return "B";
         }
 
         private static string? NormalizarUnidadOrganizacion(string? raw)

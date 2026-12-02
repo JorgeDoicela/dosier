@@ -66,6 +66,7 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({
 
     const handleGuardarSigafi = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!editing) return;
         const creditosNum = numeroCreditos.trim() ? Number(numeroCreditos.trim()) : null;
         if (creditosNum !== null && (!Number.isInteger(creditosNum) || creditosNum < 0 || creditosNum > 500)) {
             addToast('Dato inválido', 'El número de créditos debe ser un entero entre 0 y 500.', 'warning');
@@ -158,6 +159,7 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({
                     {editing ? (
                         <>
                             <button
+                                key="btn-cancelar-sigafi"
                                 type="button"
                                 onClick={handleCancelar}
                                 disabled={savingSigafi}
@@ -166,6 +168,7 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({
                                 Cancelar
                             </button>
                             <button
+                                key="btn-guardar-sigafi"
                                 type="submit"
                                 disabled={savingSigafi}
                                 className="btn-brand disabled:opacity-40"
@@ -178,6 +181,7 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({
                             {canManageStructure && (
                                 <>
                                     <button
+                                        key="btn-coord-sigafi"
                                         type="button"
                                         onClick={() => setIsDesignarCoordOpen(true)}
                                         className="btn-vercel-secondary"
@@ -185,6 +189,7 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({
                                         {resumen.coordinador_actual ? 'Cambiar coordinador' : 'Designar coordinador'}
                                     </button>
                                     <button
+                                        key="btn-estado-sigafi"
                                         type="button"
                                         onClick={() => setConfirmEstadoOpen(true)}
                                         className="btn-vercel-secondary"
@@ -194,8 +199,12 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({
                                 </>
                             )}
                             <button
+                                key="btn-editar-sigafi"
                                 type="button"
-                                onClick={() => setEditing(true)}
+                                onClick={e => {
+                                    e.preventDefault();
+                                    setEditing(true);
+                                }}
                                 className="btn-vercel-secondary"
                             >
                                 Editar

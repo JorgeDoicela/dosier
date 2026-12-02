@@ -777,7 +777,16 @@ public class CalendarioServiceTests
         var eventosCompanero = (await sut.GetEventosAsync(hoy.AddDays(-1), hoy.AddDays(1), "dosier_docente", 61)).ToList();
         var evCarreraCompanero = Assert.Single(eventosCompanero, e => e.Uuid == "evt-carrera-5");
         Assert.Equal("Carrera", evCarreraCompanero.CategoriaGlobal);
-        Assert.True(evCarreraCompanero.PuedeGestionar);
+        Assert.False(evCarreraCompanero.PuedeGestionar);
+
+        // Docente compañero no creador no puede alterar el hito de carrera ajeno
+        var dtoEditCompanero = new EventoNormativoDto(
+            "evt-carrera-5", "Intento compañero", null, "Reunion",
+            hoy, null, true, false, null, null, "CARRERA", null, "#3B82F6", 3, true, false, "Media", "Pendiente",
+            IdCarrera: 5
+        );
+        var editCompanero = await sut.UpdateUsuarioEventoAsync("evt-carrera-5", dtoEditCompanero, 61, "dosier_docente");
+        Assert.False(editCompanero);
 
         // Docente de otra carrera (IdCarrera = 9) no ve ni puede editar el evento de carrera 5
         var dtoEditAjeno = new EventoNormativoDto(

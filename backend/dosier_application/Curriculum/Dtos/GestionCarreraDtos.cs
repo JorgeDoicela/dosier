@@ -54,7 +54,7 @@ namespace dosier_application.Curriculum.Dtos
         public string Semestre { get; set; } = string.Empty;
         public int Creditos { get; set; }
         public int Horas { get; set; }
-        public int HorasDocente { get; set; }
+        public decimal HorasDocente { get; set; }
         public decimal HorasPracticoExperimental { get; set; }
         public decimal HorasAutonomas { get; set; }
         public int IdTipoAsignatura { get; set; }
@@ -80,7 +80,7 @@ namespace dosier_application.Curriculum.Dtos
         public int IdTipoAsignatura { get; set; }
 
         [Range(0, 1000)]
-        public int HorasDocente { get; set; }
+        public decimal HorasDocente { get; set; }
 
         [Range(0, 1000)]
         public decimal HorasPracticoExperimental { get; set; }
@@ -301,7 +301,7 @@ namespace dosier_application.Curriculum.Dtos
         public int Horas { get; set; }
 
         [Range(0, 1000)]
-        public int HorasDocente { get; set; }
+        public decimal HorasDocente { get; set; }
 
         [Range(0, 1000)]
         public decimal HorasPracticoExperimental { get; set; }

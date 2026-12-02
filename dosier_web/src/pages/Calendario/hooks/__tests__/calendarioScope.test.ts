@@ -101,4 +101,30 @@ describe('calendarioService — alcance personal, carrera e institucional', () =
         expect(getContextDescription(evPersonal)).toContain('agenda');
         expect(getContextDescription(evInstituto)).toContain('normativo');
     });
+
+    it('buildPayload convierte fechaInicio vacía en null para notas rápidas en Inbox', () => {
+        const payload = buildPayload({
+            titulo: 'Nota rápida editada',
+            descripcion: 'Detalle de nota',
+            tipo: 'Personal',
+            fechaInicio: '',
+            fechaFin: '',
+            esTodoElDia: true,
+            colorHex: '#F59E0B',
+            esPrivado: true,
+            prioridad: 'Media',
+            estado: 'Inbox',
+            alertaDias: '',
+            recurrenciaAnual: false,
+            urlAccion: '/calendario',
+            notaDetalle: 'Extra',
+            ordenBandeja: 2,
+        });
+
+        expect(payload.fecha_inicio).toBeNull();
+        expect(payload.fecha_fin).toBeNull();
+        expect(payload.estado).toBe('Inbox');
+        expect(payload.url_accion).toBe('/calendario');
+        expect(payload.orden_bandeja).toBe(2);
+    });
 });

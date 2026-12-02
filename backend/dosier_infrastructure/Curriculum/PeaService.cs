@@ -2027,15 +2027,19 @@ namespace dosier_infrastructure.Curriculum
                         unidadOrg = sigafiUnidadOrg;
                     }
 
-                    decimal sigafiTotal = detalle.Horas ?? 0m;
+                    var resolvedSigafi = dosier_infrastructure.Academico.DetalleMallaHoursHelper.ResolvePeriodHours(detalle);
+                    decimal sigafiTotal = resolvedSigafi.TotalHoras;
                     decimal sigafiCred = detalle.Creditos ?? 0m;
-                    decimal sigafiCd = detalle.HorasDocente ?? 0m;
-                    decimal sigafiApe = detalle.HorasPracticoExperimental ?? 0m;
-                    bool hasRealSigafiBreakdown = sigafiTotal > 0m && (sigafiCd > 0m || sigafiApe > 0m) && (sigafiCd + sigafiApe) <= sigafiTotal;
+                    decimal sigafiCd = resolvedSigafi.HorasDocente;
+                    decimal sigafiApe = resolvedSigafi.HorasPracticoExperimental;
+                    decimal sigafiTa = resolvedSigafi.HorasAutonomas;
+                    bool hasRealSigafiBreakdown = resolvedSigafi.HasBreakdown && sigafiTotal > 0m && (sigafiCd + sigafiApe) <= sigafiTotal;
 
                     bool isFallbackUniformThirds = horasCd > 0m && Math.Abs(horasCd - horasApe) < 0.01m && Math.Abs(horasApe - horasTa) < 0.01m;
+                    bool isSuspectWeeklyMismatch = hasRealSigafiBreakdown && (Math.Abs(horasCd - sigafiCd) >= 0.01m || Math.Abs(horasApe - sigafiApe) >= 0.01m)
+                        && (horasCd < sigafiCd / 2m || horasApe < sigafiApe / 2m);
                     bool shouldSyncFromSigafi = totalHoras == 0m
-                        || (pea.Estado != "Aprobado" && hasRealSigafiBreakdown && (Math.Abs(totalHoras - sigafiTotal) >= 0.01m || isFallbackUniformThirds));
+                        || (pea.Estado != "Aprobado" && hasRealSigafiBreakdown && (Math.Abs(totalHoras - sigafiTotal) >= 0.01m || isFallbackUniformThirds || isSuspectWeeklyMismatch));
 
                     if (shouldSyncFromSigafi && sigafiTotal > 0m)
                     {
@@ -2045,7 +2049,7 @@ namespace dosier_infrastructure.Curriculum
                         {
                             horasCd = sigafiCd;
                             horasApe = sigafiApe;
-                            horasTa = Math.Max(0m, sigafiTotal - sigafiCd - sigafiApe);
+                            horasTa = sigafiTa;
                         }
                     }
                 }

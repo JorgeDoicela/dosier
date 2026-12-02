@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { GripVertical } from 'lucide-react';
 import {
@@ -43,6 +43,35 @@ const dropAnimation: DropAnimation = {
             }
         }
     })
+};
+
+interface AutoGrowTextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
+    value: string;
+}
+
+/**
+ * Campo multilínea sin tirador manual de redimensión (`resize-none`) que ajusta
+ * su altura automáticamente al contenido para evitar scroll interno y deformación.
+ */
+const AutoGrowTextarea: React.FC<AutoGrowTextareaProps> = ({ value, className = '', rows = 2, ...props }) => {
+    const ref = useRef<HTMLTextAreaElement>(null);
+
+    useLayoutEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        el.style.height = 'auto';
+        el.style.height = `${el.scrollHeight}px`;
+    }, [value]);
+
+    return (
+        <textarea
+            ref={ref}
+            rows={rows}
+            value={value}
+            className={`resize-none overflow-hidden focus:outline-none focus-visible:outline-none ${className}`}
+            {...props}
+        />
+    );
 };
 
 interface SortableRdaRowProps {
@@ -204,6 +233,7 @@ export const PerfilYRdasTab: React.FC<PerfilYRdasTabProps> = ({ resumen, onRefre
 
     const handleGuardarPerfil = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!editingPerfil) return;
         if (!descripcionGeneral.trim()) {
             addToast('Campo requerido', 'Ingrese la descripción general del perfil de egreso.', 'warning');
             return;
@@ -354,6 +384,7 @@ export const PerfilYRdasTab: React.FC<PerfilYRdasTabProps> = ({ resumen, onRefre
                         {editingPerfil ? (
                             <>
                                 <button
+                                    key="btn-cancelar-perfil"
                                     type="button"
                                     onClick={handleCancelarPerfil}
                                     disabled={savingPerfil}
@@ -362,6 +393,7 @@ export const PerfilYRdasTab: React.FC<PerfilYRdasTabProps> = ({ resumen, onRefre
                                     Cancelar
                                 </button>
                                 <button
+                                    key="btn-guardar-perfil"
                                     type="submit"
                                     disabled={savingPerfil}
                                     className="btn-brand disabled:opacity-40"
@@ -371,8 +403,12 @@ export const PerfilYRdasTab: React.FC<PerfilYRdasTabProps> = ({ resumen, onRefre
                             </>
                         ) : (
                             <button
+                                key="btn-editar-perfil"
                                 type="button"
-                                onClick={() => setEditingPerfil(true)}
+                                onClick={e => {
+                                    e.preventDefault();
+                                    setEditingPerfil(true);
+                                }}
                                 className="btn-vercel-secondary"
                             >
                                 Editar
@@ -389,9 +425,9 @@ export const PerfilYRdasTab: React.FC<PerfilYRdasTabProps> = ({ resumen, onRefre
                         >
                             Descripción general del perfil profesional de egreso
                         </label>
-                        <textarea
+                        <AutoGrowTextarea
                             id="perfil-descripcion"
-                            rows={4}
+                            rows={3}
                             autoFocus
                             value={descripcionGeneral}
                             onChange={e => setDescripcionGeneral(e.target.value)}
@@ -481,8 +517,8 @@ export const PerfilYRdasTab: React.FC<PerfilYRdasTabProps> = ({ resumen, onRefre
                                                             />
                                                         </td>
                                                         <td className="py-3 px-3">
-                                                            <textarea
-                                                                rows={3}
+                                                            <AutoGrowTextarea
+                                                                rows={2}
                                                                 autoFocus
                                                                 value={rdaDescripcion}
                                                                 onChange={e => setRdaDescripcion(e.target.value)}
@@ -543,8 +579,8 @@ export const PerfilYRdasTab: React.FC<PerfilYRdasTabProps> = ({ resumen, onRefre
                                                 />
                                             </td>
                                             <td className="py-3 px-3">
-                                                <textarea
-                                                    rows={3}
+                                                <AutoGrowTextarea
+                                                    rows={2}
                                                     autoFocus
                                                     value={rdaDescripcion}
                                                     onChange={e => setRdaDescripcion(e.target.value)}

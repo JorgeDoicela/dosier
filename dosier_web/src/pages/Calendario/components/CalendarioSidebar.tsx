@@ -147,9 +147,11 @@ export const CalendarioSidebar: React.FC<CalendarioSidebarProps> = ({
                                     <div
                                         key={note.uuid}
                                         draggable
+                                        onClick={() => handleEditEventClick(note)}
                                         onDragStart={(e) => handleNoteDragStart(e, note)}
                                         onDragEnd={handleGlobalDragEnd}
-                                        className={`sticky-note-card ${draggingUuid === note.uuid ? 'dragging' : ''}`}
+                                        title="Clic para editar nota o arrastra al calendario"
+                                        className={`sticky-note-card cursor-pointer ${draggingUuid === note.uuid ? 'dragging' : ''}`}
                                         style={{ '--note-color': note.color_hex || '#F59E0B' } as React.CSSProperties}
                                     >
                                         <div className="sticky-note-content">

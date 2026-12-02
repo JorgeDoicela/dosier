@@ -13,5 +13,6 @@ namespace dosier_application.Common.Interfaces
         Task<PeriodoCatalogoDto> CreatePeriodoAsync(PeriodoMutationDto model);
         Task<PeriodoCatalogoDto?> UpdatePeriodoAsync(string id, PeriodoMutationDto model);
         Task<PeriodoCatalogoDto?> TogglePeriodoAsync(string id);
+        Task<List<WorkflowEstadoDto>> GetWorkflowEstadosAsync();
     }
 }

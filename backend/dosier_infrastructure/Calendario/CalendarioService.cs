@@ -616,7 +616,7 @@ public class CalendarioService : ICalendarioService
             var categoriaGlobal = ResolveCategoriaGlobal(norm);
             var puedeGestionar = norm.CreadoPor == idUsuario ||
                 (!norm.EsPrivado && (isAutoridadSuperior ||
-                    (norm.IdCarrera.HasValue && scope.CarreraIds.Contains(norm.IdCarrera.Value))));
+                    (scope.IsCoordCarrera && norm.IdCarrera.HasValue && scope.CarreraIds.Contains(norm.IdCarrera.Value))));
 
             if (norm.RecurrenciaAnual)
             {
@@ -928,11 +928,18 @@ public class CalendarioService : ICalendarioService
 
     private static EventoNormativoDto NormalizeEventoDto(EventoNormativoDto dto)
     {
-        var fechaFin = (dto.FechaInicio.HasValue && dto.FechaFin.HasValue && dto.FechaFin.Value < dto.FechaInicio.Value)
-            ? dto.FechaInicio
-            : dto.FechaFin;
+        var fechaFin = !dto.FechaInicio.HasValue
+            ? null
+            : (dto.FechaFin.HasValue && dto.FechaFin.Value < dto.FechaInicio.Value
+                ? dto.FechaInicio
+                : dto.FechaFin);
+        var estado = !dto.FechaInicio.HasValue
+            ? "Inbox"
+            : (string.IsNullOrWhiteSpace(dto.Estado) || string.Equals(dto.Estado, "Inbox", StringComparison.OrdinalIgnoreCase)
+                ? "Pendiente"
+                : dto.Estado);
         var idCarrera = dto.EsPrivado ? null : dto.IdCarrera;
-        return dto with { FechaFin = fechaFin, IdCarrera = idCarrera };
+        return dto with { FechaFin = fechaFin, Estado = estado, IdCarrera = idCarrera };
     }
 
     private async Task<bool> CanPublishWithScopeAsync(EventoNormativoDto dto, int idUsuario, string rolUsuario)
@@ -969,7 +976,7 @@ public class CalendarioService : ICalendarioService
 
         var scope = await ResolveUserScopeAsync(idUsuario, rolUsuario);
         if (scope.IsAdmin || scope.IsVicerrector || scope.IsCoordAcad) return true;
-        if (existing.IdCarrera.HasValue && scope.CarreraIds.Contains(existing.IdCarrera.Value))
+        if (scope.IsCoordCarrera && existing.IdCarrera.HasValue && scope.CarreraIds.Contains(existing.IdCarrera.Value))
             return true;
 
         return false;

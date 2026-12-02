@@ -13,6 +13,7 @@ public partial class Malla
     public int? CreditosMaximo { get; set; }
     public int? CreditosReprobatorio { get; set; }
     public bool? Activa { get; set; }
+    public int? IdModalidad { get; set; }
 
     public virtual Carrera? Carrera { get; set; }
     public virtual ICollection<DetalleMalla> DetalleMallas { get; set; } = new List<DetalleMalla>();

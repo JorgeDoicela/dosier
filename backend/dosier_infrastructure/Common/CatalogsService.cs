@@ -240,5 +240,21 @@ namespace dosier_infrastructure.Common
                 Periodoactivoinstituto = existing.Periodoactivoinstituto
             };
         }
+
+        public Task<List<WorkflowEstadoDto>> GetWorkflowEstadosAsync()
+        {
+            var estados = new List<WorkflowEstadoDto>
+            {
+                new() { Estado = "NoIniciado", Etiqueta = "No Iniciado", Color = "#94A3B8" },
+                new() { Estado = "Borrador", Etiqueta = "Borrador", Color = "#64748B" },
+                new() { Estado = "EnRevision", Etiqueta = "En Revisión", Color = "#F59E0B" },
+                new() { Estado = "Observado", Etiqueta = "Con Observaciones", Color = "#F97316" },
+                new() { Estado = "RevisadoCoord", Etiqueta = "Aprobado por Carrera", Color = "#0070F3" },
+                new() { Estado = "RevisadoAcad", Etiqueta = "Aprobado por Académica", Color = "#0284C7" },
+                new() { Estado = "Aprobado", Etiqueta = "Aprobado Oficial", Color = "#10B981" }
+            };
+
+            return Task.FromResult(estados);
+        }
     }
 }

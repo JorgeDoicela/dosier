@@ -78,5 +78,12 @@ namespace dosier_api.Controllers
             if (result == null) return NotFound();
             return Ok(result);
         }
+
+        [HttpGet("workflow/estados")]
+        public async Task<IActionResult> GetWorkflowEstados()
+        {
+            var data = await _catalogsService.GetWorkflowEstadosAsync();
+            return Ok(data);
+        }
     }
 }

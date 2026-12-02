@@ -32,9 +32,13 @@ export const EventoDetailDrawer: React.FC<EventoDetailDrawerProps> = ({
     const isNormativo = selectedEvent.tipo_entidad_origen === 'CALENDARIO_NORMATIVO';
     const isAutoridadSuperior = isAdmin || isVicerrector || isCoordAcad;
     const isOwner = Boolean(user?.id_usuario && selectedEvent.creado_por === user.id_usuario);
-    const canManage = isNormativo && (selectedEvent.puede_gestionar ?? (isOwner || isAutoridadSuperior));
     const isPersonalPrivado = selectedEvent.es_privado && selectedEvent.categoria_global === 'Personal';
     const isCarreraEvent = !selectedEvent.es_privado && (selectedEvent.categoria_global === 'Carrera' || Boolean(selectedEvent.id_carrera));
+    const canManage = isNormativo && (
+        isPersonalPrivado
+            ? (selectedEvent.puede_gestionar ?? isOwner)
+            : (selectedEvent.puede_gestionar ?? (isOwner || isAutoridadSuperior))
+    );
     const canQuickComplete = canManage && (isPersonalPrivado || isCarreraEvent) && selectedEvent.estado !== 'Completado';
     const canReturnToInbox = Boolean(handleDevolverAInbox && isPersonalPrivado && isOwner && selectedEvent.estado !== 'Inbox');
 

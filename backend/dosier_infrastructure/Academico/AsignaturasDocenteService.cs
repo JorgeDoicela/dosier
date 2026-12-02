@@ -281,15 +281,13 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
                 continue;
 
             tiposAsignaturaMap.TryGetValue(detalle.IdTipoAsignatura, out var tipoAsignatura);
-            var horasTotales = detalle.Horas ?? 0;
+            var resolvedHours = DetalleMallaHoursHelper.ResolvePeriodHours(detalle);
+            var horasTotales = resolvedHours.TotalHoras;
             var creditos = detalle.Creditos ?? 0;
-            if (horasTotales <= 0 && creditos > 0)
-            {
-                horasTotales = creditos * 48;
-            }
-            var horasDocencia = (decimal)(detalle.HorasDocente ?? 0);
-            var horasApe = detalle.HorasPracticoExperimental ?? 0m;
-            if (horasTotales > 0 && horasDocencia <= 0m && horasApe <= 0m)
+            var horasDocencia = resolvedHours.HorasDocente;
+            var horasApe = resolvedHours.HorasPracticoExperimental;
+            var horasAutonomo = resolvedHours.HorasAutonomas;
+            if (horasTotales > 0 && !resolvedHours.HasBreakdown)
             {
                 var weeklyHours = asig.NumeroHoras ?? 0m;
                 if (weeklyHours > 0m && (weeklyHours * 16m) < horasTotales)
@@ -304,6 +302,7 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
                     horasDocencia = third;
                     horasApe = third;
                 }
+                horasAutonomo = Math.Max(0m, horasTotales - horasDocencia - horasApe);
             }
             var prereqList = prerequisitos
                 .Where(p => p.IdDetalleMalla == detalle.IdDetalleMalla)
@@ -351,7 +350,7 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
                 HorasTotales = horasTotales,
                 HorasDocencia = horasDocencia,
                 HorasPracticoExperimental = horasApe,
-                HorasAutonomo = Math.Max(0m, horasTotales - horasDocencia - horasApe),
+                HorasAutonomo = horasAutonomo,
                 Creditos = creditos,
                 HorasSemanales = asig.NumeroHoras,
                 EsExtracurricular = (asignatura.ExtraCurricular == 1) || (asig.ExtraCurricular == 1),
@@ -423,16 +422,18 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
             }).ToList();
         }
 
-        var horasTotales = detalle?.Horas ?? 0;
-        var horasDocencia = (decimal)(detalle?.HorasDocente ?? 0);
-        var horasApe = detalle?.HorasPracticoExperimental ?? 0m;
-        if (horasTotales > 0 && horasDocencia <= 0m && horasApe <= 0m)
+        var resolvedDetalle = DetalleMallaHoursHelper.ResolvePeriodHours(detalle);
+        var horasTotales = resolvedDetalle.TotalHoras;
+        var horasDocencia = resolvedDetalle.HorasDocente;
+        var horasApe = resolvedDetalle.HorasPracticoExperimental;
+        var horasAutonomo = resolvedDetalle.HorasAutonomas;
+        if (horasTotales > 0 && !resolvedDetalle.HasBreakdown)
         {
             var third = Math.Floor((decimal)horasTotales / 3m);
             horasDocencia = third;
             horasApe = third;
+            horasAutonomo = Math.Max(0m, (decimal)horasTotales - (horasDocencia + horasApe));
         }
-        var horasAutonomo = Math.Max(0m, (decimal)horasTotales - (horasDocencia + horasApe));
 
         return new CurriculoAsignaturaDetalleDto
         {
