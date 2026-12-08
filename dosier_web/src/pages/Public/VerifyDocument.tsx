@@ -3,10 +3,19 @@ import { useParams } from 'react-router-dom';
 import { PageHeader } from '../../components/Common/PageHeader';
 import { ShieldCheck, ShieldAlert, FileText, Calendar, User, Loader2, Camera, Upload, X, RefreshCw, ScanLine } from 'lucide-react';
 import { verificationService } from '../../services/verificationService';
+import { useAuth } from '../../api/AuthContext';
+import { DocenteRecorridoPanel } from './components/DocenteRecorridoPanel';
 import jsQR from 'jsqr';
 
 const VerifyDocument = () => {
     const { code } = useParams<{ code: string }>();
+    const { isAuthenticated, activeRole, isAdmin, isCoordCarrera, isCoordAcad, isVicerrector } = useAuth();
+    const isSupervisor = isAdmin || isCoordCarrera || isCoordAcad || isVicerrector ||
+        ['dosier_admin', 'dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector'].includes(activeRole);
+
+    const [activeTab, setActiveTab] = useState<'recorrido' | 'codigo'>(() =>
+        code ? 'codigo' : (isAuthenticated ? 'recorrido' : 'codigo')
+    );
     const [loading, setLoading] = useState(!!code);
     const [inputCode, setInputCode] = useState(code || '');
     const [result, setResult] = useState<any>(null);
@@ -271,17 +280,69 @@ const VerifyDocument = () => {
     };
 
     useEffect(() => {
-        if (code) handleVerify(code);
+        if (code) {
+            setActiveTab('codigo');
+            handleVerify(code);
+        }
     }, [code]);
+
+    useEffect(() => {
+        if (!isAuthenticated && activeTab === 'recorrido') {
+            setActiveTab('codigo');
+        }
+    }, [isAuthenticated, activeTab]);
 
     return (
         <main className="flex-1 bg-bg-deep p-4 md:p-10 overflow-y-auto">
             <PageHeader
-                kicker="Verificador Documental y de Firmas"
+                kicker="Verificador Documental y Trazabilidad"
                 icon={ShieldCheck}
-                title="Verificación de autenticidad"
-                description="Ingrese el código de trazabilidad de documento o de firma (DFRM) impreso o escaneado vía QR para validar su autenticidad."
+                title="Verificación de autenticidad y recorrido"
+                description={
+                    isAuthenticated
+                        ? 'Consulte el recorrido documental por docente según su rol o valide códigos de trazabilidad y firma (DFRM) vía QR.'
+                        : 'Ingrese el código de trazabilidad de documento o de firma (DFRM) impreso o escaneado vía QR para validar su autenticidad.'
+                }
             />
+
+            {isAuthenticated && (
+                <div className="mb-6 border-b border-slate-200 dark:border-zinc-800">
+                    <nav className="-mb-px flex items-center gap-6 overflow-x-auto overflow-y-hidden no-scrollbar">
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('recorrido')}
+                            className={`py-3 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors ${
+                                activeTab === 'recorrido'
+                                    ? 'border-[#0070f3] dark:border-blue-400 text-[#0070f3] dark:text-blue-400'
+                                    : 'border-transparent text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200'
+                            }`}
+                        >
+                            {isSupervisor ? 'Seguimiento por Docente' : 'Mi Recorrido Documental'}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('codigo')}
+                            className={`py-3 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors ${
+                                activeTab === 'codigo'
+                                    ? 'border-[#0070f3] dark:border-blue-400 text-[#0070f3] dark:text-blue-400'
+                                    : 'border-transparent text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200'
+                            }`}
+                        >
+                            Verificación por Código / QR
+                        </button>
+                    </nav>
+                </div>
+            )}
+
+            {isAuthenticated && activeTab === 'recorrido' ? (
+                <DocenteRecorridoPanel
+                    onVerifyCode={(targetCode) => {
+                        setActiveTab('codigo');
+                        handleVerify(targetCode);
+                    }}
+                />
+            ) : (
+            <>
 
             {/* Hidden canvas for video processing */}
             <canvas ref={canvasRef} className="hidden" />
@@ -551,6 +612,8 @@ const VerifyDocument = () => {
                     </>
                 )}
             </section>
+            </>
+            )}
         </main>
     );
 };

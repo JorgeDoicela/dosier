@@ -491,45 +491,47 @@ public class SignatureStamper
                 .SetTextAlignment(TextAlignment.CENTER)
                 .SetMultipliedLeading(0.80f)));
 
-        // 2. Cuerpo en 2 columnas: Izquierda (Visual/QR/Trazo) y Derecha (Metadatos)
-        var bodyTable = new Table(new float[] { 2.6f, 6.8f })
+        // 2. Cuerpo: si hay imagen de firma, 3 columnas [Trazo | Metadatos | QR]; si no, 2 columnas [QR | Metadatos].
+        //    En modo 'completo' (Sello Criptográfico QR) el código QR siempre debe renderizarse.
+        var imgBytes = ResolveImageBytes(firmaImagenB64);
+        ImageData? imgData = null;
+        if (imgBytes != null)
+        {
+            try { imgData = ImageDataFactory.Create(imgBytes); } catch { imgData = null; }
+        }
+
+        var qrImg = GenerateQrImage(verificationUrl, pdf);
+        var bodyTable = new Table(imgData != null ? new float[] { 1.9f, 5.2f, 2.3f } : new float[] { 2.6f, 6.8f })
             .UseAllAvailableWidth()
             .SetMarginTop(0)
             .SetBackgroundColor(LightGray);
 
-        // Columna Izquierda: Trazo de firma o QR de verificación
-        var visualCell = new Cell()
-            .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
-            .SetPadding(0.8f)
-            .SetVerticalAlignment(VerticalAlignment.MIDDLE)
-            .SetHorizontalAlignment(HorizontalAlignment.CENTER);
-
-        bool qrAdded = false;
-        var imgBytes = ResolveImageBytes(firmaImagenB64);
-        if (imgBytes != null)
+        if (imgData != null)
         {
-            try
-            {
-                var imgData = ImageDataFactory.Create(imgBytes);
-                var img = new iText.Layout.Element.Image(imgData)
-                    .ScaleToFit(24, 18)
-                    .SetHorizontalAlignment(HorizontalAlignment.CENTER);
-                visualCell.Add(img);
-                qrAdded = true;
-            }
-            catch { }
+            var sigCell = new Cell()
+                .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
+                .SetPadding(0.6f)
+                .SetVerticalAlignment(VerticalAlignment.MIDDLE)
+                .SetHorizontalAlignment(HorizontalAlignment.CENTER);
+            sigCell.Add(new iText.Layout.Element.Image(imgData)
+                .ScaleToFit(18, 16)
+                .SetHorizontalAlignment(HorizontalAlignment.CENTER));
+            bodyTable.AddCell(sigCell);
         }
-
-        if (!qrAdded)
+        else
         {
-            var qrImg = GenerateQrImage(verificationUrl, pdf);
+            var qrLeftCell = new Cell()
+                .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
+                .SetPadding(0.8f)
+                .SetVerticalAlignment(VerticalAlignment.MIDDLE)
+                .SetHorizontalAlignment(HorizontalAlignment.CENTER);
+
             if (qrImg != null)
             {
                 qrImg.ScaleToFit(22, 22)
                     .SetHorizontalAlignment(HorizontalAlignment.CENTER);
-                visualCell.Add(qrImg);
-
-                visualCell.Add(new Paragraph("Verificar")
+                qrLeftCell.Add(qrImg);
+                qrLeftCell.Add(new Paragraph("Verificar")
                     .SetFont(fonts.regular)
                     .SetFontSize(2.8f)
                     .SetFontColor(TextGray)
@@ -538,12 +540,12 @@ public class SignatureStamper
             }
             else
             {
-                visualCell.Add(BuildInitialsPlaceholderCompact(nombreFirmante, fonts));
+                qrLeftCell.Add(BuildInitialsPlaceholderCompact(nombreFirmante, fonts));
             }
+            bodyTable.AddCell(qrLeftCell);
         }
-        bodyTable.AddCell(visualCell);
 
-        // Columna Derecha: Datos institucionales estructurados
+        // Columna de Datos institucionales estructurados
         var dataCell = new Cell()
             .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
             .SetBorderLeft(new iText.Layout.Borders.SolidBorder(BorderColor, 0.5f))
@@ -587,6 +589,34 @@ public class SignatureStamper
             .SetMultipliedLeading(0.80f));
 
         bodyTable.AddCell(dataCell);
+
+        if (imgData != null)
+        {
+            var qrRightCell = new Cell()
+                .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
+                .SetBorderLeft(new iText.Layout.Borders.SolidBorder(BorderColor, 0.5f))
+                .SetPadding(0.6f)
+                .SetVerticalAlignment(VerticalAlignment.MIDDLE)
+                .SetHorizontalAlignment(HorizontalAlignment.CENTER);
+
+            if (qrImg != null)
+            {
+                qrImg.ScaleToFit(20, 20)
+                    .SetHorizontalAlignment(HorizontalAlignment.CENTER);
+                qrRightCell.Add(qrImg);
+                qrRightCell.Add(new Paragraph("Verificar")
+                    .SetFont(fonts.regular)
+                    .SetFontSize(2.6f)
+                    .SetFontColor(TextGray)
+                    .SetTextAlignment(TextAlignment.CENTER)
+                    .SetMultipliedLeading(0.8f));
+            }
+            else
+            {
+                qrRightCell.Add(BuildInitialsPlaceholderCompact(nombreFirmante, fonts));
+            }
+            bodyTable.AddCell(qrRightCell);
+        }
 
         mainTable.AddCell(new Cell()
             .SetBorder(iText.Layout.Borders.Border.NO_BORDER)

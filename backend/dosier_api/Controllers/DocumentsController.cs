@@ -99,6 +99,7 @@ namespace dosier_api.Controllers
                             foreach (var firma in firmasValidas)
                             {
                                 string estiloSello = "completo";
+                                bool hasTipoSelloInMetadata = false;
                                 string? firmaImagenB64 = null;
                                 string? cargoFirmante = null;
                                 string? deptoFirmante = null;
@@ -109,8 +110,11 @@ namespace dosier_api.Controllers
                                     try
                                     {
                                         using var mDoc = System.Text.Json.JsonDocument.Parse(dbFirma.FirmaMetadata);
-                                        if (mDoc.RootElement.TryGetProperty("tipo_sello", out var ts))
-                                            estiloSello = ts.GetString() ?? estiloSello;
+                                        if (mDoc.RootElement.TryGetProperty("tipo_sello", out var ts) && !string.IsNullOrWhiteSpace(ts.GetString()))
+                                        {
+                                            estiloSello = ts.GetString()!;
+                                            hasTipoSelloInMetadata = true;
+                                        }
                                         if (mDoc.RootElement.TryGetProperty("cargo", out var cg))
                                             cargoFirmante = cg.GetString();
                                         if (mDoc.RootElement.TryGetProperty("departamento", out var dp))
@@ -135,7 +139,7 @@ namespace dosier_api.Controllers
                                     if (pDto != null)
                                     {
                                         firmaImagenB64 = pDto.FirmaImagenB64;
-                                        if (string.IsNullOrEmpty(estiloSello) || estiloSello == "completo")
+                                        if (!hasTipoSelloInMetadata || string.IsNullOrWhiteSpace(estiloSello))
                                         {
                                             estiloSello = pDto.TipoSello ?? estiloSello;
                                         }
@@ -221,6 +225,88 @@ namespace dosier_api.Controllers
             }
 
             return Ok(result);
+        }
+
+        /// <summary>
+        /// Busca docentes con documentos/asignaturas según el alcance RBAC del usuario autenticado.
+        /// </summary>
+        [HttpGet("docentes/buscar")]
+        [Authorize]
+        public async Task<IActionResult> BuscarDocentes(
+            [FromQuery] string? q,
+            [FromQuery] string? idPeriodo,
+            [FromQuery] int? idCarrera,
+            [FromServices] IDocumentVerificationService verificationService,
+            System.Threading.CancellationToken ct)
+        {
+            var (idSigafi, idUsuario, roles) = ExtractCallerIdentity();
+            if (string.IsNullOrWhiteSpace(idSigafi))
+            {
+                return Unauthorized(new { error = "No se pudo identificar al usuario autenticado." });
+            }
+
+            var items = await verificationService.BuscarDocentesConAlcanceAsync(
+                q, idPeriodo, idCarrera, idSigafi, idUsuario, roles, ct);
+            return Ok(items);
+        }
+
+        /// <summary>
+        /// Obtiene el recorrido completo, asignaturas, documentos y firmas de un docente, validado por RBAC.
+        /// </summary>
+        [HttpGet("docentes/{idProfesor}/recorrido")]
+        [Authorize]
+        public async Task<IActionResult> ObtenerRecorridoDocente(
+            string idProfesor,
+            [FromQuery] string? idPeriodo,
+            [FromServices] IDocumentVerificationService verificationService,
+            System.Threading.CancellationToken ct)
+        {
+            var (idSigafi, idUsuario, roles) = ExtractCallerIdentity();
+            if (string.IsNullOrWhiteSpace(idSigafi))
+            {
+                return Unauthorized(new { error = "No se pudo identificar al usuario autenticado." });
+            }
+
+            try
+            {
+                var result = await verificationService.ObtenerRecorridoDocenteAsync(
+                    idProfesor, idPeriodo, idSigafi, idUsuario, roles, ct);
+                if (result == null)
+                {
+                    return NotFound(new { error = "No se encontró el docente solicitado." });
+                }
+                return Ok(result);
+            }
+            catch (System.UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { error = ex.Message });
+            }
+        }
+
+        private (string idSigafi, int? idUsuario, System.Collections.Generic.List<string> roles) ExtractCallerIdentity()
+        {
+            var idSigafi = User.FindFirst("id_sigafi")?.Value
+                ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                ?? User.FindFirst("sub")?.Value
+                ?? string.Empty;
+
+            int? idUsuario = null;
+            var rawUid = User.FindFirst("id_usuario")?.Value;
+            if (int.TryParse(rawUid, out int uid)) idUsuario = uid;
+
+            var roles = User.FindAll(System.Security.Claims.ClaimTypes.Role).Select(c => c.Value)
+                .Concat(User.FindAll("role").Select(c => c.Value))
+                .Concat(User.FindAll("roles").Select(c => c.Value))
+                .Where(r => !string.IsNullOrWhiteSpace(r))
+                .Distinct(System.StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (User.HasClaim("es_admin", "true") && !roles.Contains("dosier_admin", System.StringComparer.OrdinalIgnoreCase))
+            {
+                roles.Add("dosier_admin");
+            }
+
+            return (idSigafi, idUsuario, roles);
         }
     }
 }
