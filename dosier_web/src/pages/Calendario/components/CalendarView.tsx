@@ -25,10 +25,10 @@ const withDragAndDrop = (typeof _withDragAndDrop === 'function'
 
 const DnDCalendar = withDragAndDrop(Calendar as any);
 
-const isPersonalTask = (ev?: any): boolean => {
+const isCoordinacionTask = (ev?: any): boolean => {
     if (!ev) return false;
     return Boolean(
-        (ev.es_privado && ev.categoria_global === 'Personal') ||
+        (ev.es_privado && (ev.categoria_global === 'Coordinacion' || ev.categoria_global === 'Personal')) ||
         ev.estado === 'Inbox' ||
         ev.estado === 'inbox' ||
         (!ev.id_entidad_origen && !ev.tipo_entidad_origen)
@@ -38,7 +38,8 @@ const isPersonalTask = (ev?: any): boolean => {
 const isResizable = (event: object): boolean => {
     const ev = (event as CalendarEventExtended)?.resource;
     if (!ev) return false;
-    return Boolean(isPersonalTask(ev) || (ev.categoria_global === 'Carrera' && ev.puede_gestionar));
+    if (ev.tipo_entidad_origen && ev.tipo_entidad_origen !== 'CALENDARIO_NORMATIVO') return false;
+    return Boolean(ev.puede_gestionar);
 };
 
 const EventoEnCelda: React.FC<{
@@ -48,15 +49,15 @@ const EventoEnCelda: React.FC<{
     const ev = event.resource;
     const isCompleted = ev.estado === 'Completado';
     const isInProgress = ev.estado === 'EnProgreso';
-    const isPersonal = isPersonalTask(ev);
+    const isTaskLike = isCoordinacionTask(ev) || ev.categoria_global === 'Carrera';
     const iconSize = isSpacious ? 12 : 9;
 
     return (
         <span className={`evento-celda-inner ${isSpacious ? 'py-0.5' : ''}`}>
-            {isPersonal && isCompleted && (
+            {isTaskLike && isCompleted && (
                 <CheckCircle size={iconSize} className="evento-estado-icon completado shrink-0" />
             )}
-            {isPersonal && isInProgress && (
+            {isTaskLike && isInProgress && (
                 <Clock size={iconSize} className="evento-estado-icon en-progreso shrink-0" />
             )}
             {ev.alerta_dias != null && ev.alerta_dias > 0 && (
@@ -276,7 +277,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             resizableAccessor={isResizable}
             draggableAccessor={isDraggable}
             onDragStart={({ event, action }: any) => {
-                if (action === 'move' && event?.resource && isPersonalTask(event.resource)) {
+                if (action === 'move' && event?.resource && isCoordinacionTask(event.resource) && event.resource.puede_gestionar) {
                     onCalendarEventDragStart?.(event.resource.uuid);
                 }
             }}
@@ -291,7 +292,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             tooltipAccessor={(event: CalendarEventExtended) => {
                 const ev = event.resource;
                 const scopeTag = ev.es_privado
-                    ? 'Personal'
+                    ? (ev.nombre_carrera ? `Coordinación · ${ev.nombre_carrera}` : 'Gestión de coordinación')
                     : ev.nombre_carrera
                         ? `Carrera: ${ev.nombre_carrera}`
                         : ev.tipo_entidad_origen === 'CALENDARIO_NORMATIVO'

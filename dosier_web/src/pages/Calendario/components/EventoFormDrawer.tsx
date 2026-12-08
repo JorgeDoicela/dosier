@@ -42,6 +42,8 @@ interface EventoFormDrawerProps {
     setFormIdCarrera: (id: number | null) => void;
     carrerasUsuario: CalendarioCarrera[];
     canPublishInstituto: boolean;
+    canCreateCoordinacion: boolean;
+    isEditingInboxNote?: boolean;
 }
 
 export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
@@ -75,6 +77,8 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
     setFormIdCarrera,
     carrerasUsuario,
     canPublishInstituto,
+    canCreateCoordinacion,
+    isEditingInboxNote = false,
 }) => {
     const [showOpciones, setShowOpciones] = useState(false);
 
@@ -85,6 +89,11 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
     }, [isOpen, isEditing]);
 
     if (!isOpen) return null;
+
+    const availableScopesCount =
+        (carrerasUsuario.length > 0 ? 1 : 0) +
+        (canCreateCoordinacion ? 1 : 0) +
+        (canPublishInstituto ? 1 : 0);
 
     const alcanceConfig =
         formAlcance === 'instituto'
@@ -97,7 +106,11 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                         ? carrerasUsuario[0].nombre
                         : 'Visible para docentes y coordinación',
                 }
-                : { label: 'Personal', dotClass: 'bg-amber-500', desc: 'Visible únicamente en tu agenda personal' };
+                : {
+                    label: 'Gestión de coordinación',
+                    dotClass: 'bg-amber-500',
+                    desc: 'Visible para coordinación y Coordinación Académica (oculto a docentes)',
+                };
 
     return createPortal(
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/70 animate-in fade-in duration-200">
@@ -132,21 +145,10 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-8 space-y-5 bg-white dark:bg-zinc-950">
-                    {(carrerasUsuario.length > 0 || canPublishInstituto) && (
+                    {availableScopesCount > 1 && (
                         <div className="space-y-1.5">
                             <label className="section-label block">Alcance de visibilidad</label>
                             <div className="flex flex-wrap gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => aplicarAlcanceDefaults('personal')}
-                                    className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
-                                        formAlcance === 'personal'
-                                            ? 'bg-[#0070f3] text-white border-[#0070f3] font-semibold'
-                                            : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800'
-                                    }`}
-                                >
-                                    Personal
-                                </button>
                                 {carrerasUsuario.length > 0 && (
                                     <button
                                         type="button"
@@ -158,6 +160,19 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                                         }`}
                                     >
                                         Toda la carrera
+                                    </button>
+                                )}
+                                {canCreateCoordinacion && (
+                                    <button
+                                        type="button"
+                                        onClick={() => aplicarAlcanceDefaults('coordinacion')}
+                                        className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
+                                            formAlcance === 'coordinacion'
+                                                ? 'bg-[#0070f3] text-white border-[#0070f3] font-semibold'
+                                                : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800'
+                                        }`}
+                                    >
+                                        Gestión de coordinación
                                     </button>
                                 )}
                                 {canPublishInstituto && (
@@ -177,16 +192,20 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                         </div>
                     )}
 
-                    {formAlcance === 'carrera' && carrerasUsuario.length > 1 && (
+                    {(formAlcance === 'carrera' || formAlcance === 'coordinacion') && carrerasUsuario.length > 1 && (
                         <div>
-                            <label className="section-label mb-1.5 block">Carrera *</label>
+                            <label className="section-label mb-1.5 block">
+                                Carrera {formAlcance === 'carrera' ? '*' : '(opcional)'}
+                            </label>
                             <select
                                 value={formIdCarrera ?? ''}
                                 onChange={(e) => setFormIdCarrera(e.target.value ? Number(e.target.value) : null)}
-                                required
+                                required={formAlcance === 'carrera'}
                                 className="input-vercel text-xs bg-white dark:bg-zinc-950"
                             >
-                                <option value="">Selecciona una carrera...</option>
+                                <option value="">
+                                    {formAlcance === 'carrera' ? 'Selecciona una carrera...' : 'Sin carrera específica (gestión general)'}
+                                </option>
                                 {carrerasUsuario.map((c) => (
                                     <option key={c.id_carrera} value={c.id_carrera}>
                                         {c.nombre}
@@ -236,7 +255,7 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                                     ? 'Ej: Plazo de Cierre CACES / Legalización de PEAs'
                                     : formAlcance === 'carrera'
                                         ? 'Ej: Reunión de Coordinación / Entrega de PEAs de Carrera'
-                                        : 'Ej: Revisar unidades del PEA - Programación Web'
+                                        : 'Ej: Seguimiento interno de distributivo y cumplimiento PEA'
                             }
                             value={formTitulo}
                             onChange={(e) => setFormTitulo(e.target.value)}
@@ -260,18 +279,18 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                         {/* Fecha Inicio */}
                         <div className="space-y-1">
                             <label className="section-label mb-1.5 block">
-                                Fecha de Inicio {formAlcance === 'personal' ? '(opcional en notas)' : '*'}
+                                Fecha de Inicio {isEditingInboxNote ? '(opcional en notas)' : '*'}
                             </label>
                             <input
                                 type="date"
-                                required={formAlcance !== 'personal'}
+                                required={!isEditingInboxNote}
                                 value={formFechaInicio || ''}
                                 onChange={(e) => {
                                     const nextDate = e.target.value;
                                     setFormFechaInicio(nextDate);
                                     if (nextDate && formEstado === 'Inbox') {
                                         setFormEstado('Pendiente');
-                                    } else if (!nextDate && formAlcance === 'personal') {
+                                    } else if (!nextDate && isEditingInboxNote) {
                                         setFormFechaFin('');
                                         setFormEstado('Inbox');
                                     }
@@ -315,7 +334,7 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                                         onChange={(e) => setFormTipo(e.target.value)}
                                         className="input-vercel text-sm"
                                     >
-                                        <option value="Personal">Personal / Nota Rápida</option>
+                                        {canCreateCoordinacion && <option value="Coordinacion">Gestión de Coordinación</option>}
                                         <option value="Tarea">Tarea Curricular / PEA</option>
                                         <option value="Reunion">Reunión de Área / Carrera</option>
                                         <option value="Hito">Fecha Límite / Entrega</option>
@@ -366,7 +385,7 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                                         }}
                                         className="input-vercel text-sm"
                                     >
-                                        {formAlcance === 'personal' && (
+                                        {isEditingInboxNote && (
                                             <option value="Inbox">Nota rápida (Sin fecha)</option>
                                         )}
                                         <option value="Pendiente">Pendiente</option>

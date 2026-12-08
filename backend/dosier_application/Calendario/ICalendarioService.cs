@@ -75,7 +75,7 @@ public interface ICalendarioService
     Task<bool> UpdateNormativoAsync(string uuid, EventoNormativoDto dto);
     Task<bool> DeleteNormativoAsync(string uuid);
 
-    /// <summary>Crea un evento de usuario validando permisos de alcance (Personal, Carrera, Instituto).</summary>
+    /// <summary>Crea un evento de usuario validando permisos de alcance (Gestión de Coordinación, Carrera, Instituto).</summary>
     Task<(string? Uuid, bool Forbidden)> CreateUsuarioEventoAsync(EventoNormativoDto dto, int idUsuario, string rolUsuario);
 
     /// <summary>Obtiene las notas adhesivas/rápidas sin programar del usuario, ordenadas por OrdenBandeja.</summary>

@@ -152,14 +152,15 @@ export const reordenarBandeja = (items: { uuid: string; orden: number }[]): Prom
 // ─────────────────────────────────────────────────────────────
 
 export const CATEGORIAS_CONFIG: Record<string, { label: string; color: string }> = {
-    Normativo:   { label: 'CACES / Normativa',            color: '#1E3A8A' },
-    Carrera:     { label: 'Evento de Carrera',            color: '#0070f3' },
-    Curricular:  { label: 'Instrumento Curricular (PEA)', color: '#3B82F6' },
-    EntregaPea:  { label: 'Entrega PEA Docente',          color: '#2563EB' },
-    Revision:    { label: 'Revisión Coordinación',        color: '#8B5CF6' },
-    Firmas:      { label: 'Legalización y Firmas',        color: '#10B981' },
-    Reunion:     { label: 'Reunión de Área / Asignatura', color: '#EC4899' },
-    Personal:    { label: 'Mis Tareas / Agenda',          color: '#F59E0B' },
+    Normativo:    { label: 'CACES / Normativa',            color: '#1E3A8A' },
+    Carrera:      { label: 'Evento de Carrera',            color: '#0070f3' },
+    Coordinacion: { label: 'Gestión de Coordinación',      color: '#F59E0B' },
+    Curricular:   { label: 'Instrumento Curricular (PEA)', color: '#3B82F6' },
+    EntregaPea:   { label: 'Entrega PEA Docente',          color: '#2563EB' },
+    Revision:     { label: 'Revisión Coordinación',        color: '#8B5CF6' },
+    Firmas:       { label: 'Legalización y Firmas',        color: '#10B981' },
+    Reunion:      { label: 'Reunión de Área / Asignatura', color: '#EC4899' },
+    Personal:     { label: 'Gestión de Coordinación',      color: '#F59E0B' },
 };
 
 export const PRIORIDAD_COLORS: Record<string, { bg: string; text: string }> = {
@@ -176,8 +177,8 @@ export const ESTADO_LABELS: Record<string, string> = {
 };
 
 export const COLORES_OPCIONES = [
-    { value: '#F59E0B', label: 'Naranja (Personal)' },
-    { value: '#3B82F6', label: 'Azul (Reuniones)' },
+    { value: '#F59E0B', label: 'Ámbar (Coordinación)' },
+    { value: '#3B82F6', label: 'Azul (Carrera / Reuniones)' },
     { value: '#10B981', label: 'Verde (Hitos)' },
     { value: '#EC4899', label: 'Rosado (Revisiones)' },
     { value: '#8B5CF6', label: 'Morado (Monitoreo)' },
@@ -234,12 +235,15 @@ export const EVENTO_CONTEXTO_HELP: Record<string, string> = {
 /** Retorna la explicación conceptual del origen de un hito */
 export const getContextDescription = (ev: EventoCalendario): string | null => {
     if (ev.tipo_entidad_origen === 'CALENDARIO_NORMATIVO') {
+        if (ev.es_privado || ev.categoria_global === 'Coordinacion') {
+            return 'Actividad reservada de Gestión de Coordinación. Visible para la coordinación responsable y supervisión de Coordinación Académica (oculto a docentes).';
+        }
         if (ev.categoria_global === 'Carrera' || (!ev.es_privado && ev.id_carrera)) {
-            return 'Evento compartido con los docentes y la coordinación de esta carrera.';
+            return 'Evento compartido con todos los docentes y la coordinación de esta carrera.';
         }
         return ev.categoria_global === 'Normativo'
             ? 'Hito o plazo normativo de carácter institucional o externo (ej. CACES, autoevaluaciones, etc.). Su cumplimiento es auditado.'
-            : 'Tarea o evento personal programado únicamente en tu agenda.';
+            : 'Actividad institucional registrada en el calendario curricular.';
     }
     return EVENTO_CONTEXTO_HELP[ev.tipo_entidad_origen || ''] || null;
 };

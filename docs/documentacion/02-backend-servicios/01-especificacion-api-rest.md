@@ -362,10 +362,10 @@ Planificación académica, hitos lectivos y sincronización de calendario instit
 | `DELETE`| `/normativos/{uuid}` | `DOSIER_ADMIN, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Elimina lógicamente una directiva institucional. |
 | `GET` | `/normativos` | Autenticado | Lista las directivas normativas institucionales activas. |
 | `GET` | `/usuario/notas` | Autenticado | Consulta las notas rápidas y tareas pendientes del usuario (Inbox personal). |
-| `POST`| `/usuario/eventos` | Autenticado | Registra una tarea o evento personal en la agenda del docente. |
-| `PUT` | `/usuario/eventos/{uuid}`| Autenticado | Actualiza una tarea o evento personal existente. |
-| `DELETE`| `/usuario/eventos/{uuid}`| Autenticado | Elimina una tarea o evento personal. |
-| `PATCH`| `/usuario/eventos/{uuid}/inbox` | Autenticado | Devuelve un evento programado al estado de nota adhesiva en Inbox. |
+| `POST`| `/usuario/eventos` | Autenticado | Registra un evento de calendario/Kanban validando el alcance jerárquico: `DOSIER_DOCENTE` solo puede publicar eventos de **Toda la carrera** (`es_privado = false`, `id_carrera` asignada); `DOSIER_COORD_CARRERA` y autoridades superiores pueden publicar en **Toda la carrera** y en **Gestión de Coordinación** (`es_privado = true`, oculto a docentes y visible en modo supervisión para `DOSIER_COORD_ACAD`, `DOSIER_VICERRECTOR` y `DOSIER_ADMIN`). |
+| `PUT` | `/usuario/eventos/{uuid}`| Autenticado | Actualiza un evento existente validando permisos de gestión y reglas de alcance. |
+| `DELETE`| `/usuario/eventos/{uuid}`| Autenticado | Elimina un evento existente validando permisos de gestión. |
+| `PATCH`| `/usuario/eventos/{uuid}/inbox` | Autenticado | Devuelve un evento privado de Gestión de Coordinación del propio usuario al estado de nota adhesiva en Inbox. |
 | `PATCH`| `/usuario/notas/reordenar` | Autenticado | Actualiza el ordenamiento secuencial de notas en la bandeja. |
 
 ---

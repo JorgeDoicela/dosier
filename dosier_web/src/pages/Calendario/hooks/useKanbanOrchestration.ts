@@ -5,6 +5,7 @@ import {
     devolverAInbox,
     updateEvento,
     buildPayload,
+    type CalendarioCarrera,
 } from '../../../services/calendarioService';
 import type { CalendarEventExtended, Evento, PlanificandoState, CalendarViewMode } from '../types/calendarioTypes';
 
@@ -17,6 +18,9 @@ interface UseKanbanOrchestrationOptions {
     fetchEventos: (date: Date) => void;
     currentDate: Date;
     handleGlobalDragEndFromNotes?: () => void;
+    canCreateCoordinacion?: boolean;
+    carrerasUsuario?: CalendarioCarrera[];
+    selectedCarreraId?: number | null;
 }
 
 export const useKanbanOrchestration = ({
@@ -28,6 +32,9 @@ export const useKanbanOrchestration = ({
     fetchEventos,
     currentDate,
     handleGlobalDragEndFromNotes,
+    canCreateCoordinacion = false,
+    carrerasUsuario = [],
+    selectedCarreraId = null,
 }: UseKanbanOrchestrationOptions) => {
     const [searchParams, setSearchParams] = useSearchParams();
     const urlViewMode = searchParams.get('view') as CalendarViewMode;
@@ -98,7 +105,7 @@ export const useKanbanOrchestration = ({
 
     const handleDragStart = (e: React.DragEvent, uuid: string) => {
         const draggedEvent = eventos.find(ev => ev.resource.uuid === uuid)?.resource;
-        const canReturn = Boolean(draggedEvent?.es_privado);
+        const canReturn = Boolean(draggedEvent?.es_privado && draggedEvent?.puede_gestionar);
 
         document.body.classList.add('body-dragging-active');
         e.dataTransfer.setData('dosier/kanban-event', uuid);
@@ -143,10 +150,22 @@ export const useKanbanOrchestration = ({
 
         handleGlobalDragEnd();
 
+        // Al planificar una nota rápida en calendario:
+        // - Docente (sin permiso de Gestión de Coordinación): se publica obligatoriamente en Toda la carrera.
+        // - Coordinador / Autoridad: se planifica como Gestión de Coordinación vinculada a su carrera si aplica.
+        const targetEsPrivado = canCreateCoordinacion;
+        const fallbackCarreraId = selectedCarreraId ?? carrerasUsuario[0]?.id_carrera ?? null;
+        const targetIdCarrera = fallbackCarreraId;
+        const targetCategoria = targetEsPrivado ? 'Coordinacion' : 'Carrera';
+
         // Actualización optimista
         setStickyNotes(prev => prev.filter(n => n.uuid !== note.uuid));
         const newEv: Evento = {
             ...note,
+            categoria_global: targetCategoria,
+            es_privado: targetEsPrivado,
+            id_carrera: targetIdCarrera,
+            puede_gestionar: true,
             fecha_inicio: fechaElegida,
             fecha_fin: fechaElegida,
             estado: 'Pendiente',
@@ -156,18 +175,19 @@ export const useKanbanOrchestration = ({
         const payload = buildPayload({
             titulo: note.titulo,
             descripcion: note.descripcion || '',
-            tipo: note.subcategoria || 'Personal',
+            tipo: targetEsPrivado ? 'Coordinacion' : 'Tarea',
             fechaInicio: fechaElegida,
             fechaFin: fechaElegida,
             esTodoElDia: note.es_todo_el_dia,
-            colorHex: note.color_hex || '#F59E0B',
-            esPrivado: note.es_privado,
+            colorHex: note.color_hex || (targetEsPrivado ? '#F59E0B' : '#3B82F6'),
+            esPrivado: targetEsPrivado,
             prioridad: note.prioridad,
             estado: 'Pendiente',
             alertaDias: note.alerta_dias ?? '',
             recurrenciaAnual: note.recurrencia_anual ?? false,
             urlAccion: note.url_accion,
             notaDetalle: note.nota_detalle,
+            idCarrera: targetIdCarrera,
         });
 
         try {
@@ -180,7 +200,7 @@ export const useKanbanOrchestration = ({
             fetchStickyNotes();
             fetchEventos(currentDate);
         }
-    }, [fetchStickyNotes, fetchEventos, currentDate, setStickyNotes, setEventos, handleGlobalDragEnd]);
+    }, [fetchStickyNotes, fetchEventos, currentDate, setStickyNotes, setEventos, handleGlobalDragEnd, canCreateCoordinacion, carrerasUsuario, selectedCarreraId]);
 
     const dragFromOutsideItem = useCallback(() => {
         return draggingNoteRef.current;
@@ -222,8 +242,7 @@ export const useKanbanOrchestration = ({
         if (!eventFound) return;
 
         const ev = eventFound.resource;
-        const canMove = (ev.categoria_global === 'Personal' && ev.es_privado)
-            || (!ev.es_privado && (ev.categoria_global === 'Carrera' || Boolean(ev.id_carrera)) && Boolean(ev.puede_gestionar));
+        const canMove = ev.tipo_entidad_origen === 'CALENDARIO_NORMATIVO' && Boolean(ev.puede_gestionar);
 
         if (!canMove) {
             return;
@@ -234,11 +253,11 @@ export const useKanbanOrchestration = ({
         const payload = buildPayload({
             titulo: ev.titulo,
             descripcion: ev.descripcion || '',
-            tipo: ev.subcategoria || 'Personal',
+            tipo: ev.subcategoria || 'Tarea',
             fechaInicio: ev.fecha_inicio,
             fechaFin: ev.fecha_fin || ev.fecha_inicio,
             esTodoElDia: ev.es_todo_el_dia,
-            colorHex: ev.color_hex || '#F59E0B',
+            colorHex: ev.color_hex || '#3B82F6',
             esPrivado: ev.es_privado,
             prioridad: ev.prioridad,
             estado: targetEstado,
@@ -246,7 +265,7 @@ export const useKanbanOrchestration = ({
             recurrenciaAnual: ev.recurrencia_anual ?? false,
             urlAccion: ev.url_accion,
             rolesVisibles: ev.roles_visibles ?? null,
-            idCarrera: ev.es_privado ? null : (ev.id_carrera ?? null),
+            idCarrera: ev.id_carrera ?? null,
         });
 
         // Actualización Optimista
@@ -277,22 +296,27 @@ export const useKanbanOrchestration = ({
         setPlanificando(null);
 
         const finalTitulo = (tituloEditado && tituloEditado.trim()) ? tituloEditado.trim() : note.titulo;
+        const targetEsPrivado = !fechaElegida ? true : canCreateCoordinacion;
+        const fallbackCarreraId = selectedCarreraId ?? carrerasUsuario[0]?.id_carrera ?? null;
+        const targetIdCarrera = !fechaElegida ? null : fallbackCarreraId;
+        const targetCategoria = targetEsPrivado ? 'Coordinacion' : 'Carrera';
 
         const payload = buildPayload({
             titulo: finalTitulo,
             descripcion: note.descripcion || '',
-            tipo: note.subcategoria || 'Personal',
+            tipo: targetEsPrivado ? 'Coordinacion' : 'Tarea',
             fechaInicio: fechaElegida || null,
             fechaFin: fechaElegida || null,
             esTodoElDia: note.es_todo_el_dia,
-            colorHex: note.color_hex || '#F59E0B',
-            esPrivado: note.es_privado,
+            colorHex: note.color_hex || (targetEsPrivado ? '#F59E0B' : '#3B82F6'),
+            esPrivado: targetEsPrivado,
             prioridad: note.prioridad,
             estado: targetEstado,
             alertaDias: note.alerta_dias ?? '',
             recurrenciaAnual: note.recurrencia_anual ?? false,
             urlAccion: note.url_accion,
             notaDetalle: note.nota_detalle,
+            idCarrera: targetIdCarrera,
         });
 
         setStickyNotes(prev => prev.filter(n => n.uuid !== note.uuid));
@@ -302,13 +326,16 @@ export const useKanbanOrchestration = ({
             uuid: note.uuid,
             titulo: finalTitulo,
             descripcion: note.descripcion || '',
-            categoria_global: 'Personal',
-            subcategoria: note.subcategoria || 'Personal',
-            fecha_inicio: fechaElegida || undefined,
-            fecha_fin: fechaElegida || undefined,
+            categoria_global: targetCategoria,
+            subcategoria: targetEsPrivado ? 'Coordinacion' : 'Tarea',
+            tipo_entidad_origen: 'CALENDARIO_NORMATIVO',
+            fecha_inicio: fechaElegida || '',
+            fecha_fin: fechaElegida || null,
             es_todo_el_dia: note.es_todo_el_dia,
-            color_hex: note.color_hex || '#F59E0B',
-            es_privado: note.es_privado,
+            color_hex: note.color_hex || (targetEsPrivado ? '#F59E0B' : '#3B82F6'),
+            es_privado: targetEsPrivado,
+            id_carrera: targetIdCarrera,
+            puede_gestionar: true,
             prioridad: note.prioridad,
             estado: targetEstado,
             url_accion: note.url_accion,

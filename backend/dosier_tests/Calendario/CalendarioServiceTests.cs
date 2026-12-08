@@ -653,6 +653,18 @@ public class CalendarioServiceTests
         var (uuidInst, forbiddenInst) = await sut.CreateUsuarioEventoAsync(dtoInstituto, 40, "dosier_docente");
         Assert.True(forbiddenInst);
         Assert.Null(uuidInst);
+
+        // Docente no puede crear eventos privados en calendario/kanban (con fecha)
+        var dtoPrivado = dtoCarrera with { Titulo = "Evento privado docente", EsPrivado = true, IdCarrera = null };
+        var (uuidPriv, forbiddenPriv) = await sut.CreateUsuarioEventoAsync(dtoPrivado, 40, "dosier_docente");
+        Assert.True(forbiddenPriv);
+        Assert.Null(uuidPriv);
+
+        // Notas rápidas sin fecha (Inbox) siguen permitidas como borrador personal
+        var dtoInbox = dtoPrivado with { Titulo = "Borrador inbox", FechaInicio = null, Estado = "Inbox" };
+        var (uuidInbox, forbiddenInbox) = await sut.CreateUsuarioEventoAsync(dtoInbox, 40, "dosier_docente");
+        Assert.False(forbiddenInbox);
+        Assert.False(string.IsNullOrEmpty(uuidInbox));
     }
 
     [Fact]
@@ -684,24 +696,29 @@ public class CalendarioServiceTests
         var sut = CreateSut(context);
         var hoy = DateOnly.FromDateTime(DateTime.Today);
 
-        var dtoPersonal = new EventoNormativoDto(
-            null, "Nota personal", "Detalle", "Personal",
-            hoy, null, true, false, null, null, "PERSONAL", null, "#F59E0B", null, true, true, "Media", "Pendiente"
+        var dtoCarrera = new EventoNormativoDto(
+            null, "Actividad Software", "Detalle", "Tarea",
+            hoy, null, true, false, null, null, "CARRERA", null, "#3B82F6", null, true, false, "Media", "Pendiente",
+            IdCarrera: 5
         );
-        var (uuid, forbidden) = await sut.CreateUsuarioEventoAsync(dtoPersonal, 50, "dosier_docente");
+        var (uuid, forbidden) = await sut.CreateUsuarioEventoAsync(dtoCarrera, 50, "dosier_docente");
         Assert.False(forbidden);
         Assert.NotNull(uuid);
 
         // Intento de escalada a todo el instituto (EsPrivado = false, IdCarrera = null) -> bloqueado
-        var escalateInst = await sut.UpdateUsuarioEventoAsync(uuid!, dtoPersonal with { EsPrivado = false, IdCarrera = null }, 50, "dosier_docente");
+        var escalateInst = await sut.UpdateUsuarioEventoAsync(uuid!, dtoCarrera with { EsPrivado = false, IdCarrera = null }, 50, "dosier_docente");
         Assert.False(escalateInst);
 
         // Intento de escalada a carrera ajena (IdCarrera = 9) -> bloqueado
-        var escalateOtraCarrera = await sut.UpdateUsuarioEventoAsync(uuid!, dtoPersonal with { EsPrivado = false, IdCarrera = 9 }, 50, "dosier_docente");
+        var escalateOtraCarrera = await sut.UpdateUsuarioEventoAsync(uuid!, dtoCarrera with { EsPrivado = false, IdCarrera = 9 }, 50, "dosier_docente");
         Assert.False(escalateOtraCarrera);
 
-        // Cambio legítimo a su propia carrera (IdCarrera = 5) -> permitido
-        var moveOwnCarrera = await sut.UpdateUsuarioEventoAsync(uuid!, dtoPersonal with { EsPrivado = false, IdCarrera = 5 }, 50, "dosier_docente");
+        // Intento de cambiar a privado/coordinación (EsPrivado = true con fecha) -> bloqueado para docente
+        var toPrivado = await sut.UpdateUsuarioEventoAsync(uuid!, dtoCarrera with { EsPrivado = true }, 50, "dosier_docente");
+        Assert.False(toPrivado);
+
+        // Actualización legítima en su propia carrera (IdCarrera = 5) -> permitido
+        var moveOwnCarrera = await sut.UpdateUsuarioEventoAsync(uuid!, dtoCarrera with { Titulo = "Actividad Software Actualizada", IdCarrera = 5 }, 50, "dosier_docente");
         Assert.True(moveOwnCarrera);
     }
 
@@ -771,7 +788,7 @@ public class CalendarioServiceTests
         Assert.True(evCarreraCreador.PuedeGestionar);
 
         var evPrivadoAnual = Assert.Single(eventosCreador, e => e.Uuid == "evt-privado-anual");
-        Assert.Equal("Personal", evPrivadoAnual.CategoriaGlobal);
+        Assert.Equal("Coordinacion", evPrivadoAnual.CategoriaGlobal);
         Assert.True(evPrivadoAnual.PuedeGestionar);
 
         var eventosCompanero = (await sut.GetEventosAsync(hoy.AddDays(-1), hoy.AddDays(1), "dosier_docente", 61)).ToList();
@@ -903,6 +920,94 @@ public class CalendarioServiceTests
         Assert.Single(carreras);
         Assert.Equal(9, carreras[0].IdCarrera);
         Assert.Equal("DESARROLLO DE SOFTWARE", carreras[0].Nombre);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "Calendario")]
+    public async Task GestionCoordinacion_VisibleParaCreadorYCoordAcad_OcultoADocentesYOtrosCoord()
+    {
+        await using var context = CreateInMemoryContext(nameof(GestionCoordinacion_VisibleParaCreadorYCoordAcad_OcultoADocentesYOtrosCoord));
+
+        context.Carreras.AddRange(
+            new Carrera { IdCarrera = 5, Carrera1 = "Desarrollo de Software", EsInstituto = 1 },
+            new Carrera { IdCarrera = 9, Carrera1 = "Gastronomía", EsInstituto = 1 }
+        );
+        context.Users.AddRange(
+            new User { IdUsuario = 80, IdSigafi = "COORD-SOFT", Nombre = "Coord Software", Activo = true },
+            new User { IdUsuario = 81, IdSigafi = "DOC-SOFT", Nombre = "Docente Software", Activo = true },
+            new User { IdUsuario = 82, IdSigafi = "COORD-GAS", Nombre = "Coord Gastro", Activo = true },
+            new User { IdUsuario = 83, IdSigafi = "ACAD-01", Nombre = "Coord Académico", Activo = true },
+            new User { IdUsuario = 84, IdSigafi = "ADMIN-01", Nombre = "Admin Dosier", Activo = true }
+        );
+        context.DocAutoridadesCurriculares.AddRange(
+            new DocAutoridadCurricular { IdSigafi = "COORD-SOFT", CargoCurricular = "COORD_CARRERA", IdCarrera = 5, EsActivo = true },
+            new DocAutoridadCurricular { IdSigafi = "COORD-GAS", CargoCurricular = "COORD_CARRERA", IdCarrera = 9, EsActivo = true }
+        );
+        context.DocPeas.Add(new DocPea
+        {
+            IdPea = 801,
+            Uuid = "pea-soft-801",
+            IdAsignatura = 1,
+            IdCarrera = 5,
+            IdDocenteElaborador = "DOC-SOFT",
+            Estado = "Borrador",
+            Activo = true,
+            FechaModificacion = DateTime.UtcNow
+        });
+        await context.SaveChangesAsync();
+
+        var sut = CreateSut(context);
+        var hoy = DateOnly.FromDateTime(DateTime.Today);
+
+        // Coordinador de Software crea evento de Gestión de Coordinación (sin IdCarrera explícito -> se vincula automáticamente a su carrera 5)
+        var dtoCoord = new EventoNormativoDto(
+            null, "Informe interno de cumplimiento PEA", "Revisión con dirección", "Coordinacion",
+            hoy, null, true, false, null, null, "COORDINACION", null, "#F59E0B", 3, true, true, "Alta", "Pendiente",
+            IdCarrera: null
+        );
+        var (uuid, forbidden) = await sut.CreateUsuarioEventoAsync(dtoCoord, 80, "dosier_coord_carrera");
+        Assert.False(forbidden);
+        Assert.False(string.IsNullOrEmpty(uuid));
+
+        // 1. Creador (Coord Software) lo ve y puede gestionarlo
+        var evCreador = (await sut.GetEventosAsync(hoy.AddDays(-1), hoy.AddDays(1), "dosier_coord_carrera", 80)).ToList();
+        var itemCreador = Assert.Single(evCreador, e => e.Uuid == uuid);
+        Assert.Equal("Coordinacion", itemCreador.CategoriaGlobal);
+        Assert.Equal(5, itemCreador.IdCarrera);
+        Assert.Equal("Desarrollo de Software", itemCreador.NombreCarrera);
+        Assert.Equal("Coord Software", itemCreador.NombreDocente);
+        Assert.True(itemCreador.PuedeGestionar);
+
+        // 2. Docente de la misma carrera NO lo ve
+        var evDocente = (await sut.GetEventosAsync(hoy.AddDays(-1), hoy.AddDays(1), "dosier_docente", 81)).ToList();
+        Assert.DoesNotContain(evDocente, e => e.Uuid == uuid);
+
+        // 3. Coordinador de otra carrera NO lo ve
+        var evOtroCoord = (await sut.GetEventosAsync(hoy.AddDays(-1), hoy.AddDays(1), "dosier_coord_carrera", 82)).ToList();
+        Assert.DoesNotContain(evOtroCoord, e => e.Uuid == uuid);
+
+        // 4. Coordinador Académico SÍ lo ve (supervisión en solo lectura) y puede filtrarlo por carrera
+        var evCoordAcad = (await sut.GetEventosAsync(hoy.AddDays(-1), hoy.AddDays(1), "dosier_coord_acad", 83)).ToList();
+        var itemAcad = Assert.Single(evCoordAcad, e => e.Uuid == uuid);
+        Assert.Equal("Coordinacion", itemAcad.CategoriaGlobal);
+        Assert.Equal("Coord Software", itemAcad.NombreDocente);
+        Assert.False(itemAcad.PuedeGestionar);
+
+        var evCoordAcadSoft = (await sut.GetEventosAsync(hoy.AddDays(-1), hoy.AddDays(1), "dosier_coord_acad", 83, idCarreraFiltro: 5)).ToList();
+        Assert.Contains(evCoordAcadSoft, e => e.Uuid == uuid);
+
+        var evCoordAcadGas = (await sut.GetEventosAsync(hoy.AddDays(-1), hoy.AddDays(1), "dosier_coord_acad", 83, idCarreraFiltro: 9)).ToList();
+        Assert.DoesNotContain(evCoordAcadGas, e => e.Uuid == uuid);
+
+        // Coordinador Académico no puede modificar/eliminar la tarea interna del coordinador de carrera
+        var editAcad = await sut.UpdateUsuarioEventoAsync(uuid!, dtoCoord with { Titulo = "Alterado" }, 83, "dosier_coord_acad");
+        Assert.False(editAcad);
+
+        // 5. Admin sí lo ve y puede gestionarlo
+        var evAdmin = (await sut.GetEventosAsync(hoy.AddDays(-1), hoy.AddDays(1), "dosier_admin", 84)).ToList();
+        var itemAdmin = Assert.Single(evAdmin, e => e.Uuid == uuid);
+        Assert.True(itemAdmin.PuedeGestionar);
     }
 }
 

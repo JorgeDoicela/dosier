@@ -31,10 +31,12 @@ const makeEvento = (overrides: Partial<EventoCalendario> = {}): EventoCalendario
     ...overrides,
 });
 
-describe('calendarioService — alcance personal, carrera e institucional', () => {
-    it('expone la categoría Carrera en CATEGORIAS_CONFIG', () => {
+describe('calendarioService — alcance de coordinación, carrera e institucional', () => {
+    it('expone las categorías Carrera y Coordinacion en CATEGORIAS_CONFIG', () => {
         expect(CATEGORIAS_CONFIG.Carrera).toBeDefined();
         expect(CATEGORIAS_CONFIG.Carrera.label).toBe('Evento de Carrera');
+        expect(CATEGORIAS_CONFIG.Coordinacion).toBeDefined();
+        expect(CATEGORIAS_CONFIG.Coordinacion.label).toBe('Gestión de Coordinación');
     });
 
     it('buildPayload preserva id_carrera y roles_visibles cuando se indican', () => {
@@ -82,13 +84,13 @@ describe('calendarioService — alcance personal, carrera e institucional', () =
         expect(payload.alerta_dias).toBeNull();
     });
 
-    it('getContextDescription diferencia evento de carrera, institucional y personal', () => {
+    it('getContextDescription diferencia evento de carrera, gestión de coordinación e institucional', () => {
         const evCarrera = makeEvento();
-        const evPersonal = makeEvento({
-            categoria_global: 'Personal',
+        const evCoordinacion = makeEvento({
+            categoria_global: 'Coordinacion',
             es_privado: true,
-            id_carrera: null,
-            nombre_carrera: null,
+            id_carrera: 5,
+            nombre_carrera: 'Desarrollo de Software',
         });
         const evInstituto = makeEvento({
             categoria_global: 'Normativo',
@@ -98,7 +100,7 @@ describe('calendarioService — alcance personal, carrera e institucional', () =
         });
 
         expect(getContextDescription(evCarrera)).toContain('docentes y la coordinación de esta carrera');
-        expect(getContextDescription(evPersonal)).toContain('agenda');
+        expect(getContextDescription(evCoordinacion)).toContain('Coordinación Académica');
         expect(getContextDescription(evInstituto)).toContain('normativo');
     });
 

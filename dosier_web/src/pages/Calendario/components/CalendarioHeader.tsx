@@ -18,6 +18,7 @@ interface CalendarioHeaderProps {
     selectedCarreraId?: number | null;
     setSelectedCarreraId?: (id: number | null) => void;
     canPublishInstituto?: boolean;
+    canCreateCoordinacion?: boolean;
     showPeaActivity?: boolean;
     setShowPeaActivity?: (v: boolean) => void;
     peaActivityCount?: number;
@@ -35,12 +36,19 @@ export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
     selectedCarreraId = null,
     setSelectedCarreraId,
     canPublishInstituto = false,
+    canCreateCoordinacion = false,
     showPeaActivity = false,
     setShowPeaActivity,
     peaActivityCount = 0,
 }) => {
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
+
+    const availableScopes: EventoAlcance[] = [];
+    if (carrerasUsuario.length > 0) availableScopes.push('carrera');
+    if (canCreateCoordinacion) availableScopes.push('coordinacion');
+    if (canPublishInstituto) availableScopes.push('instituto');
+    const hasMultipleScopes = availableScopes.length > 1;
 
     useEffect(() => {
         if (!isMenuOpen) return;
@@ -189,7 +197,7 @@ export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
                         <Plus size={14} />
                         <span>Añadir Nota</span>
                     </button>
-                ) : (
+                ) : hasMultipleScopes ? (
                     <div className="relative" ref={menuRef}>
                         <button
                             type="button"
@@ -206,6 +214,7 @@ export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
                         {isMenuOpen && (
                             <EventoAlcanceMenu
                                 showCarrera={carrerasUsuario.length > 0}
+                                canCreateCoordinacion={canCreateCoordinacion}
                                 canPublishInstituto={canPublishInstituto}
                                 className="absolute right-0 mt-2"
                                 onSelect={(alcance) => {
@@ -215,6 +224,15 @@ export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
                             />
                         )}
                     </div>
+                ) : (
+                    <button
+                        type="button"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-[#005bb5] active:bg-[#004ca3] transition-all cursor-pointer shadow-xs whitespace-nowrap"
+                        onClick={() => handleNewEventClick(availableScopes[0] ?? 'carrera')}
+                    >
+                        <Plus size={14} />
+                        <span>Nuevo evento</span>
+                    </button>
                 )}
             </div>
         </div>

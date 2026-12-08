@@ -7,7 +7,7 @@ import { useAuth } from '../../../api/AuthContext';
 import { KANBAN_COLUMNAS, type CalendarEventExtended, type Evento } from '../types/calendarioTypes';
 import './KanbanView.css';
 
-type KanbanScopeFilter = 'personal' | 'carrera' | 'todas';
+type KanbanScopeFilter = 'coordinacion' | 'carrera' | 'todas';
 
 interface KanbanViewProps {
     filteredEventos: CalendarEventExtended[];
@@ -25,10 +25,11 @@ interface KanbanViewProps {
     handleDeleteEvent: (uuid: string) => void;
     handleGoToEventAction: (ev: Evento) => void;
     hasCarreras?: boolean;
+    canCreateCoordinacion?: boolean;
 }
 
-const isPersonalEvent = (r: Evento): boolean =>
-    r.categoria_global === 'Personal' && r.es_privado;
+const isCoordinacionEvent = (r: Evento): boolean =>
+    r.es_privado && (r.categoria_global === 'Coordinacion' || r.categoria_global === 'Personal');
 
 const isPeaEvent = (r: Evento): boolean =>
     r.tipo_entidad_origen === 'PEA';
@@ -52,36 +53,37 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
     handleDeleteEvent,
     handleGoToEventAction,
     hasCarreras = false,
+    canCreateCoordinacion = false,
 }) => {
-    const { isAdmin } = useAuth();
+    const { isAdmin, user } = useAuth();
     const [scopeFilter, setScopeFilter] = useState<KanbanScopeFilter>('todas');
 
-    const { personalEvents, carreraEvents } = useMemo(() => {
-        const personal: CalendarEventExtended[] = [];
+    const { coordinacionEvents, carreraEvents } = useMemo(() => {
+        const coordinacion: CalendarEventExtended[] = [];
         const carrera: CalendarEventExtended[] = [];
         for (const ev of filteredEventos) {
-            if (isPersonalEvent(ev.resource)) {
-                personal.push(ev);
+            if (isCoordinacionEvent(ev.resource)) {
+                coordinacion.push(ev);
             } else if (isCarreraEvent(ev.resource)) {
                 carrera.push(ev);
             }
         }
-        return { personalEvents: personal, carreraEvents: carrera };
+        return { coordinacionEvents: coordinacion, carreraEvents: carrera };
     }, [filteredEventos]);
 
-    const showScopeFilter = hasCarreras || carreraEvents.length > 0;
-    const activeScope: KanbanScopeFilter = showScopeFilter ? scopeFilter : 'personal';
+    const showScopeFilter = canCreateCoordinacion && (hasCarreras || carreraEvents.length > 0 || coordinacionEvents.length > 0);
+    const activeScope: KanbanScopeFilter = showScopeFilter ? scopeFilter : 'carrera';
 
     const scopedEvents = useMemo(() => {
-        if (activeScope === 'personal') return personalEvents;
+        if (activeScope === 'coordinacion') return coordinacionEvents;
         if (activeScope === 'carrera') return carreraEvents;
-        return [...personalEvents, ...carreraEvents];
-    }, [activeScope, personalEvents, carreraEvents]);
+        return [...coordinacionEvents, ...carreraEvents];
+    }, [activeScope, coordinacionEvents, carreraEvents]);
 
     const scopeOptions: { id: KanbanScopeFilter; label: string; count: number }[] = [
-        { id: 'todas', label: 'Todas', count: personalEvents.length + carreraEvents.length },
-        { id: 'personal', label: 'Mis tareas', count: personalEvents.length },
-        { id: 'carrera', label: 'De la carrera', count: carreraEvents.length },
+        { id: 'todas', label: 'Todas', count: coordinacionEvents.length + carreraEvents.length },
+        { id: 'coordinacion', label: 'Gestión de coordinación', count: coordinacionEvents.length },
+        { id: 'carrera', label: 'Toda la carrera', count: carreraEvents.length },
     ];
 
     return (
@@ -139,19 +141,21 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
                             <div className="kanban-cards-container">
                                 {colEvents.length === 0 ? (
                                     <div className="kanban-empty-state">
-                                        {activeScope === 'carrera'
-                                            ? 'Sin actividades grupales en este estado'
-                                            : 'Arrastra tareas aquí o crea un evento'}
+                                        {activeScope === 'coordinacion'
+                                            ? 'Sin actividades de gestión de coordinación en este estado'
+                                            : 'Sin actividades de carrera en este estado'}
                                     </div>
                                 ) : (
                                     colEvents.map(ev => {
                                         const r = ev.resource;
                                         const isCompleted = r.estado === 'Completado';
-                                        const isPersonal = isPersonalEvent(r);
+                                        const isCoordinacion = isCoordinacionEvent(r);
                                         const isPea = isPeaEvent(r);
                                         const isCarrera = isCarreraEvent(r);
-                                        const canManage = isPersonal || (isCarrera && Boolean(r.puede_gestionar));
-                                        const hasAction = !isPersonal && !isCarrera && !!resolveEventUrl(r, isAdmin);
+                                        const isOwner = Boolean(user?.id_usuario && r.creado_por === user.id_usuario);
+                                        const canManage = !isPea && Boolean(r.puede_gestionar);
+                                        const canReturnToInbox = isCoordinacion && isOwner;
+                                        const hasAction = !isCoordinacion && !isCarrera && !!resolveEventUrl(r, isAdmin);
                                         const hasDate = Boolean(r.fecha_inicio && ev.start && (ev.start as Date).getTime() > 0);
                                         const formattedDate = hasDate
                                             ? (r.fecha_fin && r.fecha_fin !== r.fecha_inicio
@@ -188,7 +192,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
                                                                     ? `PEA · ${r.nombre_carrera || 'Curricular'}`
                                                                     : isCarrera
                                                                         ? (r.nombre_carrera || 'Toda la carrera')
-                                                                        : 'Personal'}
+                                                                        : (r.nombre_carrera ? `Coordinación · ${r.nombre_carrera}` : 'Gestión de coordinación')}
                                                             </span>
                                                         </span>
                                                         {r.prioridad && (
@@ -226,7 +230,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
                                                                 <CheckCircle size={12} />
                                                             </button>
                                                         )}
-                                                        {isPersonal && (
+                                                        {canReturnToInbox && (
                                                             <button
                                                                 type="button"
                                                                 className="kanban-action-btn"

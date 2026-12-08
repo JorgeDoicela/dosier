@@ -166,9 +166,10 @@ Accesible en `/analiticas` para roles de dirección y supervisión:
 ### 2.6. Módulos Complementarios
 
 * **`src/pages/Calendario/CalendarioPage.tsx` (`/calendario`):**
-  * Vista Calendario interactiva con `react-big-calendar` para plazos del PEA y eventos normativos.
-  * Vista Kanban curricular por columnas (*Pendiente*, *En Progreso*, *Completado*) con arrastre fluido.
-  * Vista de notas adhesivas rápidas para anotaciones personales de cátedra.
+  * Vista Calendario interactiva con `react-big-calendar` para plazos del PEA, eventos de carrera, actividades de Gestión de Coordinación y hitos normativos institucionales.
+  * Gobernanza de visibilidad por rol en Calendario y Kanban: los docentes solo crean y visualizan eventos compartidos de **Toda la carrera** (se elimina el alcance personal aislado); los coordinadores de carrera pueden crear eventos de **Toda la carrera** y actividades reservadas de **Gestión de Coordinación** (ocultas a docentes, pero visibles en supervisión para Coordinación Académica, Vicerrectorado y Administración); las autoridades superiores disponen además del alcance **Todo el instituto**.
+  * Vista Kanban curricular por columnas (*Pendiente*, *En Progreso*, *Completado*, *Cancelado*) con arrastre controlado por permisos de gestión (`puede_gestionar`) y filtro de alcance para coordinadores y autoridades.
+  * Vista de notas adhesivas rápidas (Inbox) como borrador de trabajo que, al planificarse con fecha, adopta automáticamente el alcance permitido del rol.
 * **`src/pages/Notificaciones/NotificationsPage.tsx` (`/notificaciones`):**
   * Feed documental continuo con divisores finos para revisión de alertas y eventos transaccionales.
 * **`src/pages/Settings/SettingsPage.tsx` (`/configuracion`):**

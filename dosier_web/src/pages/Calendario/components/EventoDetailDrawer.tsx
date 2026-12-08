@@ -32,18 +32,18 @@ export const EventoDetailDrawer: React.FC<EventoDetailDrawerProps> = ({
     const isNormativo = selectedEvent.tipo_entidad_origen === 'CALENDARIO_NORMATIVO';
     const isAutoridadSuperior = isAdmin || isVicerrector || isCoordAcad;
     const isOwner = Boolean(user?.id_usuario && selectedEvent.creado_por === user.id_usuario);
-    const isPersonalPrivado = selectedEvent.es_privado && selectedEvent.categoria_global === 'Personal';
+    const isCoordinacionPrivado = selectedEvent.es_privado;
     const isCarreraEvent = !selectedEvent.es_privado && (selectedEvent.categoria_global === 'Carrera' || Boolean(selectedEvent.id_carrera));
     const canManage = isNormativo && (
-        isPersonalPrivado
-            ? (selectedEvent.puede_gestionar ?? isOwner)
+        isCoordinacionPrivado
+            ? (selectedEvent.puede_gestionar ?? (isOwner || isAdmin))
             : (selectedEvent.puede_gestionar ?? (isOwner || isAutoridadSuperior))
     );
-    const canQuickComplete = canManage && (isPersonalPrivado || isCarreraEvent) && selectedEvent.estado !== 'Completado';
-    const canReturnToInbox = Boolean(handleDevolverAInbox && isPersonalPrivado && isOwner && selectedEvent.estado !== 'Inbox');
+    const canQuickComplete = canManage && (isCoordinacionPrivado || isCarreraEvent) && selectedEvent.estado !== 'Completado';
+    const canReturnToInbox = Boolean(handleDevolverAInbox && isCoordinacionPrivado && isOwner && selectedEvent.estado !== 'Inbox');
 
     const alcanceMeta = selectedEvent.es_privado
-        ? { label: 'Personal', dotClass: 'bg-amber-500' }
+        ? { label: 'Gestión de coordinación', dotClass: 'bg-amber-500' }
         : isCarreraEvent
             ? { label: 'Toda la carrera', dotClass: 'bg-[#0070f3]' }
             : isNormativo
@@ -178,7 +178,7 @@ export const EventoDetailDrawer: React.FC<EventoDetailDrawerProps> = ({
                                 {selectedEvent.nombre_docente && (
                                     <div>
                                         <dt className="text-[11px] font-mono uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                                            Docente responsable
+                                            {isNormativo ? 'Registrado por' : 'Docente responsable'}
                                         </dt>
                                         <dd className="text-sm font-semibold text-slate-900 dark:text-zinc-100 mt-0.5">
                                             {selectedEvent.nombre_docente}

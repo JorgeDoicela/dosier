@@ -97,6 +97,8 @@ export const CalendarioPage: React.FC = () => {
         selectedCarreraId,
         setSelectedCarreraId,
         canPublishInstituto,
+        canCreateCoordinacion,
+        isEditingInboxNote,
         slotMenuState,
         closeSlotMenu,
         handleSelectSlotAlcance,
@@ -150,6 +152,9 @@ export const CalendarioPage: React.FC = () => {
         fetchEventos,
         currentDate,
         handleGlobalDragEndFromNotes,
+        canCreateCoordinacion,
+        carrerasUsuario,
+        selectedCarreraId,
     });
 
     const slotMenuRef = useRef<HTMLDivElement>(null);
@@ -212,6 +217,7 @@ export const CalendarioPage: React.FC = () => {
                         selectedCarreraId={selectedCarreraId}
                         setSelectedCarreraId={setSelectedCarreraId}
                         canPublishInstituto={canPublishInstituto}
+                        canCreateCoordinacion={canCreateCoordinacion}
                         showPeaActivity={showPeaActivity}
                         setShowPeaActivity={setShowPeaActivity}
                         peaActivityCount={peaActivityCount}
@@ -257,6 +263,7 @@ export const CalendarioPage: React.FC = () => {
                             handleDeleteEvent={handleDeleteEvent}
                             handleGoToEventAction={handleGoToEventAction}
                             hasCarreras={carrerasUsuario.length > 0}
+                            canCreateCoordinacion={canCreateCoordinacion}
                         />
                     ) : (
                         <InboxView
@@ -333,6 +340,8 @@ export const CalendarioPage: React.FC = () => {
                 setFormIdCarrera={setFormIdCarrera}
                 carrerasUsuario={carrerasUsuario}
                 canPublishInstituto={canPublishInstituto}
+                canCreateCoordinacion={canCreateCoordinacion}
+                isEditingInboxNote={isEditingInboxNote}
             />
 
             {/* Popover de Planificación */}
@@ -350,6 +359,7 @@ export const CalendarioPage: React.FC = () => {
                 >
                     <EventoAlcanceMenu
                         showCarrera={carrerasUsuario.length > 0}
+                        canCreateCoordinacion={canCreateCoordinacion}
                         canPublishInstituto={canPublishInstituto}
                         onSelect={handleSelectSlotAlcance}
                     />
