@@ -392,9 +392,9 @@ export const CALENDARIO_CONFIG: HelpConfig = {
 
 export const SOLICITUDES_CONFIG: HelpConfig = {
     icon: <FolderKanban size={20} className="text-[#0070f3]" />,
-    title: 'Solicitudes y Trámites Curriculares',
-    summary: 'Catálogo centralizado de canales operativos y trámites académicos disponibles según tu rol.',
-    description: 'Reúne accesos directos a los distintos trámites curriculares del ISTPET habilitados para tu perfil, redirigiendo al flujo correspondiente.',
+    title: 'Centro de Asistencia y Solicitudes',
+    summary: 'Espacio centralizado de ayuda, incidencias, canales operativos y soporte técnico según tu rol.',
+    description: 'Reúne recursos de asistencia, reporte de incidencias y accesos directos a trámites curriculares del ISTPET habilitados para tu perfil.',
     steps: [
         {
             title: 'Identificación de trámites disponibles',

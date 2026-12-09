@@ -174,8 +174,8 @@ export const AdminFeedbackPage: React.FC = () => {
                 <Link
                     to="/solicitudes"
                     className="p-1 -ml-1 rounded-md hover:bg-surface-hover text-text-dim hover:text-text-main transition-colors inline-flex items-center justify-center no-underline"
-                    title="Volver a Solicitudes"
-                    aria-label="Volver a Solicitudes"
+                    title="Volver a Asistencia"
+                    aria-label="Volver a Asistencia"
                 >
                     <ArrowLeft size={14} />
                 </Link>
@@ -183,7 +183,7 @@ export const AdminFeedbackPage: React.FC = () => {
                     to="/solicitudes"
                     className="hover:text-text-main cursor-pointer transition-colors font-medium no-underline text-inherit"
                 >
-                    Solicitudes
+                    Asistencia
                 </Link>
                 <ChevronRight size={12} className="opacity-50 shrink-0" />
                 <span className="text-text-main font-semibold">Bandeja de Incidencias</span>

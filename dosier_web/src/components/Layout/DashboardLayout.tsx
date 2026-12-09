@@ -43,8 +43,10 @@ const getPageTitle = (pathname: string): string => {
     if (pathname.startsWith('/documentacion/monitoreo/')) return 'Monitoreo de Expediente';
     if (pathname === '/convocatorias') return 'Convocatorias';
     if (pathname === '/verificacion' || pathname.startsWith('/verificacion/')) return 'Verificación Documental';
+    if (pathname === '/solicitudes') return 'Asistencia';
     if (pathname === '/incidencias' || pathname === '/feedback' || pathname === '/sugerencias') return 'Buzón de Incidencias';
-    if (pathname === '/admin/incidencias') return 'Gestión de Incidencias (Admin)';
+    if (pathname === '/mis-incidencias') return 'Mis Incidencias';
+    if (pathname === '/admin/incidencias') return 'Bandeja de Incidencias';
     return '';
 };
 

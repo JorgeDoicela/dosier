@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { 
     Plus, MessageSquare, RefreshCw, Pencil, Trash2, 
     Clock, ChevronDown, FilterX,
@@ -23,7 +23,10 @@ import { useFeedbackFilters } from './hooks/useFeedbackFilters';
 import { useFeedbackUnreadMessages } from './hooks/useFeedbackUnreadMessages';
 
 export const UserFeedbackPage: React.FC = () => {
+    const location = useLocation();
     const [searchParams] = useSearchParams();
+    const isMisIncidenciasRoute = location.pathname === '/mis-incidencias';
+    const pageTitle = isMisIncidenciasRoute ? 'Mis Incidencias' : 'Buzón de Incidencias';
     const [reportes, setReportes] = useState<FeedbackReporte[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [expandedThreadIds, setExpandedThreadIds] = useState<Set<number>>(new Set());
@@ -180,8 +183,8 @@ export const UserFeedbackPage: React.FC = () => {
                 <Link
                     to="/solicitudes"
                     className="p-1 -ml-1 rounded-md hover:bg-surface-hover text-text-dim hover:text-text-main transition-colors inline-flex items-center justify-center no-underline"
-                    title="Volver a Solicitudes"
-                    aria-label="Volver a Solicitudes"
+                    title="Volver a Asistencia"
+                    aria-label="Volver a Asistencia"
                 >
                     <ArrowLeft size={14} />
                 </Link>
@@ -189,16 +192,16 @@ export const UserFeedbackPage: React.FC = () => {
                     to="/solicitudes"
                     className="hover:text-text-main cursor-pointer transition-colors font-medium no-underline text-inherit"
                 >
-                    Solicitudes
+                    Asistencia
                 </Link>
                 <ChevronRight size={12} className="opacity-50 shrink-0" />
-                <span className="text-text-main font-semibold">Buzón de Incidencias</span>
+                <span className="text-text-main font-semibold">{pageTitle}</span>
             </nav>
 
             <PageHeader
                 kicker="Atención y Soporte · DOSIER"
                 icon={MessageSquare}
-                title="Buzón de Incidencias"
+                title={pageTitle}
                 description="Canal directo para reportar fallos en el sistema, inconsistencias curriculares o sugerencias para el PEA."
             >
                 <button

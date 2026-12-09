@@ -303,10 +303,10 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
             );
         }
 
-        if (item.name === 'Solicitudes') {
+        if (item.path === '/solicitudes') {
             const isMenuOpen = isSolicitudesOpen;
             const subItems = isAdmin ? [
-                { name: 'Buzón de Incidencias', path: '/admin/incidencias', icon: MessageSquarePlus },
+                { name: 'Bandeja de Incidencias', path: '/admin/incidencias', icon: MessageSquarePlus },
                 { name: 'Mis Incidencias', path: '/mis-incidencias', icon: Inbox }
             ] : [
                 { name: 'Buzón de Incidencias', path: '/incidencias', icon: MessageSquarePlus }

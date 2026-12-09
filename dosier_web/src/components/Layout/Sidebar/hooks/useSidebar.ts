@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Home, ClipboardList, BarChart3, ShieldCheck, Users, Activity, Mail, Bell, Calendar, FileCode2, BookOpen, MessageSquarePlus, Send, FileText, Layers } from 'lucide-react';
+import { Home, ClipboardList, BarChart3, ShieldCheck, Users, Activity, Mail, Bell, Calendar, FileCode2, BookOpen, MessageSquarePlus, LifeBuoy, FileText, Layers } from 'lucide-react';
 import { useAuth } from '../../../../api/AuthContext';
 import { useNotifications } from '../../../../api/NotificationsContext';
 import { curriculumProjectService } from '../../../../services/curriculumProjectService';
@@ -355,7 +355,7 @@ export const useSidebar = ({ isCollapsed, onCollapse, onExpand }: UseSidebarProp
         ] : []),
         // ── Resultados, evidencias y observabilidad ─────────────────────────
         { name: 'Verificación', icon: ShieldCheck, path: '/verificacion', roles: ['ANY'], group: 2 },
-        { name: 'Solicitudes', icon: Send, path: '/solicitudes', roles: ['ANY'], group: 2, hasChevron: true },
+        { name: 'Asistencia', icon: LifeBuoy, path: '/solicitudes', roles: ['ANY'], group: 2, hasChevron: true },
         { name: 'Analíticas', icon: BarChart3, path: '/analiticas', roles: ['dosier_admin', 'dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector'], group: 2 },
         // ── Administración y Control Total del Sistema ──────────────────────
         { name: 'Usuarios', icon: Users, path: '/usuarios', roles: ['dosier_admin', 'dosier_coord_acad', 'dosier_vicerrector'], group: 3, hasChevron: true },
@@ -406,7 +406,7 @@ export const useSidebar = ({ isCollapsed, onCollapse, onExpand }: UseSidebarProp
         let isMatch = location.pathname === item.path
             || (item.path !== '/dashboard' && location.pathname.startsWith(item.path));
 
-        if (!isMatch && item.name === 'Solicitudes') {
+        if (!isMatch && item.path === '/solicitudes') {
             isMatch = location.pathname.startsWith('/incidencias') ||
                       location.pathname.startsWith('/mis-incidencias') ||
                       location.pathname.startsWith('/admin/incidencias');

@@ -433,7 +433,7 @@ namespace Dosier.Infrastructure.Common.Documents
 
             var auditEntries = allDocUuids.Count > 0
                 ? await _context.DocumentAuditEntries.AsNoTracking()
-                    .Where(a => allDocUuids.Contains(a.EntityUuid))
+                    .Where(a => a.EntityUuid != null && allDocUuids.Contains(a.EntityUuid))
                     .OrderByDescending(a => a.GeneratedAt)
                     .ToListAsync(ct)
                 : new List<DocumentAuditEntry>();
@@ -573,7 +573,7 @@ namespace Dosier.Infrastructure.Common.Documents
                     DocumentoUuid = au.EntityUuid ?? string.Empty,
                     DocumentoTitulo = docTitle,
                     Accion = "Emisión / Sellado Documental",
-                    Actor = au.GeneratedBy,
+                    Actor = au.GeneratedBy ?? string.Empty,
                     Detalle = $"Trazabilidad {au.TraceabilityCode}",
                     FirmaCode = au.TraceabilityCode
                 });

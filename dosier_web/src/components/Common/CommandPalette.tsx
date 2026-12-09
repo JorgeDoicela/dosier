@@ -28,6 +28,8 @@ import {
     Loader2,
     User,
     FolderOpen,
+    LifeBuoy,
+    MessageSquarePlus,
 } from 'lucide-react';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -230,6 +232,8 @@ function buildStaticItems(
         { id: 'calendario', label: 'Agenda y Calendario Curricular', description: 'Cronograma de entregas, revisiones y fechas límite CACES', category: 'Navegación', icon: Calendar, path: '/calendario', shortcut: 'C', roles: ['ANY'], keywords: ['calendario', 'agenda', 'fechas', 'cronograma', 'plazos', 'hitos'], boost: 7 },
         { id: 'notificaciones', label: 'Centro de Notificaciones', description: 'Historial completo de alertas y mensajes del sistema', category: 'Navegación', icon: Bell, path: '/notificaciones', roles: ['ANY'], keywords: ['notificacion', 'alertas', 'mensajes', 'inbox'], boost: 5 },
         { id: 'verificar', label: 'Verificar Documento', description: 'Comprueba la autenticidad con código QR o de verificación', category: 'Navegación', icon: ShieldCheck, path: '/verificacion', roles: ['ANY'], keywords: ['verificar', 'verificacion', 'documento', 'validar', 'hash', 'qr', 'trazabilidad'], boost: 4 },
+        { id: 'asistencia', label: 'Centro de Asistencia', description: 'Ayuda, incidencias, requerimientos curriculares y soporte técnico', category: 'Navegación', icon: LifeBuoy, path: '/solicitudes', roles: ['ANY'], keywords: ['asistencia', 'ayuda', 'solicitudes', 'tramites', 'soporte', 'incidencias'], boost: 5 },
+        { id: 'incidencias', label: isAdmin ? 'Bandeja de Incidencias' : 'Buzón de Incidencias', description: isAdmin ? 'Gestión y resolución de reportes de docentes y coordinadores' : 'Reportar fallos técnicos o inconsistencias curriculares', category: 'Navegación', icon: MessageSquarePlus, path: isAdmin ? '/admin/incidencias' : '/incidencias', roles: ['ANY'], keywords: ['incidencias', 'buzon', 'bandeja', 'feedback', 'soporte', 'reportar', 'error'], boost: 4 },
         // ── Administración ────────────────────────────────────────────
         { id: 'analiticas', label: 'Seguimiento de PEAs', description: 'Avance de elaboración, revisión y firmas de los PEA', category: 'Administración', icon: BarChart3, path: '/analiticas', shortcut: 'A', roles: ['dosier_admin', 'dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector'], keywords: ['analitica', 'seguimiento', 'avance', 'metricas', 'estadisticas', 'materias', 'firmas'], boost: isAdmin ? 9 : 0 },
         { id: 'usuarios', label: 'Gestión de Usuarios', description: 'Consultar nómina de docentes y autoridades institucionales', category: 'Administración', icon: Users, path: '/usuarios', shortcut: 'U', roles: ['dosier_admin', 'dosier_coord_acad', 'dosier_vicerrector'], keywords: ['usuarios', 'cuentas', 'personas', 'perfiles', 'docentes'], boost: (isAdmin || isCoordAcad || isVicerrector) ? 8 : 0 },
