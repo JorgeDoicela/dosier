@@ -709,6 +709,8 @@ public class CalendarioService : ICalendarioService
     public async Task<IEnumerable<EventoNormativoDto>> GetNormativosAsync()
     {
         return await _context.Set<DocCalendarioEventoNormativo>()
+            .AsNoTracking()
+            .Where(e => !e.EsPrivado && e.FechaInicio != null)
             .OrderBy(e => e.FechaInicio)
             .Select(e => ToDto(e))
             .ToListAsync();

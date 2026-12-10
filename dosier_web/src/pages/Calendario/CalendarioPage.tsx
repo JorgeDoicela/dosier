@@ -4,6 +4,7 @@ import 'react-big-calendar/lib/css/react-big-calendar.css';
 import 'react-big-calendar/lib/addons/dragAndDrop/styles.css';
 import './CalendarioPage.css';
 import { PageHeader } from '../../components/Common/PageHeader';
+import { useAuth } from '../../api/AuthContext';
 
 import { CalendarioSidebar } from './components/CalendarioSidebar';
 import { CalendarioHeader } from './components/CalendarioHeader';
@@ -20,6 +21,7 @@ import { useStickyNotes } from './hooks/useStickyNotes';
 import { useKanbanOrchestration } from './hooks/useKanbanOrchestration';
 
 export const CalendarioPage: React.FC = () => {
+    const { user } = useAuth();
     // 1. Hook de Notas Adhesivas (Inbox)
     const {
         stickyNotes,
@@ -153,6 +155,7 @@ export const CalendarioPage: React.FC = () => {
         currentDate,
         handleGlobalDragEndFromNotes,
         canCreateCoordinacion,
+        canPublishInstituto,
         carrerasUsuario,
         selectedCarreraId,
     });
@@ -240,9 +243,12 @@ export const CalendarioPage: React.FC = () => {
                             dragFromOutsideItem={dragFromOutsideItem}
                             selectedSlotRange={slotMenuState ? { fechaInicio: slotMenuState.fechaInicio, fechaFin: slotMenuState.fechaFin } : null}
                             onCalendarEventDragStart={(uuid) => {
+                                const dragged = eventos.find(ev => ev.resource.uuid === uuid)?.resource;
+                                const isOwner = Boolean(user?.id_usuario && dragged?.creado_por === user.id_usuario);
+                                const canReturn = Boolean(dragged?.es_privado && isOwner);
                                 setDraggingUuid(uuid);
                                 setDraggingType('kanban');
-                                setDraggingCanReturnToInbox(true);
+                                setDraggingCanReturnToInbox(canReturn);
                                 document.body.classList.add('body-dragging-active');
                             }}
                         />
@@ -264,6 +270,7 @@ export const CalendarioPage: React.FC = () => {
                             handleGoToEventAction={handleGoToEventAction}
                             hasCarreras={carrerasUsuario.length > 0}
                             canCreateCoordinacion={canCreateCoordinacion}
+                            canPublishInstituto={canPublishInstituto}
                         />
                     ) : (
                         <InboxView
@@ -349,6 +356,10 @@ export const CalendarioPage: React.FC = () => {
                 planificando={planificando}
                 onClose={() => setPlanificando(null)}
                 handleConfirmPlanificacion={handleConfirmPlanificacion}
+                carrerasUsuario={carrerasUsuario}
+                selectedCarreraId={selectedCarreraId}
+                canCreateCoordinacion={canCreateCoordinacion}
+                canPublishInstituto={canPublishInstituto}
             />
 
             {/* Menú contextual de alcance al presionar un día del calendario */}

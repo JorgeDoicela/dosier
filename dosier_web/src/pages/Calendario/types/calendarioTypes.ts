@@ -13,6 +13,7 @@ export interface PlanificandoState {
     note: EventoCalendario;
     targetEstado: string;
     anchorPos: { x: number; y: number };
+    initialFecha?: string;
 }
 
 export interface KanbanColumn {

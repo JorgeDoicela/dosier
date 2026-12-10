@@ -152,7 +152,8 @@ public class CalendarioController : ControllerBase
         var idUsuario = await GetCurrentUserIdAsync();
         if (idUsuario == null) return Unauthorized();
 
-        var uuid = await _calendarioService.CreateNormativoAsync(dto, idUsuario.Value);
+        var (uuid, forbidden) = await _calendarioService.CreateUsuarioEventoAsync(dto, idUsuario.Value, ResolvePrimaryRole());
+        if (forbidden || string.IsNullOrEmpty(uuid)) return Forbid();
         return CreatedAtAction(nameof(GetNormativos), new { }, new { uuid });
     }
 
@@ -161,8 +162,12 @@ public class CalendarioController : ControllerBase
     [Authorize(Roles = "dosier_admin,dosier_coord_acad,dosier_vicerrector")]
     public async Task<IActionResult> UpdateNormativo(string uuid, [FromBody] EventoNormativoDto dto)
     {
-        var result = await _calendarioService.UpdateNormativoAsync(uuid, dto);
-        if (!result) return NotFound();
+        var idUsuario = await GetCurrentUserIdAsync();
+        if (idUsuario == null) return Unauthorized();
+
+        var result = await _calendarioService.UpdateUsuarioEventoAsync(uuid, dto, idUsuario.Value, ResolvePrimaryRole());
+        if (result == null) return NotFound();
+        if (result == false) return Forbid();
         return Ok(new { message = "Hito normativo actualizado." });
     }
 
@@ -171,8 +176,12 @@ public class CalendarioController : ControllerBase
     [Authorize(Roles = "dosier_admin,dosier_coord_acad,dosier_vicerrector")]
     public async Task<IActionResult> DeleteNormativo(string uuid)
     {
-        var result = await _calendarioService.DeleteNormativoAsync(uuid);
-        if (!result) return NotFound();
+        var idUsuario = await GetCurrentUserIdAsync();
+        if (idUsuario == null) return Unauthorized();
+
+        var result = await _calendarioService.DeleteUsuarioEventoAsync(uuid, idUsuario.Value, ResolvePrimaryRole());
+        if (result == null) return NotFound();
+        if (result == false) return Forbid();
         return Ok(new { message = "Hito normativo eliminado." });
     }
 }

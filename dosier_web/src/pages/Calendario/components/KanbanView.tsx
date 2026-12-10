@@ -7,7 +7,7 @@ import { useAuth } from '../../../api/AuthContext';
 import { KANBAN_COLUMNAS, type CalendarEventExtended, type Evento } from '../types/calendarioTypes';
 import './KanbanView.css';
 
-type KanbanScopeFilter = 'coordinacion' | 'carrera' | 'todas';
+type KanbanScopeFilter = 'todas' | 'coordinacion' | 'carrera' | 'instituto';
 
 interface KanbanViewProps {
     filteredEventos: CalendarEventExtended[];
@@ -26,6 +26,7 @@ interface KanbanViewProps {
     handleGoToEventAction: (ev: Evento) => void;
     hasCarreras?: boolean;
     canCreateCoordinacion?: boolean;
+    canPublishInstituto?: boolean;
 }
 
 const isCoordinacionEvent = (r: Evento): boolean =>
@@ -36,6 +37,9 @@ const isPeaEvent = (r: Evento): boolean =>
 
 const isCarreraEvent = (r: Evento): boolean =>
     !r.es_privado && (isPeaEvent(r) || r.categoria_global === 'Carrera' || Boolean(r.id_carrera));
+
+const isInstitutoEvent = (r: Evento): boolean =>
+    !r.es_privado && !isPeaEvent(r) && !r.id_carrera && r.tipo_entidad_origen === 'CALENDARIO_NORMATIVO';
 
 export const KanbanView: React.FC<KanbanViewProps> = ({
     filteredEventos,
@@ -54,37 +58,54 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
     handleGoToEventAction,
     hasCarreras = false,
     canCreateCoordinacion = false,
+    canPublishInstituto = false,
 }) => {
     const { isAdmin, user } = useAuth();
     const [scopeFilter, setScopeFilter] = useState<KanbanScopeFilter>('todas');
 
-    const { coordinacionEvents, carreraEvents } = useMemo(() => {
+    const { coordinacionEvents, carreraEvents, institutoEvents } = useMemo(() => {
         const coordinacion: CalendarEventExtended[] = [];
         const carrera: CalendarEventExtended[] = [];
+        const instituto: CalendarEventExtended[] = [];
         for (const ev of filteredEventos) {
             if (isCoordinacionEvent(ev.resource)) {
                 coordinacion.push(ev);
             } else if (isCarreraEvent(ev.resource)) {
                 carrera.push(ev);
+            } else if (isInstitutoEvent(ev.resource)) {
+                instituto.push(ev);
             }
         }
-        return { coordinacionEvents: coordinacion, carreraEvents: carrera };
+        return { coordinacionEvents: coordinacion, carreraEvents: carrera, institutoEvents: instituto };
     }, [filteredEventos]);
 
-    const showScopeFilter = canCreateCoordinacion && (hasCarreras || carreraEvents.length > 0 || coordinacionEvents.length > 0);
-    const activeScope: KanbanScopeFilter = showScopeFilter ? scopeFilter : 'carrera';
+    const scopeOptions = useMemo(() => {
+        const opts: { id: KanbanScopeFilter; label: string; count: number }[] = [
+            { id: 'todas', label: 'Todas', count: coordinacionEvents.length + carreraEvents.length + institutoEvents.length },
+        ];
+        if (canCreateCoordinacion || coordinacionEvents.length > 0) {
+            opts.push({ id: 'coordinacion', label: 'Gestión de coordinación', count: coordinacionEvents.length });
+        }
+        if (hasCarreras || carreraEvents.length > 0) {
+            opts.push({ id: 'carrera', label: 'Toda la carrera', count: carreraEvents.length });
+        }
+        if (canPublishInstituto || institutoEvents.length > 0) {
+            opts.push({ id: 'instituto', label: 'Todo el instituto', count: institutoEvents.length });
+        }
+        return opts;
+    }, [canCreateCoordinacion, canPublishInstituto, hasCarreras, coordinacionEvents.length, carreraEvents.length, institutoEvents.length]);
+
+    const showScopeFilter = scopeOptions.length > 2;
+    const activeScope: KanbanScopeFilter = showScopeFilter && scopeOptions.some(o => o.id === scopeFilter)
+        ? scopeFilter
+        : 'todas';
 
     const scopedEvents = useMemo(() => {
         if (activeScope === 'coordinacion') return coordinacionEvents;
         if (activeScope === 'carrera') return carreraEvents;
-        return [...coordinacionEvents, ...carreraEvents];
-    }, [activeScope, coordinacionEvents, carreraEvents]);
-
-    const scopeOptions: { id: KanbanScopeFilter; label: string; count: number }[] = [
-        { id: 'todas', label: 'Todas', count: coordinacionEvents.length + carreraEvents.length },
-        { id: 'coordinacion', label: 'Gestión de coordinación', count: coordinacionEvents.length },
-        { id: 'carrera', label: 'Toda la carrera', count: carreraEvents.length },
-    ];
+        if (activeScope === 'instituto') return institutoEvents;
+        return [...coordinacionEvents, ...carreraEvents, ...institutoEvents];
+    }, [activeScope, coordinacionEvents, carreraEvents, institutoEvents]);
 
     return (
         <div className="flex flex-col flex-1 min-h-0 pt-4 gap-3.5">
@@ -143,7 +164,11 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
                                     <div className="kanban-empty-state">
                                         {activeScope === 'coordinacion'
                                             ? 'Sin actividades de gestión de coordinación en este estado'
-                                            : 'Sin actividades de carrera en este estado'}
+                                            : activeScope === 'instituto'
+                                                ? 'Sin actividades institucionales en este estado'
+                                                : activeScope === 'carrera'
+                                                    ? 'Sin actividades de carrera en este estado'
+                                                    : 'Sin actividades en este estado'}
                                     </div>
                                 ) : (
                                     colEvents.map(ev => {
@@ -152,10 +177,11 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
                                         const isCoordinacion = isCoordinacionEvent(r);
                                         const isPea = isPeaEvent(r);
                                         const isCarrera = isCarreraEvent(r);
+                                        const isInstituto = isInstitutoEvent(r);
                                         const isOwner = Boolean(user?.id_usuario && r.creado_por === user.id_usuario);
                                         const canManage = !isPea && Boolean(r.puede_gestionar);
                                         const canReturnToInbox = isCoordinacion && isOwner;
-                                        const hasAction = !isCoordinacion && !isCarrera && !!resolveEventUrl(r, isAdmin);
+                                        const hasAction = !isCoordinacion && !isCarrera && !isInstituto && !!resolveEventUrl(r, isAdmin);
                                         const hasDate = Boolean(r.fecha_inicio && ev.start && (ev.start as Date).getTime() > 0);
                                         const formattedDate = hasDate
                                             ? (r.fecha_fin && r.fecha_fin !== r.fecha_inicio
@@ -184,15 +210,23 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
                                                         <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-zinc-300 truncate">
                                                             <span
                                                                 className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                                                    isPea ? 'bg-violet-500' : isCarrera ? 'bg-[#0070f3]' : 'bg-amber-500'
+                                                                    isPea
+                                                                        ? 'bg-violet-500'
+                                                                        : isInstituto
+                                                                            ? 'bg-emerald-600'
+                                                                            : isCarrera
+                                                                                ? 'bg-[#0070f3]'
+                                                                                : 'bg-amber-500'
                                                                 }`}
                                                             />
                                                             <span className="truncate">
                                                                 {isPea
                                                                     ? `PEA · ${r.nombre_carrera || 'Curricular'}`
-                                                                    : isCarrera
-                                                                        ? (r.nombre_carrera || 'Toda la carrera')
-                                                                        : (r.nombre_carrera ? `Coordinación · ${r.nombre_carrera}` : 'Gestión de coordinación')}
+                                                                    : isInstituto
+                                                                        ? 'Todo el instituto'
+                                                                        : isCarrera
+                                                                            ? (r.nombre_carrera || 'Toda la carrera')
+                                                                            : (r.nombre_carrera ? `Coordinación · ${r.nombre_carrera}` : 'Gestión de coordinación')}
                                                             </span>
                                                         </span>
                                                         {r.prioridad && (

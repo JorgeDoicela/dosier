@@ -7,6 +7,9 @@ import {
     buildPayload,
     type CalendarioCarrera,
 } from '../../../services/calendarioService';
+import { useNotifications } from '../../../api/NotificationsContext';
+import type { EventoAlcance } from './useCalendarioEvents';
+import type { PlanificacionOptions } from '../components/PlanificacionPopover';
 import type { CalendarEventExtended, Evento, PlanificandoState, CalendarViewMode } from '../types/calendarioTypes';
 
 interface UseKanbanOrchestrationOptions {
@@ -19,6 +22,7 @@ interface UseKanbanOrchestrationOptions {
     currentDate: Date;
     handleGlobalDragEndFromNotes?: () => void;
     canCreateCoordinacion?: boolean;
+    canPublishInstituto?: boolean;
     carrerasUsuario?: CalendarioCarrera[];
     selectedCarreraId?: number | null;
 }
@@ -33,9 +37,11 @@ export const useKanbanOrchestration = ({
     currentDate,
     handleGlobalDragEndFromNotes,
     canCreateCoordinacion = false,
+    canPublishInstituto = false,
     carrerasUsuario = [],
     selectedCarreraId = null,
 }: UseKanbanOrchestrationOptions) => {
+    const { showToast } = useNotifications();
     const [searchParams, setSearchParams] = useSearchParams();
     const urlViewMode = searchParams.get('view') as CalendarViewMode;
     const viewMode = (urlViewMode === 'calendar' || urlViewMode === 'kanban' || urlViewMode === 'inbox') ? urlViewMode : 'calendar';
@@ -150,19 +156,60 @@ export const useKanbanOrchestration = ({
 
         handleGlobalDragEnd();
 
-        // Al planificar una nota rápida en calendario:
-        // - Docente (sin permiso de Gestión de Coordinación): se publica obligatoriamente en Toda la carrera.
-        // - Coordinador / Autoridad: se planifica como Gestión de Coordinación vinculada a su carrera si aplica.
-        const targetEsPrivado = canCreateCoordinacion;
-        const fallbackCarreraId = selectedCarreraId ?? carrerasUsuario[0]?.id_carrera ?? null;
-        const targetIdCarrera = fallbackCarreraId;
-        const targetCategoria = targetEsPrivado ? 'Coordinacion' : 'Carrera';
+        const availableScopesCount =
+            (carrerasUsuario.length > 0 ? 1 : 0) +
+            (canCreateCoordinacion ? 1 : 0) +
+            (canPublishInstituto ? 1 : 0);
+
+        if (availableScopesCount === 0) {
+            showToast({
+                title: 'Sin carrera asignada',
+                body: 'Necesitas una carrera asignada en el período activo para planificar actividades en el calendario.',
+                type: 'warning',
+            });
+            return;
+        }
+
+        const hasAmbiguousCarrera = !canCreateCoordinacion && !selectedCarreraId && carrerasUsuario.length > 1;
+        if (availableScopesCount > 1 || hasAmbiguousCarrera) {
+            setPlanificando({
+                note,
+                targetEstado: 'Pendiente',
+                initialFecha: fechaElegida,
+                anchorPos: {
+                    x: Math.round(window.innerWidth / 2),
+                    y: Math.max(80, Math.round(window.innerHeight / 2 - 200)),
+                },
+            });
+            return;
+        }
+
+        const singleAlcance: EventoAlcance = canPublishInstituto
+            ? 'instituto'
+            : canCreateCoordinacion
+                ? 'coordinacion'
+                : 'carrera';
+        const targetEsPrivado = singleAlcance === 'coordinacion';
+        const targetIdCarrera = singleAlcance === 'carrera'
+            ? (selectedCarreraId ?? carrerasUsuario[0]?.id_carrera ?? null)
+            : null;
+        const targetCategoria = singleAlcance === 'instituto'
+            ? 'Normativo'
+            : (targetEsPrivado ? 'Coordinacion' : 'Carrera');
+        const targetTipo = singleAlcance === 'instituto'
+            ? 'Normativo'
+            : (targetEsPrivado ? 'Coordinacion' : 'Tarea');
+        const targetColor = note.color_hex || (
+            singleAlcance === 'instituto' ? '#1E3A8A' : targetEsPrivado ? '#F59E0B' : '#3B82F6'
+        );
 
         // Actualización optimista
         setStickyNotes(prev => prev.filter(n => n.uuid !== note.uuid));
         const newEv: Evento = {
             ...note,
             categoria_global: targetCategoria,
+            subcategoria: targetTipo,
+            color_hex: targetColor,
             es_privado: targetEsPrivado,
             id_carrera: targetIdCarrera,
             puede_gestionar: true,
@@ -175,11 +222,11 @@ export const useKanbanOrchestration = ({
         const payload = buildPayload({
             titulo: note.titulo,
             descripcion: note.descripcion || '',
-            tipo: targetEsPrivado ? 'Coordinacion' : 'Tarea',
+            tipo: targetTipo,
             fechaInicio: fechaElegida,
             fechaFin: fechaElegida,
             esTodoElDia: note.es_todo_el_dia,
-            colorHex: note.color_hex || (targetEsPrivado ? '#F59E0B' : '#3B82F6'),
+            colorHex: targetColor,
             esPrivado: targetEsPrivado,
             prioridad: note.prioridad,
             estado: 'Pendiente',
@@ -197,10 +244,15 @@ export const useKanbanOrchestration = ({
             window.dispatchEvent(new CustomEvent('dosier:note-created'));
         } catch (err) {
             console.error('Error al planificar nota en calendario:', err);
+            showToast({
+                title: 'No se pudo planificar la nota',
+                body: 'Verifica tus permisos o la carrera seleccionada.',
+                type: 'error',
+            });
             fetchStickyNotes();
             fetchEventos(currentDate);
         }
-    }, [fetchStickyNotes, fetchEventos, currentDate, setStickyNotes, setEventos, handleGlobalDragEnd, canCreateCoordinacion, carrerasUsuario, selectedCarreraId]);
+    }, [fetchStickyNotes, fetchEventos, currentDate, setStickyNotes, setEventos, handleGlobalDragEnd, canCreateCoordinacion, canPublishInstituto, carrerasUsuario, selectedCarreraId, showToast]);
 
     const dragFromOutsideItem = useCallback(() => {
         return draggingNoteRef.current;
@@ -220,6 +272,15 @@ export const useKanbanOrchestration = ({
 
         const noteData = e.dataTransfer.getData('dosier/note');
         if (noteData) {
+            const hasAnyScope = carrerasUsuario.length > 0 || canCreateCoordinacion || canPublishInstituto;
+            if (!hasAnyScope) {
+                showToast({
+                    title: 'Sin carrera asignada',
+                    body: 'Necesitas una carrera asignada en el período activo para planificar actividades.',
+                    type: 'warning',
+                });
+                return;
+            }
             try {
                 const note: Evento = JSON.parse(noteData);
                 const dropRect = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -290,25 +351,57 @@ export const useKanbanOrchestration = ({
         });
     };
 
-    const handleConfirmPlanificacion = async (fechaElegida: string | null, tituloEditado?: string) => {
-        if (!planificando) return;
+    const handleConfirmPlanificacion = async (
+        fechaElegida: string,
+        tituloEditado?: string,
+        options?: PlanificacionOptions
+    ) => {
+        if (!planificando || !fechaElegida) return;
         const { note, targetEstado } = planificando;
+
+        const fallbackScope: EventoAlcance = canCreateCoordinacion
+            ? 'coordinacion'
+            : carrerasUsuario.length > 0
+                ? 'carrera'
+                : 'instituto';
+        const chosenAlcance: EventoAlcance = options?.alcance ?? fallbackScope;
+        const targetEsPrivado = chosenAlcance === 'coordinacion' && canCreateCoordinacion;
+        const targetIdCarrera = chosenAlcance === 'instituto'
+            ? null
+            : options !== undefined
+                ? options.idCarrera
+                : (selectedCarreraId ?? carrerasUsuario[0]?.id_carrera ?? null);
+
+        if (chosenAlcance === 'carrera' && !targetIdCarrera) {
+            showToast({
+                title: 'Selecciona una carrera',
+                body: 'Debes indicar una carrera para planificar esta actividad.',
+                type: 'warning',
+            });
+            return;
+        }
+
         setPlanificando(null);
 
         const finalTitulo = (tituloEditado && tituloEditado.trim()) ? tituloEditado.trim() : note.titulo;
-        const targetEsPrivado = !fechaElegida ? true : canCreateCoordinacion;
-        const fallbackCarreraId = selectedCarreraId ?? carrerasUsuario[0]?.id_carrera ?? null;
-        const targetIdCarrera = !fechaElegida ? null : fallbackCarreraId;
-        const targetCategoria = targetEsPrivado ? 'Coordinacion' : 'Carrera';
+        const targetCategoria = chosenAlcance === 'instituto'
+            ? 'Normativo'
+            : (targetEsPrivado ? 'Coordinacion' : 'Carrera');
+        const targetTipo = chosenAlcance === 'instituto'
+            ? 'Normativo'
+            : (targetEsPrivado ? 'Coordinacion' : 'Tarea');
+        const targetColor = note.color_hex || (
+            chosenAlcance === 'instituto' ? '#1E3A8A' : targetEsPrivado ? '#F59E0B' : '#3B82F6'
+        );
 
         const payload = buildPayload({
             titulo: finalTitulo,
             descripcion: note.descripcion || '',
-            tipo: targetEsPrivado ? 'Coordinacion' : 'Tarea',
-            fechaInicio: fechaElegida || null,
-            fechaFin: fechaElegida || null,
+            tipo: targetTipo,
+            fechaInicio: fechaElegida,
+            fechaFin: fechaElegida,
             esTodoElDia: note.es_todo_el_dia,
-            colorHex: note.color_hex || (targetEsPrivado ? '#F59E0B' : '#3B82F6'),
+            colorHex: targetColor,
             esPrivado: targetEsPrivado,
             prioridad: note.prioridad,
             estado: targetEstado,
@@ -320,19 +413,19 @@ export const useKanbanOrchestration = ({
         });
 
         setStickyNotes(prev => prev.filter(n => n.uuid !== note.uuid));
-        const fechaDate = fechaElegida ? new Date(fechaElegida + 'T12:00:00') : new Date(0);
+        const fechaDate = new Date(fechaElegida + 'T12:00:00');
         const newEv: Evento = {
             id_evento_calendario: '0',
             uuid: note.uuid,
             titulo: finalTitulo,
             descripcion: note.descripcion || '',
             categoria_global: targetCategoria,
-            subcategoria: targetEsPrivado ? 'Coordinacion' : 'Tarea',
+            subcategoria: targetTipo,
             tipo_entidad_origen: 'CALENDARIO_NORMATIVO',
-            fecha_inicio: fechaElegida || '',
-            fecha_fin: fechaElegida || null,
+            fecha_inicio: fechaElegida,
+            fecha_fin: fechaElegida,
             es_todo_el_dia: note.es_todo_el_dia,
-            color_hex: note.color_hex || (targetEsPrivado ? '#F59E0B' : '#3B82F6'),
+            color_hex: targetColor,
             es_privado: targetEsPrivado,
             id_carrera: targetIdCarrera,
             puede_gestionar: true,
@@ -351,6 +444,11 @@ export const useKanbanOrchestration = ({
             window.dispatchEvent(new CustomEvent('dosier:note-created'));
         }).catch(err => {
             console.error('Error al confirmar planificación:', err);
+            showToast({
+                title: 'No se pudo planificar la nota',
+                body: 'Verifica tus permisos o la carrera seleccionada.',
+                type: 'error',
+            });
             fetchStickyNotes();
             fetchEventos(currentDate);
         });
