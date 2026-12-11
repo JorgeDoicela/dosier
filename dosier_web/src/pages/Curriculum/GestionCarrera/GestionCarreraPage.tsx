@@ -14,6 +14,7 @@ import { MateriasYRdasTab } from './components/MateriasYRdasTab';
 import { ProyectoCesTab } from './components/ProyectoCesTab';
 import { CrearCarreraModal } from './components/CrearCarreraModal';
 import { CrearMallaModal } from './components/CrearMallaModal';
+import { EditarMallaModal } from './components/EditarMallaModal';
 import { AutoridadesPeriodoTab } from './components/AutoridadesPeriodoTab';
 
 type TabKey = 'resultados' | 'materias' | 'resolucion' | 'autoridades';
@@ -37,6 +38,7 @@ export const GestionCarreraPage: React.FC = () => {
     );
     const [isCrearCarreraOpen, setIsCrearCarreraOpen] = useState(false);
     const [isCrearMallaOpen, setIsCrearMallaOpen] = useState(false);
+    const [isEditarMallaOpen, setIsEditarMallaOpen] = useState(false);
     const [confirmActivarMallaOpen, setConfirmActivarMallaOpen] = useState(false);
     const [activandoMalla, setActivandoMalla] = useState(false);
 
@@ -295,6 +297,15 @@ export const GestionCarreraPage: React.FC = () => {
                                         Marcar como vigente
                                     </button>
                                 )}
+                                {mallaSeleccionada && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsEditarMallaOpen(true)}
+                                        className="btn-vercel-secondary shrink-0"
+                                    >
+                                        Editar malla
+                                    </button>
+                                )}
                                 <button
                                     type="button"
                                     onClick={() => setIsCrearMallaOpen(true)}
@@ -412,10 +423,26 @@ export const GestionCarreraPage: React.FC = () => {
                             idCarrera={carreraActiva.id_carrera}
                             nombreCarrera={carreraActiva.nombre_carrera}
                             mallasExistentes={carreraActiva.mallas}
+                            modalidadesCatalogo={resumen?.datos_sigafi?.modalidades_catalogo ?? []}
                             onClose={() => setIsCrearMallaOpen(false)}
                             onCreated={async nuevaMalla => {
                                 await fetchCarreras(carreraActiva.id_carrera, nuevaMalla.id_malla);
                                 setActiveTab('materias');
+                            }}
+                        />
+                    )}
+
+                    {carreraActiva && mallaSeleccionada && (
+                        <EditarMallaModal
+                            isOpen={isEditarMallaOpen}
+                            idCarrera={carreraActiva.id_carrera}
+                            nombreCarrera={carreraActiva.nombre_carrera}
+                            malla={mallaSeleccionada}
+                            modalidadesCatalogo={resumen?.datos_sigafi?.modalidades_catalogo ?? []}
+                            onClose={() => setIsEditarMallaOpen(false)}
+                            onUpdated={async mallaActualizada => {
+                                await fetchCarreras(carreraActiva.id_carrera, mallaActualizada.id_malla);
+                                await fetchResumen();
                             }}
                         />
                     )}

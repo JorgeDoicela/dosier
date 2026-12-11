@@ -6,7 +6,8 @@ import {
     type DocenteSearchItemDto,
     type DocenteTrazabilidadResultDto,
 } from '../../../services/verificationService';
-import { docenteAsignaturasService } from '../../../services/docenteAsignaturasService';
+import { PeriodoSelect } from '../../../components/Common/PeriodoSelect';
+import { usePeriodosAcademicos } from '../../../hooks/usePeriodosAcademicos';
 import { useAuth } from '../../../api/AuthContext';
 
 interface DocenteRecorridoPanelProps {
@@ -37,9 +38,9 @@ export const DocenteRecorridoPanel: React.FC<DocenteRecorridoPanelProps> = ({ on
 
     const myIdSigafi = user?.id_sigafi || user?.idSigafi || user?.id_referencia || '';
 
+    const { periodos, periodoActivo } = usePeriodosAcademicos();
     const [query, setQuery] = useState('');
     const [periodoFiltro, setPeriodoFiltro] = useState<string>('');
-    const [periodos, setPeriodos] = useState<Array<{ id_periodo?: string; nombre?: string; activo?: boolean }>>([]);
 
     const [docentes, setDocentes] = useState<DocenteSearchItemDto[]>([]);
     const [searching, setSearching] = useState(false);
@@ -55,22 +56,10 @@ export const DocenteRecorridoPanel: React.FC<DocenteRecorridoPanelProps> = ({ on
     const [detailTab, setDetailTab] = useState<'documentos' | 'recorrido'>('documentos');
 
     useEffect(() => {
-        let mounted = true;
-        docenteAsignaturasService.getPeriodosAcademicos()
-            .then((list: any[]) => {
-                if (!mounted || !Array.isArray(list)) return;
-                setPeriodos(list);
-                const activo = list.find((p: any) => p.activo === true || p.activo === 1);
-                const idActivo = activo?.id_periodo ?? activo?.idPeriodo;
-                if (idActivo) {
-                    setPeriodoFiltro((prev) => prev || idActivo);
-                }
-            })
-            .catch(() => {
-                // Silencioso si no hay períodos disponibles
-            });
-        return () => { mounted = false; };
-    }, []);
+        if (periodoActivo?.id_periodo) {
+            setPeriodoFiltro(prev => prev || periodoActivo.id_periodo);
+        }
+    }, [periodoActivo]);
 
     const fetchDocentes = useCallback(async (qText: string, per: string) => {
         if (isDocenteOnly) return;
@@ -168,24 +157,14 @@ export const DocenteRecorridoPanel: React.FC<DocenteRecorridoPanelProps> = ({ on
                     )}
 
                     <div>
-                        <select
+                        <PeriodoSelect
                             value={periodoFiltro}
-                            onChange={(e) => setPeriodoFiltro(e.target.value)}
-                            aria-label="Filtrar por período académico"
-                            className="w-full px-3 py-2 text-xs font-medium bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg text-slate-700 dark:text-zinc-200 focus:outline-none focus:border-[#0070f3]"
-                        >
-                            <option value="">Todos los períodos</option>
-                            {periodos.map((p: any) => {
-                                const idP = p.id_periodo ?? p.idPeriodo ?? '';
-                                const nomP = p.nombre ?? p.periodo ?? idP;
-                                if (!idP) return null;
-                                return (
-                                    <option key={idP} value={idP}>
-                                        {nomP}
-                                    </option>
-                                );
-                            })}
-                        </select>
+                            onChange={setPeriodoFiltro}
+                            periodos={periodos}
+                            includeAllOption
+                            allOptionLabel="Todos los períodos"
+                            placeholder="Todos los períodos"
+                        />
                     </div>
                 </div>
 

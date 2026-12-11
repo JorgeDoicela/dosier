@@ -272,6 +272,9 @@ export const MateriasYRdasTab: React.FC<MateriasYRdasTabProps> = ({
                                                         idMalla={resumen.id_malla}
                                                         materia={m}
                                                         tiposAsignatura={resumen.tipos_asignatura_catalogo ?? []}
+                                                        niveles={resumen.niveles_catalogo ?? []}
+                                                        materiasMalla={resumen.asignaturas}
+                                                        canManageStructure={canManageStructure}
                                                         onClose={() => setExpandedDetalleId(null)}
                                                         onSaved={onRefresh}
                                                     />

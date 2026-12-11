@@ -36,6 +36,40 @@ const normalizePeriodo = (raw: Record<string, unknown>): PeriodoAcademicoDto => 
     };
 };
 
+export interface FormatPeriodoLabelOptions {
+    showActiveBadge?: boolean;
+    activeBadgeText?: string;
+    showCode?: boolean;
+}
+
+/**
+ * Formatea de manera única y consistente la etiqueta visible de un período académico.
+ * Siempre prioriza el nombre descriptivo oficial (`detalle` / `nombre_periodo`) sobre el código técnico.
+ */
+export const formatPeriodoLabel = (
+    periodo: Pick<PeriodoAcademicoDto, 'id_periodo' | 'detalle' | 'nombre_periodo' | 'nombrePeriodo' | 'es_activo'>,
+    options: FormatPeriodoLabelOptions = {}
+): string => {
+    const {
+        showActiveBadge = true,
+        activeBadgeText = 'Activo',
+        showCode = false
+    } = options;
+
+    const id = (periodo.id_periodo || '').trim();
+    const nombre = (periodo.detalle || periodo.nombre_periodo || periodo.nombrePeriodo || '').trim();
+    const base = nombre || id;
+    const isActivo = Boolean(periodo.es_activo);
+
+    if (showCode && nombre && id && nombre.toUpperCase() !== id.toUpperCase()) {
+        return isActivo && showActiveBadge
+            ? `${nombre} (${id} · ${activeBadgeText})`
+            : `${nombre} (${id})`;
+    }
+
+    return isActivo && showActiveBadge ? `${base} (${activeBadgeText})` : base;
+};
+
 const isCacheValid = (): boolean =>
     cachedPeriodos !== null && Date.now() - cachedAt < CACHE_TTL_MS;
 

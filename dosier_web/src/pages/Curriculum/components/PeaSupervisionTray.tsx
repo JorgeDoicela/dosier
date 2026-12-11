@@ -8,6 +8,7 @@ import {
     CheckCircle2
 } from 'lucide-react';
 import { GeistSelect } from '../../../components/Common/GeistSelect';
+import { PeriodoSelect } from '../../../components/Common/PeriodoSelect';
 import { useAuth } from '../../../api/AuthContext';
 import { useRealtimeSync } from '../../../hooks/useRealtimeSync';
 import { getBandejaPeas, type PeaBandejaItemDto } from '../../../services/peaService';
@@ -297,14 +298,11 @@ export const PeaSupervisionTray: React.FC = () => {
                     </div>
 
                     {/* Selector de Período Lectivo */}
-                    <div className="w-48 sm:w-52">
-                        <GeistSelect
+                    <div className="w-56 sm:w-64">
+                        <PeriodoSelect
                             value={selectedPeriodo}
                             onChange={handlePeriodoChange}
-                            options={periodos.map(p => ({
-                                value: p.id_periodo,
-                                label: p.detalle || p.id_periodo
-                            }))}
+                            periodos={periodos}
                             placeholder="Período Lectivo..."
                         />
                     </div>

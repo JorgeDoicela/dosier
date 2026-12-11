@@ -22,6 +22,7 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({
     const { addToast } = useNotifications();
 
     const [editing, setEditing] = useState(false);
+    const [nombreCarrera, setNombreCarrera] = useState('');
     const [codigoCases, setCodigoCases] = useState('');
     const [aliasCarrera, setAliasCarrera] = useState('');
     const [numeroCreditos, setNumeroCreditos] = useState('');
@@ -34,6 +35,7 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({
 
     const syncFromResumen = () => {
         const s = resumen.datos_sigafi;
+        setNombreCarrera(s?.nombre_carrera ?? resumen.nombre_carrera ?? '');
         setCodigoCases(s?.codigo_cases ?? '');
         setAliasCarrera(s?.alias_carrera ?? '');
         setNumeroCreditos(s?.numero_creditos != null ? String(s.numero_creditos) : '');
@@ -67,6 +69,11 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({
     const handleGuardarSigafi = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!editing) return;
+        const nombreTrim = nombreCarrera.trim();
+        if (canManageStructure && !nombreTrim) {
+            addToast('Dato requerido', 'El nombre oficial de la carrera no puede quedar vacío.', 'warning');
+            return;
+        }
         const creditosNum = numeroCreditos.trim() ? Number(numeroCreditos.trim()) : null;
         if (creditosNum !== null && (!Number.isInteger(creditosNum) || creditosNum < 0 || creditosNum > 500)) {
             addToast('Dato inválido', 'El número de créditos debe ser un entero entre 0 y 500.', 'warning');
@@ -82,6 +89,7 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({
         try {
             await carreraCurricularService.actualizarDatosSigafi({
                 id_carrera: resumen.id_carrera,
+                nombre_carrera: canManageStructure ? nombreTrim : undefined,
                 codigo_cases: codigoCases.trim() ? codigoCases.trim().toUpperCase() : null,
                 alias_carrera: aliasCarrera.trim() ? aliasCarrera.trim().toUpperCase() : null,
                 numero_creditos: creditosNum,
@@ -94,7 +102,11 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({
                 'success'
             );
             setEditing(false);
-            await onRefresh();
+            if (onEstadoCarreraChanged) {
+                await onEstadoCarreraChanged();
+            } else {
+                await onRefresh();
+            }
         } catch (err: unknown) {
             const msg =
                 (err as { response?: { data?: { error?: string } } })?.response?.data?.error ||
@@ -217,6 +229,23 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({
             {editing ? (
                 <>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                        {canManageStructure && (
+                            <div className="space-y-1.5 md:col-span-2 lg:col-span-4">
+                                <label className="block text-xs font-medium text-text-main">
+                                    Nombre oficial de la carrera *
+                                </label>
+                                <input
+                                    type="text"
+                                    required
+                                    maxLength={100}
+                                    value={nombreCarrera}
+                                    onChange={e => setNombreCarrera(e.target.value)}
+                                    placeholder="Nombre oficial registrado en SIGAFI"
+                                    className="input-vercel !text-xs sm:!text-sm"
+                                />
+                            </div>
+                        )}
+
                         <div className="space-y-1.5 lg:col-span-2">
                             <label className="block text-xs font-medium text-text-main">
                                 Código de carrera (CACES / CES)
@@ -306,6 +335,14 @@ export const ProyectoCesTab: React.FC<ProyectoCesTabProps> = ({
                 </>
             ) : (
                 <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-5 text-xs">
+                    <div className="space-y-1 sm:col-span-2 lg:col-span-3">
+                        <dt className="font-mono text-[11px] uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                            Nombre oficial
+                        </dt>
+                        <dd className="font-semibold text-sm text-text-main">
+                            {resumen.nombre_carrera}
+                        </dd>
+                    </div>
                     <div className="space-y-1">
                         <dt className="font-mono text-[11px] uppercase tracking-wider text-slate-400 dark:text-zinc-500">
                             Código CACES / CES

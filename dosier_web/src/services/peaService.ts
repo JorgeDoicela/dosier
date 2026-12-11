@@ -1,4 +1,5 @@
 import api from '../api/axios_config';
+import { parseFilenameFromDisposition } from './documentInstanceService';
 
 // ─────────────────────────────────────────────────────────────
 //  Tipos Curriculares Oficiales del PEA (ISTPET - RRA CES Art. 21/24)
@@ -394,4 +395,21 @@ export const getPeasOtrosDocentes = (params?: {
             idCarrera: params?.idCarrera
         }
     }).then(r => r.data);
+
+export const descargarDossierInstitucionalPdf = async (params?: {
+    idPeriodo?: string;
+    idCarrera?: number;
+}): Promise<{ blob: Blob; filename: string }> => {
+    const response = await api.get('/pea/dossier-pdf', {
+        params: {
+            idPeriodo: params?.idPeriodo,
+            idCarrera: params?.idCarrera
+        },
+        responseType: 'blob'
+    });
+    const blob = new Blob([response.data], { type: 'application/pdf' });
+    const fallback = `DOSSIER_INSTITUCIONAL_PEA_${params?.idPeriodo || 'PERIODO'}.pdf`;
+    const filename = parseFilenameFromDisposition(response.headers?.['content-disposition'], fallback);
+    return { blob, filename };
+};
 

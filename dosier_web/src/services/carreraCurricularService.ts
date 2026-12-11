@@ -10,6 +10,9 @@ export interface MallaCarreraDto {
     id_carrera: number;
     descripcion: string;
     vigencia?: number | null;
+    creditos_minimo?: number | null;
+    creditos_maximo?: number | null;
+    id_modalidad?: number | null;
     activa: boolean;
     total_asignaturas: number;
     tiene_perfil_egreso: boolean;
@@ -82,6 +85,7 @@ export interface ModalidadCarreraOpcionDto {
 }
 
 export interface DatosSigafiCarreraDto {
+    nombre_carrera?: string;
     activa: boolean;
     codigo_cases?: string | null;
     alias_carrera?: string | null;
@@ -109,8 +113,17 @@ export interface CrearMallaSigafiPayload {
     vigencia?: number | null;
     creditos_minimo?: number | null;
     creditos_maximo?: number | null;
+    id_modalidad?: number | null;
     activar_como_vigente: boolean;
     id_malla_origen_clonar?: number | null;
+}
+
+export interface ActualizarMallaSigafiPayload {
+    descripcion: string;
+    vigencia?: number | null;
+    creditos_minimo?: number | null;
+    creditos_maximo?: number | null;
+    id_modalidad?: number | null;
 }
 
 export interface NivelCarreraOpcionDto {
@@ -147,6 +160,7 @@ export interface AgregarMateriaMallaSigafiPayload {
 
 export interface ActualizarDatosSigafiPayload {
     id_carrera: number;
+    nombre_carrera?: string | null;
     codigo_cases?: string | null;
     alias_carrera?: string | null;
     numero_creditos?: number | null;
@@ -165,6 +179,7 @@ export interface GobernanzaCarreraResumenDto {
     perfil_egreso: PerfilEgresoCarreraDto | null;
     asignaturas: AsignaturaMallaCurricularDto[];
     tipos_asignatura_catalogo?: TipoAsignaturaOpcionDto[];
+    niveles_catalogo?: NivelCarreraOpcionDto[];
 }
 
 export interface CandidatoCoordinadorDto {
@@ -280,6 +295,24 @@ const mapMalla = (raw: Record<string, unknown>): MallaCarreraDto => ({
     id_carrera: Number(raw.id_carrera ?? raw.idCarrera ?? 0),
     descripcion: String(raw.descripcion ?? ''),
     vigencia: raw.vigencia != null ? Number(raw.vigencia) : null,
+    creditos_minimo:
+        raw.creditos_minimo != null
+            ? Number(raw.creditos_minimo)
+            : raw.creditosMinimo != null
+            ? Number(raw.creditosMinimo)
+            : null,
+    creditos_maximo:
+        raw.creditos_maximo != null
+            ? Number(raw.creditos_maximo)
+            : raw.creditosMaximo != null
+            ? Number(raw.creditosMaximo)
+            : null,
+    id_modalidad:
+        raw.id_modalidad != null
+            ? Number(raw.id_modalidad)
+            : raw.idModalidad != null
+            ? Number(raw.idModalidad)
+            : null,
     activa: Boolean(raw.activa),
     total_asignaturas: Number(raw.total_asignaturas ?? raw.totalAsignaturas ?? 0),
     tiene_perfil_egreso: Boolean(raw.tiene_perfil_egreso ?? raw.tienePerfilEgreso),
@@ -315,7 +348,6 @@ const mapPerfil = (raw: Record<string, unknown> | null | undefined): PerfilEgres
         id_carrera: Number(raw.id_carrera ?? raw.idCarrera ?? 0),
         nombre_carrera: String(raw.nombre_carrera ?? raw.nombreCarrera ?? ''),
         id_malla: Number(raw.id_malla ?? raw.idMalla ?? 0),
-        version: String(raw.version ?? '1.0'),
         descripcion_general: String(raw.descripcion_general ?? raw.descripcionGeneral ?? ''),
         activo: Boolean(raw.activo ?? true),
         resultados: Array.isArray(raw.resultados)
@@ -423,8 +455,24 @@ export const carreraCurricularService = {
             vigencia: payload.vigencia ?? null,
             creditos_minimo: payload.creditos_minimo ?? null,
             creditos_maximo: payload.creditos_maximo ?? null,
+            id_modalidad: payload.id_modalidad ?? null,
             activar_como_vigente: payload.activar_como_vigente,
             id_malla_origen_clonar: payload.id_malla_origen_clonar ?? null
+        });
+        return mapMalla(res.data as Record<string, unknown>);
+    },
+
+    async actualizarMallaSigafi(
+        idCarrera: number,
+        idMalla: number,
+        payload: ActualizarMallaSigafiPayload
+    ): Promise<MallaCarreraDto> {
+        const res = await api.put(`/carrera-curricular/${idCarrera}/mallas/${idMalla}`, {
+            descripcion: payload.descripcion,
+            vigencia: payload.vigencia ?? null,
+            creditos_minimo: payload.creditos_minimo ?? null,
+            creditos_maximo: payload.creditos_maximo ?? null,
+            id_modalidad: payload.id_modalidad ?? null
         });
         return mapMalla(res.data as Record<string, unknown>);
     },
@@ -624,6 +672,7 @@ export const carreraCurricularService = {
                 : null,
             datos_sigafi: rawSigafi
                 ? {
+                      nombre_carrera: (rawSigafi.nombre_carrera ?? rawSigafi.nombreCarrera ?? undefined) as string | undefined,
                       activa:
                           rawSigafi.activa !== undefined && rawSigafi.activa !== null
                               ? Boolean(rawSigafi.activa)
@@ -659,6 +708,14 @@ export const carreraCurricularService = {
                       id_tipo_asignatura: Number(t.id_tipo_asignatura ?? t.idTipoAsignatura ?? 0),
                       nombre: String(t.nombre ?? '')
                   }))
+                : [],
+            niveles_catalogo: Array.isArray(raw.niveles_catalogo ?? raw.nivelesCatalogo)
+                ? ((raw.niveles_catalogo ?? raw.nivelesCatalogo) as Record<string, unknown>[]).map(n => ({
+                      id_nivel: Number(n.id_nivel ?? n.idNivel ?? 0),
+                      nombre: String(n.nombre ?? ''),
+                      alias_curso: (n.alias_curso ?? n.aliasCurso ?? null) as string | null,
+                      orden: Number(n.orden ?? 0)
+                  }))
                 : []
         };
     },
@@ -667,7 +724,6 @@ export const carreraCurricularService = {
         const res = await api.put('/carrera-curricular/perfil-egreso', {
             id_carrera: payload.id_carrera,
             id_malla: payload.id_malla,
-            version: payload.version,
             descripcion_general: payload.descripcion_general,
             activo: payload.activo ?? true
         });
@@ -708,6 +764,7 @@ export const carreraCurricularService = {
     async actualizarDatosSigafi(payload: ActualizarDatosSigafiPayload): Promise<DatosSigafiCarreraDto> {
         const res = await api.put('/carrera-curricular/datos-sigafi', {
             id_carrera: payload.id_carrera,
+            nombre_carrera: payload.nombre_carrera ?? undefined,
             codigo_cases: payload.codigo_cases || null,
             alias_carrera: payload.alias_carrera || null,
             numero_creditos: payload.numero_creditos ?? null,
@@ -717,6 +774,7 @@ export const carreraCurricularService = {
         invalidateCarrerasCache();
         const rawSigafi = res.data as Record<string, unknown>;
         return {
+            nombre_carrera: (rawSigafi.nombre_carrera ?? rawSigafi.nombreCarrera ?? undefined) as string | undefined,
             activa:
                 rawSigafi.activa !== undefined && rawSigafi.activa !== null
                     ? Boolean(rawSigafi.activa)
@@ -748,8 +806,12 @@ export const carreraCurricularService = {
         id_carrera: number;
         id_malla: number;
         id_detalle_malla: number;
+        nombre_asignatura?: string | null;
         codigo_asignatura?: string | null;
+        id_nivel?: number | null;
         id_tipo_asignatura: number;
+        creditos?: number | null;
+        horas?: number | null;
         horas_docente: number;
         horas_practico_experimental: number;
         prerrequisitos_ids: number[];
@@ -758,8 +820,12 @@ export const carreraCurricularService = {
             id_carrera: payload.id_carrera,
             id_malla: payload.id_malla,
             id_detalle_malla: payload.id_detalle_malla,
+            nombre_asignatura: payload.nombre_asignatura ?? undefined,
             codigo_asignatura: payload.codigo_asignatura || null,
+            id_nivel: payload.id_nivel ?? undefined,
             id_tipo_asignatura: payload.id_tipo_asignatura,
+            creditos: payload.creditos ?? undefined,
+            horas: payload.horas ?? undefined,
             horas_docente: payload.horas_docente,
             horas_practico_experimental: payload.horas_practico_experimental,
             prerrequisitos_ids: payload.prerrequisitos_ids

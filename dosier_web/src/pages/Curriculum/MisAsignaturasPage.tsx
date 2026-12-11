@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '../../components/Common/PageHeader';
 import { GeistSelect } from '../../components/Common/GeistSelect';
+import { PeriodoSelect } from '../../components/Common/PeriodoSelect';
 import { useNotifications } from '../../api/NotificationsContext';
 import { useAuth } from '../../api/AuthContext';
 import {
@@ -696,24 +697,13 @@ export const MisAsignaturasPage: React.FC = () => {
             >
                 <div className="flex items-center gap-3 w-full sm:w-auto">
                     <div className="w-72 sm:w-80">
-                        <GeistSelect
+                        <PeriodoSelect
                             value={selectedPeriodo}
                             onChange={handlePeriodoChange}
+                            periodos={periodos}
                             placeholder="Seleccione período..."
                             disabled={loading || periodos.length === 0}
-                        >
-                            {periodos.map(p => {
-                                const nombreLimpio = p.detalle?.trim();
-                                const etiqueta = nombreLimpio 
-                                    ? `${nombreLimpio}${p.es_activo ? ' (Activo)' : ''}`
-                                    : `${p.id_periodo}${p.es_activo ? ' (Activo)' : ''}`;
-                                return (
-                                    <option key={p.id_periodo} value={p.id_periodo}>
-                                        {etiqueta}
-                                    </option>
-                                );
-                            })}
-                        </GeistSelect>
+                        />
                     </div>
                 </div>
             </PageHeader>

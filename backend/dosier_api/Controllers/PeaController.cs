@@ -18,18 +18,21 @@ namespace dosier_api.Controllers
         private readonly IPeaService _peaService;
         private readonly IPeaAiAssistantService _peaAiService;
         private readonly IPeaDocumentExtractorService _peaExtractorService;
+        private readonly IDossierExportService? _dossierExportService;
         private readonly ILogger<PeaController> _logger;
 
         public PeaController(
             IPeaService peaService,
             IPeaAiAssistantService peaAiService,
             IPeaDocumentExtractorService peaExtractorService,
-            ILogger<PeaController> logger)
+            ILogger<PeaController> logger,
+            IDossierExportService? dossierExportService = null)
         {
             _peaService = peaService;
             _peaAiService = peaAiService;
             _peaExtractorService = peaExtractorService;
             _logger = logger;
+            _dossierExportService = dossierExportService;
         }
 
         private int? ObtenerIdUsuarioAutenticado()
@@ -639,6 +642,46 @@ namespace dosier_api.Controllers
             catch (Exception ex)
             {
                 return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        [HttpGet("dossier-pdf")]
+        [Authorize(Roles = "dosier_admin,dosier_vicerrector,dosier_coord_acad")]
+        public async Task<IActionResult> DescargarDossierInstitucionalPdf(
+            [FromQuery] string? idPeriodo = null,
+            [FromQuery] int? idCarrera = null,
+            System.Threading.CancellationToken ct = default)
+        {
+            if (_dossierExportService == null)
+                return StatusCode(503, new { error = "El servicio de compilación de dossier PDF no está disponible." });
+
+            try
+            {
+                var usuarioEmisor = User.FindFirstValue("nombre")
+                    ?? User.FindFirstValue(ClaimTypes.Name)
+                    ?? User.Identity?.Name
+                    ?? "Vicerrectorado Académico";
+
+                var resultado = await _dossierExportService.CompilarDossierPeriodoAsync(
+                    idPeriodo,
+                    idCarrera,
+                    usuarioEmisor,
+                    ct);
+
+                return File(resultado.PdfBytes, "application/pdf", resultado.FileName);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { error = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { error = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al compilar el dossier institucional PDF para el período {Periodo}.", idPeriodo);
+                return StatusCode(500, new { error = "No se pudo compilar el dossier institucional PDF." });
             }
         }
     }

@@ -1287,5 +1287,165 @@ namespace dosier_tests.Curriculum
             var rolSaliente = await ctx.UserRoles.FirstAsync(ur => ur.IdUsuario == 110 && ur.IdRol == 46);
             Assert.False(rolSaliente.EsActivo);
         }
+
+        [Fact]
+        public async Task ActualizarDatosSigafi_RenombraCarreraYValidaDuplicados()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(ActualizarDatosSigafi_RenombraCarreraYValidaDuplicados));
+            await SeedBaseAsync(ctx);
+            ctx.Modalidades.Add(new Modalidad { IdModalidad = 1, Modalidad1 = "PRESENCIAL", Sufijo = "P" });
+            ctx.ModalidadesCarreras.Add(new ModalidadCarrera { IdCarrera = 9, IdModalidad = 1, EsActivo = 1 });
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+
+            var actualizado = await service.ActualizarDatosSigafiCarreraAsync(new ActualizarDatosSigafiCarreraRequest
+            {
+                IdCarrera = 9,
+                NombreCarrera = "Tecnología en Desarrollo de Software",
+                AliasCarrera = "TDS",
+                CodigoCases = "650613B01",
+                NumeroCreditos = 64,
+                DirectorCarrera = "DIRECTOR NUEVO",
+                ModalidadesIds = new List<int> { 1 }
+            }, idUsuario: 37, esSuperAutoridad: true);
+
+            Assert.Equal("TECNOLOGÍA EN DESARROLLO DE SOFTWARE", actualizado.NombreCarrera);
+            Assert.Equal("TDS", actualizado.AliasCarrera);
+
+            var carreraDb = await ctx.Carreras.FirstAsync(c => c.IdCarrera == 9);
+            Assert.Equal("TECNOLOGÍA EN DESARROLLO DE SOFTWARE", carreraDb.Carrera1);
+
+            // Rechazar alias duplicado con carrera 19 (GAS)
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                service.ActualizarDatosSigafiCarreraAsync(new ActualizarDatosSigafiCarreraRequest
+                {
+                    IdCarrera = 9,
+                    NombreCarrera = "Tecnología en Desarrollo de Software",
+                    AliasCarrera = "GAS",
+                    ModalidadesIds = new List<int> { 1 }
+                }, idUsuario: 37, esSuperAutoridad: true));
+
+            // Rechazar nombre duplicado con carrera 19 (Gastronomía)
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                service.ActualizarDatosSigafiCarreraAsync(new ActualizarDatosSigafiCarreraRequest
+                {
+                    IdCarrera = 9,
+                    NombreCarrera = "Gastronomía",
+                    AliasCarrera = "TDS",
+                    ModalidadesIds = new List<int> { 1 }
+                }, idUsuario: 37, esSuperAutoridad: true));
+        }
+
+        [Fact]
+        public async Task CrearYActualizarMallaSigafi_AsignaModalidadYActualizaCampos()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(CrearYActualizarMallaSigafi_AsignaModalidadYActualizaCampos));
+            await SeedBaseAsync(ctx);
+            ctx.Modalidades.AddRange(
+                new Modalidad { IdModalidad = 1, Modalidad1 = "PRESENCIAL", Sufijo = "P" },
+                new Modalidad { IdModalidad = 4, Modalidad1 = "SEMIPRESENCIAL", Sufijo = "S" }
+            );
+            ctx.ModalidadesCarreras.Add(new ModalidadCarrera { IdCarrera = 19, IdModalidad = 4, EsActivo = 1 });
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+
+            var creada = await service.CrearMallaSigafiAsync(19, new CrearMallaSigafiRequest
+            {
+                Descripcion = "Malla 2026 Gastronomía",
+                Vigencia = 4,
+                CreditosMinimo = 60,
+                CreditosMaximo = 64,
+                ActivarComoVigente = true
+            }, idUsuario: 37);
+
+            Assert.Equal(4, creada.IdModalidad);
+            Assert.Equal(60, creada.CreditosMinimo);
+            Assert.Equal(64, creada.CreditosMaximo);
+
+            var actualizada = await service.ActualizarMallaSigafiAsync(19, creada.IdMalla, new ActualizarMallaSigafiRequest
+            {
+                Descripcion = "Malla 2026 Gastronomía Actualizada",
+                Vigencia = 5,
+                CreditosMinimo = 62,
+                CreditosMaximo = 68,
+                IdModalidad = 1
+            }, idUsuario: 37);
+
+            Assert.Equal("MALLA 2026 GASTRONOMÍA ACTUALIZADA", actualizada.Descripcion);
+            Assert.Equal(5, actualizada.Vigencia);
+            Assert.Equal(62, actualizada.CreditosMinimo);
+            Assert.Equal(68, actualizada.CreditosMaximo);
+            Assert.Equal(1, actualizada.IdModalidad);
+
+            // Rechazar créditos mínimos > máximos
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                service.ActualizarMallaSigafiAsync(19, creada.IdMalla, new ActualizarMallaSigafiRequest
+                {
+                    Descripcion = "Malla 2026 Gastronomía Actualizada",
+                    CreditosMinimo = 80,
+                    CreditosMaximo = 60
+                }, idUsuario: 37));
+
+            // Verificar atributo Authorize en controlador
+            var method = typeof(CarreraCurricularController).GetMethod(nameof(CarreraCurricularController.ActualizarMalla));
+            var auth = method?.GetCustomAttribute<AuthorizeAttribute>();
+            Assert.NotNull(auth);
+            Assert.Contains("dosier_vicerrector", auth!.Roles);
+        }
+
+        [Fact]
+        public async Task ActualizarYAnularMateriaMalla_ActualizaCamposEstructuralesYLimpiaPrerrequisitosInversos()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(ActualizarYAnularMateriaMalla_ActualizaCamposEstructuralesYLimpiaPrerrequisitosInversos));
+            await SeedBaseAsync(ctx);
+            ctx.Cursos.AddRange(
+                new Curso { IdNivel = 1, IdCarrera = 9, Nivel = "PRIMERO", Orden = 1 },
+                new Curso { IdNivel = 2, IdCarrera = 9, Nivel = "SEGUNDO", Orden = 2 },
+                new Curso { IdNivel = 3, IdCarrera = 9, Nivel = "TERCERO", Orden = 3 }
+            );
+            ctx.TiposAsignatura.AddRange(
+                new TipoAsignatura { IdTipoAsignatura = 1, TipoAsignatura1 = "BASICA", Activo = 1 },
+                new TipoAsignatura { IdTipoAsignatura = 2, TipoAsignatura1 = "PROFESIONAL", Activo = 1 }
+            );
+            ctx.Prerequisitos.Add(new Prerequisito { IdDetalleMalla = 2, IdAsignatura = 101, Activa = 1 });
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+
+            var updated = await service.ActualizarMateriaMallaSigafiAsync(new ActualizarMateriaMallaSigafiRequest
+            {
+                IdCarrera = 9,
+                IdMalla = 23,
+                IdDetalleMalla = 2,
+                NombreAsignatura = "Bases de Datos Avanzadas",
+                CodigoAsignatura = "SOF-301",
+                IdNivel = 3,
+                IdTipoAsignatura = 2,
+                Creditos = 4,
+                Horas = 192,
+                HorasDocente = 64,
+                HorasPracticoExperimental = 48,
+                PrerrequisitosIds = new List<int> { 101 }
+            }, idUsuario: 37, esSuperAutoridad: true);
+
+            Assert.Equal("BASES DE DATOS AVANZADAS", updated.NombreAsignatura);
+            Assert.Equal("SOF-301", updated.Codigo);
+            Assert.Equal(3, updated.IdNivel);
+            Assert.Equal(4, updated.Creditos);
+            Assert.Equal(192, updated.Horas);
+            Assert.Equal(64m, updated.HorasDocente);
+            Assert.Equal(48m, updated.HorasPracticoExperimental);
+            Assert.Equal(80m, updated.HorasAutonomas);
+            Assert.Single(updated.Prerrequisitos);
+
+            // Al anular la materia 101 (IdDetalleMalla = 1), el prerrequisito inverso en IdDetalleMalla = 2 debe quedar inactivo
+            var anulada = await service.AnularMateriaMallaSigafiAsync(9, 23, 1, idUsuario: 37);
+            Assert.True(anulada);
+
+            var prereqInverso = await ctx.Prerequisitos.FirstAsync(p => p.IdDetalleMalla == 2 && p.IdAsignatura == 101);
+            Assert.Equal((sbyte)0, prereqInverso.Activa);
+        }
     }
 }

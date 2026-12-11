@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import {
     carreraCurricularService,
-    type MallaCarreraDto
+    type MallaCarreraDto,
+    type ModalidadCarreraOpcionDto
 } from '../../../../services/carreraCurricularService';
 import { GeistSelect } from '../../../../components/Common/GeistSelect';
 import { useNotifications } from '../../../../api/NotificationsContext';
@@ -12,6 +13,7 @@ interface CrearMallaModalProps {
     idCarrera: number;
     nombreCarrera: string;
     mallasExistentes: MallaCarreraDto[];
+    modalidadesCatalogo?: ModalidadCarreraOpcionDto[];
     onClose: () => void;
     onCreated: (malla: MallaCarreraDto) => Promise<void> | void;
 }
@@ -21,6 +23,7 @@ export const CrearMallaModal: React.FC<CrearMallaModalProps> = ({
     idCarrera,
     nombreCarrera,
     mallasExistentes,
+    modalidadesCatalogo = [],
     onClose,
     onCreated
 }) => {
@@ -30,6 +33,7 @@ export const CrearMallaModal: React.FC<CrearMallaModalProps> = ({
     const [vigencia, setVigencia] = useState('4');
     const [creditosMinimo, setCreditosMinimo] = useState('');
     const [creditosMaximo, setCreditosMaximo] = useState('');
+    const [idModalidad, setIdModalidad] = useState<string>('');
     const [idMallaOrigenClonar, setIdMallaOrigenClonar] = useState<string>('');
     const [activarComoVigente, setActivarComoVigente] = useState<boolean>(true);
     const [submitting, setSubmitting] = useState(false);
@@ -41,9 +45,11 @@ export const CrearMallaModal: React.FC<CrearMallaModalProps> = ({
         setVigencia('4');
         setCreditosMinimo('');
         setCreditosMaximo('');
+        const modActiva = modalidadesCatalogo.find(m => m.activa) ?? modalidadesCatalogo[0];
+        setIdModalidad(modActiva ? String(modActiva.id_modalidad) : '');
         setIdMallaOrigenClonar('');
         setActivarComoVigente(true);
-    }, [isOpen, nombreCarrera]);
+    }, [isOpen, nombreCarrera, modalidadesCatalogo]);
 
     if (!isOpen) return null;
 
@@ -83,6 +89,7 @@ export const CrearMallaModal: React.FC<CrearMallaModalProps> = ({
         }
 
         const origenId = idMallaOrigenClonar ? Number(idMallaOrigenClonar) : null;
+        const modNum = idModalidad.trim() ? Number(idModalidad.trim()) : null;
 
         setSubmitting(true);
         try {
@@ -91,6 +98,7 @@ export const CrearMallaModal: React.FC<CrearMallaModalProps> = ({
                 vigencia: vigenciaNum,
                 creditos_minimo: minNum,
                 creditos_maximo: maxNum,
+                id_modalidad: modNum && modNum > 0 ? modNum : null,
                 activar_como_vigente: activarComoVigente,
                 id_malla_origen_clonar: origenId && origenId > 0 ? origenId : null
             });
@@ -213,6 +221,23 @@ export const CrearMallaModal: React.FC<CrearMallaModalProps> = ({
                             />
                         </div>
                     </div>
+
+                    {modalidadesCatalogo.length > 0 && (
+                        <div className="space-y-1.5">
+                            <label className="block text-xs font-medium text-text-main">
+                                Modalidad de la malla
+                            </label>
+                            <GeistSelect
+                                value={idModalidad}
+                                onChange={val => setIdModalidad(String(val))}
+                                options={modalidadesCatalogo.map(m => ({
+                                    value: String(m.id_modalidad),
+                                    label: m.activa ? `${m.nombre} (Habilitada)` : m.nombre
+                                }))}
+                                placeholder="Seleccionar modalidad..."
+                            />
+                        </div>
+                    )}
 
                     {mallasExistentes.length > 0 && (
                         <div className="space-y-1.5">

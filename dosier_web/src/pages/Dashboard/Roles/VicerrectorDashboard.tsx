@@ -2,19 +2,20 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../api/AuthContext';
 import { useNotifications } from '../../../api/NotificationsContext';
-import { getBandejaPeas, type PeaBandejaItemDto } from '../../../services/peaService';
 import {
-    getPeriodosAcademicos,
-    type PeriodoAcademicoDto
-} from '../../../services/periodosService';
+    getBandejaPeas,
+    descargarDossierInstitucionalPdf,
+    type PeaBandejaItemDto
+} from '../../../services/peaService';
 import { LegalizacionFirmaModal } from './Modals/LegalizacionFirmaModal';
 import { AuditoriaCacesModal } from './Modals/AuditoriaCacesModal';
 import { GeistSelect } from '../../../components/Common/GeistSelect';
+import { PeriodoSelect } from '../../../components/Common/PeriodoSelect';
+import { usePeriodosAcademicos } from '../../../hooks/usePeriodosAcademicos';
 import { useRealtimeSync } from '../../../hooks/useRealtimeSync';
 import { 
     formatModalidad,
     isPeaPendienteParaRol,
-    isPeaAprobadoParaRol,
     getPeaMetricsForRole
 } from '../../Curriculum/utils/peaStatusWorkflow';
 import {
@@ -22,9 +23,6 @@ import {
     sortSubjectsByRecentOpen
 } from '../../../utils/recentSubjectStorage';
 import {
-    Award,
-    BookOpen,
-    CheckCircle2,
     Clock,
     FileCheck2,
     GraduationCap,
@@ -46,34 +44,34 @@ export const VicerrectorDashboard: React.FC = () => {
     const { user } = useAuth();
     const { addToast } = useNotifications();
 
+    const { periodos, periodoActivo, loading: loadingPeriodos } = usePeriodosAcademicos();
     const [peas, setPeas] = useState<PeaBandejaItemDto[]>([]);
-    const [periodos, setPeriodos] = useState<PeriodoAcademicoDto[]>([]);
     const [selectedPeriodo, setSelectedPeriodo] = useState<string>('');
     const [search, setSearch] = useState<string>('');
     const [filterCarrera, setFilterCarrera] = useState<string>('todas');
     const [filterEstado, setFilterEstado] = useState<string>('todos');
     const [loading, setLoading] = useState<boolean>(true);
     const [refreshing, setRefreshing] = useState<boolean>(false);
+    const [downloadingDossier, setDownloadingDossier] = useState<boolean>(false);
 
     // Modales
     const [firmaModalPea, setFirmaModalPea] = useState<PeaBandejaItemDto | null>(null);
     const [isFirmaMasivaOpen, setIsFirmaMasivaOpen] = useState<boolean>(false);
     const [auditoriaPea, setAuditoriaPea] = useState<PeaBandejaItemDto | null>(null);
 
+    useEffect(() => {
+        if (!selectedPeriodo && periodoActivo?.id_periodo) {
+            setSelectedPeriodo(periodoActivo.id_periodo);
+        }
+    }, [periodoActivo, selectedPeriodo]);
+
     const cargarDatos = useCallback(async (periodoId?: string) => {
+        const targetPeriodo = periodoId ?? selectedPeriodo;
+        if (!targetPeriodo) return;
         setLoading(true);
         try {
-            let targetPeriodo = periodoId;
-            if (!targetPeriodo) {
-                const periodosList = await getPeriodosAcademicos();
-                setPeriodos(periodosList);
-                const periodoActivo = periodosList.find(p => p.es_activo) ?? periodosList[0];
-                targetPeriodo = periodoActivo?.id_periodo || '';
-                setSelectedPeriodo(targetPeriodo);
-            }
-
             const data = await getBandejaPeas({
-                idPeriodo: targetPeriodo || undefined
+                idPeriodo: targetPeriodo
             });
             setPeas(data);
         } catch (err) {
@@ -82,11 +80,15 @@ export const VicerrectorDashboard: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    }, [addToast]);
+    }, [selectedPeriodo, addToast]);
 
     useEffect(() => {
-        cargarDatos();
-    }, [cargarDatos]);
+        if (selectedPeriodo) {
+            cargarDatos(selectedPeriodo);
+        } else if (!loadingPeriodos) {
+            setLoading(false);
+        }
+    }, [selectedPeriodo, loadingPeriodos, cargarDatos]);
 
     // Sincronización continua en tiempo real (SignalR, foco de pestaña y heartbeat pasivo)
     const silentSync = useCallback(() => {
@@ -149,10 +151,6 @@ export const VicerrectorDashboard: React.FC = () => {
         return peas.filter(p => isPeaPendienteParaRol(p.estado, 'dosier_vicerrector'));
     }, [peas]);
 
-    const peasLegalizados = useMemo(() => {
-        return peas.filter(p => isPeaAprobadoParaRol(p.estado, 'dosier_vicerrector'));
-    }, [peas]);
-
     // Filtrado en vivo según reglas de negocio centralizadas
     const peasFiltrados = useMemo(() => {
         const filtrados = peas.filter(p => {
@@ -180,6 +178,59 @@ export const VicerrectorDashboard: React.FC = () => {
         cargarDatos(selectedPeriodo);
     };
 
+    const handleDescargarDossier = async () => {
+        if (!selectedPeriodo || downloadingDossier) return;
+        setDownloadingDossier(true);
+        try {
+            const carreraSeleccionadaObj =
+                filterCarrera !== 'todas'
+                    ? peas.find(p => p.nombre_carrera === filterCarrera)
+                    : undefined;
+
+            const { blob, filename } = await descargarDossierInstitucionalPdf({
+                idPeriodo: selectedPeriodo,
+                idCarrera: carreraSeleccionadaObj?.id_carrera
+            });
+
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(url);
+
+            addToast(
+                'Dossier descargado',
+                `Se compiló y descargó ${filename}.`,
+                'success'
+            );
+        } catch (err: unknown) {
+            let message = 'No existen PEAs aprobados en el período seleccionado o no se pudo compilar el dossier.';
+            const respData = (err as { response?: { data?: unknown } })?.response?.data;
+            if (respData instanceof Blob) {
+                try {
+                    const text = await respData.text();
+                    const parsed = JSON.parse(text) as { error?: string; message?: string };
+                    if (parsed.error || parsed.message) {
+                        message = parsed.error || parsed.message || message;
+                    }
+                } catch {
+                    // Mantener mensaje por defecto si el blob no es JSON
+                }
+            } else if (respData && typeof respData === 'object') {
+                const parsed = respData as { error?: string; message?: string };
+                if (parsed.error || parsed.message) {
+                    message = parsed.error || parsed.message || message;
+                }
+            }
+            addToast('No se pudo generar el dossier', message, 'warning');
+        } finally {
+            setDownloadingDossier(false);
+        }
+    };
+
     return (
         <div className="space-y-6">
             {/* Encabezado Modern Enterprise Docs */}
@@ -191,6 +242,13 @@ export const VicerrectorDashboard: React.FC = () => {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={() => navigate('/gestion-carrera')}
+                        className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
+                    >
+                        Gestionar carreras
+                    </button>
                     <button
                         type="button"
                         onClick={() => navigate('/gestion-carrera?tab=autoridades')}
@@ -206,62 +264,13 @@ export const VicerrectorDashboard: React.FC = () => {
                         Firma Masiva ({peasListosParaFirma.length})
                     </button>
                     <button
-                        onClick={() => {
-                            addToast(
-                                'Dossier Institucional Compilado',
-                                `Generando paquete foliado y certificado de PEAs aprobados para el período seleccionado.`,
-                                'success'
-                            );
-                        }}
-                        className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
+                        type="button"
+                        onClick={handleDescargarDossier}
+                        disabled={!selectedPeriodo || downloadingDossier}
+                        className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-900 transition-colors disabled:opacity-40 cursor-pointer"
                     >
-                        Descargar Dossier (PDF)
+                        {downloadingDossier ? 'Compilando dossier...' : 'Descargar Dossier (PDF)'}
                     </button>
-                </div>
-            </div>
-
-            {/* Fichas Clave-Valor de Métricas Reales */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="p-4 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex items-center justify-between">
-                    <div>
-                        <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
-                            Total Asignaturas Período
-                        </span>
-                        <span className="text-2xl font-bold text-zinc-900 dark:text-zinc-100 font-mono">
-                            {peas.length}
-                        </span>
-                    </div>
-                    <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900/50 flex items-center justify-center text-[#0070f3] dark:text-blue-400">
-                        <BookOpen className="w-5 h-5" />
-                    </div>
-                </div>
-
-                <div className="p-4 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex items-center justify-between">
-                    <div>
-                        <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
-                            Listos para Firma Legal
-                        </span>
-                        <span className="text-2xl font-bold text-[#0070f3] dark:text-blue-400 font-mono">
-                            {peasListosParaFirma.length}
-                        </span>
-                    </div>
-                    <div className="w-9 h-9 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-900/50 flex items-center justify-center text-amber-600 dark:text-amber-400">
-                        <Award className="w-5 h-5" />
-                    </div>
-                </div>
-
-                <div className="p-4 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex items-center justify-between">
-                    <div>
-                        <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
-                            Legalizados en Firme
-                        </span>
-                        <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 font-mono">
-                            {peasLegalizados.length}
-                        </span>
-                    </div>
-                    <div className="w-9 h-9 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
-                        <CheckCircle2 className="w-5 h-5" />
-                    </div>
                 </div>
             </div>
 
@@ -275,14 +284,11 @@ export const VicerrectorDashboard: React.FC = () => {
 
                 <div className="flex flex-wrap items-center gap-2">
                     {/* Selector de Período Oficial */}
-                    <div className="w-48">
-                        <GeistSelect
+                    <div className="w-60">
+                        <PeriodoSelect
                             value={selectedPeriodo}
                             onChange={handlePeriodoChange}
-                            options={periodos.map(p => ({
-                                value: p.id_periodo,
-                                label: p.periodo
-                            }))}
+                            periodos={periodos}
                             placeholder="Período..."
                         />
                     </div>

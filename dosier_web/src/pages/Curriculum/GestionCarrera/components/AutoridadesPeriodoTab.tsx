@@ -7,7 +7,7 @@ import {
     type CargoCurricularTipo
 } from '../../../../services/carreraCurricularService';
 import { usePeriodosAcademicos } from '../../../../hooks/usePeriodosAcademicos';
-import { GeistSelect } from '../../../../components/Common/GeistSelect';
+import { PeriodoSelect } from '../../../../components/Common/PeriodoSelect';
 import { useNotifications } from '../../../../api/NotificationsContext';
 import { DesignarCoordinadorModal } from './DesignarCoordinadorModal';
 import { ClonarAutoridadesPeriodoModal } from './ClonarAutoridadesPeriodoModal';
@@ -279,15 +279,12 @@ export const AutoridadesPeriodoTab: React.FC<AutoridadesPeriodoTabProps> = ({
             <div className="bento-card static p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                     <div className="w-full sm:w-80">
-                        <GeistSelect
+                        <PeriodoSelect
                             value={selectedPeriodo}
-                            onChange={val => setSelectedPeriodo(String(val))}
-                            options={periodos.map(p => ({
-                                value: p.id_periodo,
-                                label: p.es_activo
-                                    ? `${p.detalle || p.id_periodo} (${p.id_periodo} · Vigente)`
-                                    : `${p.detalle || p.id_periodo} (${p.id_periodo})`
-                            }))}
+                            onChange={val => setSelectedPeriodo(val)}
+                            periodos={periodos}
+                            showCode
+                            activeBadgeText="Vigente"
                             placeholder="Seleccionar período académico..."
                         />
                     </div>

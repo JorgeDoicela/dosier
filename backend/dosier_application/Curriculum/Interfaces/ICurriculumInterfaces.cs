@@ -31,6 +31,7 @@ namespace dosier_application.Curriculum.Interfaces
         Task<CarreraGestionableDto> CrearCarreraSigafiAsync(CrearCarreraSigafiRequest request, int idUsuario);
         Task<CarreraGestionableDto> CambiarEstadoCarreraSigafiAsync(int idCarrera, bool activa, int idUsuario);
         Task<MallaCarreraDto> CrearMallaSigafiAsync(int idCarrera, CrearMallaSigafiRequest request, int idUsuario);
+        Task<MallaCarreraDto> ActualizarMallaSigafiAsync(int idCarrera, int idMalla, ActualizarMallaSigafiRequest request, int idUsuario);
         Task<MallaCarreraDto> ActivarMallaSigafiAsync(int idCarrera, int idMalla, int idUsuario);
         Task<CatalogosMallaCarreraDto> GetCatalogosMallaCarreraAsync(int idCarrera, string? busquedaAsignatura = null);
         Task<AsignaturaMallaCurricularDto> AgregarMateriaMallaSigafiAsync(int idCarrera, int idMalla, AgregarMateriaMallaSigafiRequest request, int idUsuario);
@@ -104,5 +105,21 @@ namespace dosier_application.Curriculum.Interfaces
         Task<List<PeaColaboracionItemDto>> ListarMisSolicitudesColaboracionAsync(string idDocente, System.Threading.CancellationToken cancellationToken = default);
         Task<List<PeaColaboracionItemDto>> ListarSolicitudesRecibidasAsync(string idDocenteTitular, System.Threading.CancellationToken cancellationToken = default);
         Task<Dictionary<int, string>> ObtenerEstadosColaboracionPorAsignacionesAsync(List<int> idAsignaciones, string idDocenteSolicitante, System.Threading.CancellationToken cancellationToken = default);
+    }
+
+    public record DossierPdfResult(
+        byte[] PdfBytes,
+        string FileName,
+        int TotalDocumentos,
+        string IdPeriodo,
+        string NombrePeriodo);
+
+    public interface IDossierExportService
+    {
+        Task<DossierPdfResult> CompilarDossierPeriodoAsync(
+            string? idPeriodo,
+            int? idCarrera,
+            string usuarioEmisor,
+            System.Threading.CancellationToken cancellationToken = default);
     }
 }

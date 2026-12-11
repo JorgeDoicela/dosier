@@ -18,10 +18,10 @@ export interface UsePeriodosAcademicosResult {
  * Hook centralizado para consumir el catálogo institucional de períodos académicos
  * desde el SSOT con caché compartida y revalidación automática ante cambios administrativos.
  */
-export function usePeriodosAcademicos(): UsePeriodosAcademicosResult {
-    const initialCache = getCachedPeriodosAcademicos();
+export function usePeriodosAcademicos(enabled = true): UsePeriodosAcademicosResult {
+    const initialCache = enabled ? getCachedPeriodosAcademicos() : null;
     const [periodos, setPeriodos] = useState<PeriodoAcademicoDto[]>(initialCache ?? []);
-    const [loading, setLoading] = useState<boolean>(initialCache === null);
+    const [loading, setLoading] = useState<boolean>(enabled && initialCache === null);
     const [error, setError] = useState<boolean>(false);
 
     const load = useCallback(async (force = false): Promise<PeriodoAcademicoDto[]> => {
@@ -42,6 +42,7 @@ export function usePeriodosAcademicos(): UsePeriodosAcademicosResult {
     }, []);
 
     useEffect(() => {
+        if (!enabled) return;
         let mounted = true;
         getPeriodosAcademicos()
             .then(list => {
@@ -67,7 +68,7 @@ export function usePeriodosAcademicos(): UsePeriodosAcademicosResult {
             mounted = false;
             window.removeEventListener(PERIODOS_CHANGED_EVENT, handleChanged);
         };
-    }, [load]);
+    }, [enabled, load]);
 
     const periodoActivo = useMemo(
         () => periodos.find(p => p.es_activo) ?? periodos[0] ?? null,

@@ -19,6 +19,7 @@ import { RecordatorioDocentesModal, type DocenteRezagadoItem } from './Modals/Re
 import { AuditoriaCacesModal } from './Modals/AuditoriaCacesModal';
 import { useRealtimeSync } from '../../../hooks/useRealtimeSync';
 import { GeistSelect } from '../../../components/Common/GeistSelect';
+import { PeriodoSelect } from '../../../components/Common/PeriodoSelect';
 import { 
     formatModalidad,
     isPeaPropio,
@@ -247,14 +248,11 @@ export const CoordAcadDashboard: React.FC = () => {
 
                 <div className="flex flex-wrap items-center gap-2">
                     {periodos.length > 0 && (
-                        <div className="w-48">
-                            <GeistSelect
+                        <div className="w-60">
+                            <PeriodoSelect
                                 value={selectedPeriodo}
-                                onChange={val => setSelectedPeriodo(String(val))}
-                                options={periodos.map(p => ({
-                                    value: p.id_periodo,
-                                    label: `${p.id_periodo}${p.es_activo ? ' (Activo)' : ''}`
-                                }))}
+                                onChange={val => setSelectedPeriodo(val)}
+                                periodos={periodos}
                                 placeholder="Período..."
                             />
                         </div>

@@ -127,6 +127,32 @@ namespace dosier_api.Controllers
             }
         }
 
+        [HttpPut("{idCarrera:int}/mallas/{idMalla:int}")]
+        [Authorize(Roles = RolesAutoridadEstructural)]
+        public async Task<IActionResult> ActualizarMalla(
+            int idCarrera,
+            int idMalla,
+            [FromBody] ActualizarMallaSigafiRequest request)
+        {
+            try
+            {
+                var actualizada = await _gestionCarreraService.ActualizarMallaSigafiAsync(
+                    idCarrera,
+                    idMalla,
+                    request,
+                    ObtenerIdUsuario());
+                return Ok(actualizada);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { error = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { error = ex.Message });
+            }
+        }
+
         [HttpPatch("{idCarrera:int}/mallas/{idMalla:int}/activar")]
         [Authorize(Roles = RolesAutoridadEstructural)]
         public async Task<IActionResult> ActivarMalla(int idCarrera, int idMalla)

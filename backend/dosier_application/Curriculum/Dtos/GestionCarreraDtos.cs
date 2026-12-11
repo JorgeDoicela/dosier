@@ -14,6 +14,9 @@ namespace dosier_application.Curriculum.Dtos
         public int IdCarrera { get; set; }
         public string Descripcion { get; set; } = string.Empty;
         public int? Vigencia { get; set; }
+        public int? CreditosMinimo { get; set; }
+        public int? CreditosMaximo { get; set; }
+        public int? IdModalidad { get; set; }
         public bool Activa { get; set; }
         public int TotalAsignaturas { get; set; }
         public bool TienePerfilEgreso { get; set; }
@@ -73,11 +76,23 @@ namespace dosier_application.Curriculum.Dtos
         [Range(1, int.MaxValue)]
         public int IdDetalleMalla { get; set; }
 
-        [MaxLength(45, ErrorMessage = "El código de la asignatura no puede exceder 45 caracteres.")]
+        [MaxLength(200, ErrorMessage = "El nombre de la asignatura no puede exceder 200 caracteres.")]
+        public string? NombreAsignatura { get; set; }
+
+        [MaxLength(30, ErrorMessage = "El código de la asignatura no puede exceder 30 caracteres en SIGAFI.")]
         public string? CodigoAsignatura { get; set; }
+
+        [Range(1, int.MaxValue, ErrorMessage = "Debe seleccionar un nivel o semestre válido.")]
+        public int? IdNivel { get; set; }
 
         [Range(1, int.MaxValue, ErrorMessage = "Debe seleccionar una unidad de organización curricular válida.")]
         public int IdTipoAsignatura { get; set; }
+
+        [Range(0, 50, ErrorMessage = "Los créditos deben estar entre 0 y 50.")]
+        public int? Creditos { get; set; }
+
+        [Range(1, 1000, ErrorMessage = "El total de horas de la asignatura debe estar entre 1 y 1000.")]
+        public int? Horas { get; set; }
 
         [Range(0, 1000)]
         public decimal HorasDocente { get; set; }
@@ -98,6 +113,7 @@ namespace dosier_application.Curriculum.Dtos
 
     public class DatosSigafiCarreraDto
     {
+        public string NombreCarrera { get; set; } = string.Empty;
         public bool Activa { get; set; } = true;
         public string? CodigoCases { get; set; }
         public string? AliasCarrera { get; set; }
@@ -111,6 +127,9 @@ namespace dosier_application.Curriculum.Dtos
     {
         [Range(1, int.MaxValue, ErrorMessage = "Debe especificar una carrera válida.")]
         public int IdCarrera { get; set; }
+
+        [MaxLength(100, ErrorMessage = "El nombre de la carrera no puede exceder 100 caracteres.")]
+        public string? NombreCarrera { get; set; }
 
         [MaxLength(20, ErrorMessage = "El código CACES no puede exceder 20 caracteres en SIGAFI.")]
         public string? CodigoCases { get; set; }
@@ -139,6 +158,7 @@ namespace dosier_application.Curriculum.Dtos
         public PerfilEgresoDto? PerfilEgreso { get; set; }
         public List<AsignaturaMallaCurricularDto> Asignaturas { get; set; } = new List<AsignaturaMallaCurricularDto>();
         public List<TipoAsignaturaOpcionDto> TiposAsignaturaCatalogo { get; set; } = new List<TipoAsignaturaOpcionDto>();
+        public List<NivelCarreraOpcionDto> NivelesCatalogo { get; set; } = new List<NivelCarreraOpcionDto>();
     }
 
     public class RdaOficialPeaItemDto
@@ -251,9 +271,29 @@ namespace dosier_application.Curriculum.Dtos
         [Range(0, 500, ErrorMessage = "Los créditos máximos deben estar entre 0 y 500.")]
         public int? CreditosMaximo { get; set; }
 
+        public int? IdModalidad { get; set; }
+
         public bool ActivarComoVigente { get; set; } = true;
 
         public int? IdMallaOrigenClonar { get; set; }
+    }
+
+    public class ActualizarMallaSigafiRequest
+    {
+        [Required(ErrorMessage = "La descripción de la malla curricular es obligatoria.")]
+        [MaxLength(100, ErrorMessage = "La descripción de la malla no puede exceder 100 caracteres.")]
+        public string Descripcion { get; set; } = string.Empty;
+
+        [Range(1, 20, ErrorMessage = "La vigencia de la malla debe estar entre 1 y 20.")]
+        public int? Vigencia { get; set; }
+
+        [Range(0, 500, ErrorMessage = "Los créditos mínimos deben estar entre 0 y 500.")]
+        public int? CreditosMinimo { get; set; }
+
+        [Range(0, 500, ErrorMessage = "Los créditos máximos deben estar entre 0 y 500.")]
+        public int? CreditosMaximo { get; set; }
+
+        public int? IdModalidad { get; set; }
     }
 
     public class NivelCarreraOpcionDto

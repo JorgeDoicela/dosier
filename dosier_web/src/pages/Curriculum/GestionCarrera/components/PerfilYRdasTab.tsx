@@ -369,6 +369,19 @@ export const PerfilYRdasTab: React.FC<PerfilYRdasTabProps> = ({ resumen, onRefre
     const activeDragItem = activeDragIndex !== -1 ? orderedResultados[activeDragIndex] : null;
     const disableDrag = editingRdaId !== null || creatingRda || reordering;
 
+    if (!resumen.id_malla || resumen.id_malla <= 0) {
+        return (
+            <div className="bento-card static p-8 text-center space-y-2">
+                <p className="text-sm font-medium text-text-main">
+                    Esta carrera aún no tiene una malla curricular registrada
+                </p>
+                <p className="text-xs text-text-dim max-w-md mx-auto">
+                    Para definir el perfil de egreso y los resultados de aprendizaje de la carrera, primero cree una malla curricular desde el botón «Nueva malla».
+                </p>
+            </div>
+        );
+    }
+
     return (
         <div className="space-y-6">
             {/* Bloque 1: Perfil de Egreso Oficial (Solo lectura por defecto, edición inline) */}
