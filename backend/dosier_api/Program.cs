@@ -30,6 +30,7 @@ using Microsoft.AspNetCore.Identity;
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddMemoryCache();
+builder.Services.AddHealthChecks();
 
 // 1. Configurar CORS dinámico (Para React, SignalR, móvil, red local y producción)
 var frontendUrl = builder.Configuration["FrontendUrl"] ?? builder.Configuration["App:FrontendUrl"] ?? builder.Configuration["Email:FrontendUrl"];
@@ -113,7 +114,7 @@ if (string.IsNullOrWhiteSpace(secret))
 }
 if (string.IsNullOrWhiteSpace(secret))
 {
-    secret = "DOSIER_JWT_zsJpOeYEHWFI8QL0dnTxolGUMywNPZB9V512Da3C7biXrtgf";
+    throw new InvalidOperationException("La clave JWT no está configurada. Defina JWTSettings:Secret o Jwt:Secret en la configuración del entorno.");
 }
 var key = Encoding.UTF8.GetBytes(secret);
 
@@ -431,6 +432,7 @@ using (var scope = app.Services.CreateScope())
     app.MapHub<CollaborationHub>("/hubs/collaboration");
     app.MapHub<dosier_infrastructure.Common.Notifications.Hubs.NotificationHub>("/hubs/notifications");
 
+    app.MapHealthChecks("/health/live").AllowAnonymous();
     app.MapGet("/api/ping", () => Results.Ok(new { status = "healthy", timestamp = DateTime.UtcNow }));
 
 app.Run();

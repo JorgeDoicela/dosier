@@ -15,16 +15,16 @@ export default defineConfig({
         css: false,
         coverage: {
             provider: 'v8',
-            reporter: ['text', 'json', 'html'],
+            reporter: ['text', 'lcov', 'cobertura'],
             include: [
-                'src/hooks/**/*.ts',
-                'src/api/**/*.ts',
-                'src/utils/**/*.ts',
-                'src/pages/**/hooks/**/*.ts',
+                'src/**/*.{ts,tsx}',
             ],
             exclude: [
                 'src/test/**',
                 'src/**/*.d.ts',
+                'src/**/*.test.{ts,tsx}',
+                'src/**/*.spec.{ts,tsx}',
+                'src/**/__tests__/**',
             ],
         },
     },

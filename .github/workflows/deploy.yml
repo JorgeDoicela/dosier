@@ -6,7 +6,7 @@ on:
       - main
     paths:
       - 'backend/**'
-      - 'dosier_web/**'
+      - 'web/**'
       - 'scripts/base_datos/**'
       - 'docker-compose.yml'
       - '.github/workflows/deploy.yml'
@@ -92,7 +92,7 @@ jobs:
               - 'docker-compose.yml'
               - '.github/workflows/deploy.yml'
             frontend:
-              - 'dosier_web/**'
+              - 'web/**'
               - 'docker-compose.yml'
               - '.github/workflows/deploy.yml'
             database:
@@ -143,21 +143,21 @@ jobs:
         with:
           node-version: 22
           cache: 'npm'
-          cache-dependency-path: dosier_web/package.json
+          cache-dependency-path: web/package.json
 
       - name: Instalar Dependencias
         run: |
-          cd dosier_web
+          cd web
           npm install
 
       - name: Ejecutar Pruebas Unitarias Vitest
         run: |
-          cd dosier_web
+          cd web
           npm run test:run
 
       - name: Compilar Frontend para Produccion
         run: |
-          cd dosier_web
+          cd web
           npm run build
 
   # =========================================================================
@@ -240,8 +240,8 @@ jobs:
       - name: Compilar y Publicar Imagen Frontend
         uses: docker/build-push-action@v5
         with:
-          context: ./dosier_web
-          file: ./dosier_web/Dockerfile
+          context: ./web
+          file: ./web/Dockerfile
           push: true
           build-args: |
             VITE_MICROSOFT_CLIENT_ID=${{ secrets.MICROSOFT_CLIENT_ID || vars.VITE_MICROSOFT_CLIENT_ID }}
