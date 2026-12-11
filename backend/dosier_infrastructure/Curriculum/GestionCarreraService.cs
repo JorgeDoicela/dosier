@@ -1435,7 +1435,20 @@ namespace dosier_infrastructure.Curriculum
             var carrerasInst = await GetCarrerasInstitucionalesAsync(incluirInactivas: true);
             var carrerasMap = carrerasInst.ToDictionary(c => c.IdCarrera, c => c.Nombre);
 
-            var vigentesPeriodo = await ResolverAutoridadesVigentesAsync(idPeriodo);
+            var periodoActivo = await ResolverIdPeriodoActivoAsync();
+            var targetPeriodo = string.IsNullOrWhiteSpace(idPeriodo) ? periodoActivo : idPeriodo.Trim();
+            var esPeriodoActivo = string.Equals(targetPeriodo, periodoActivo, StringComparison.OrdinalIgnoreCase);
+
+            // Alinear con la regla SoD de DesignarAutoridadPeriodoAsync:
+            // solo considerar cargos explícitos activos del período consultado (o base general si es período activo),
+            // evitando falsos bloqueos de segregación de funciones por designaciones heredadas de otros períodos.
+            var vigentesPeriodo = await _context.DocAutoridadesCurriculares
+                .AsNoTracking()
+                .Where(a => a.EsActivo &&
+                            (a.IdPeriodo == targetPeriodo || (esPeriodoActivo && a.IdPeriodo == null)))
+                .OrderByDescending(a => a.FechaDesignacion)
+                .ThenByDescending(a => a.IdAutoridad)
+                .ToListAsync();
             foreach (var d in vigentesPeriodo)
             {
                 var key = d.IdSigafi?.Trim() ?? string.Empty;
@@ -1556,6 +1569,13 @@ namespace dosier_infrastructure.Curriculum
                 })
                 .ToList();
 
+            var vicerrectorSlot = MapSlot("VICERRECTOR");
+            var coordAcadSlot = MapSlot("COORD_ACADEMICO");
+            var totalConfiguradasEfectivas =
+                (vicerrectorSlot != null && !vicerrectorSlot.EsHeredada ? 1 : 0) +
+                (coordAcadSlot != null && !coordAcadSlot.EsHeredada ? 1 : 0) +
+                coordinadoresCarrera.Count(c => c.Autoridad != null && !c.Autoridad.EsHeredada);
+
             return new AutoridadesPeriodoResumenDto
             {
                 IdPeriodo = targetPeriodo,
@@ -1563,10 +1583,10 @@ namespace dosier_infrastructure.Curriculum
                     ? periodoDb.Detalle.Trim()
                     : targetPeriodo,
                 EsPeriodoActivo = string.Equals(targetPeriodo, periodoActivo, StringComparison.OrdinalIgnoreCase),
-                TieneConfiguracionPropia = explicitasPeriodo.Any(),
-                TotalConfiguradasPeriodo = explicitasPeriodo.Count,
-                Vicerrector = MapSlot("VICERRECTOR"),
-                CoordinadorAcademico = MapSlot("COORD_ACADEMICO"),
+                TieneConfiguracionPropia = totalConfiguradasEfectivas > 0,
+                TotalConfiguradasPeriodo = totalConfiguradasEfectivas,
+                Vicerrector = vicerrectorSlot,
+                CoordinadorAcademico = coordAcadSlot,
                 CoordinadoresCarrera = coordinadoresCarrera
             };
         }
@@ -1987,11 +2007,25 @@ namespace dosier_infrastructure.Curriculum
 
                     int copiadas = 0;
                     int omitidas = 0;
+                    int omitidasPorSoD = 0;
                     var slotsSincronizar = new List<(string Cargo, int? IdCarrera, string IdSigafi, string Nombre, List<string> Anteriores)>();
+
+                    // Mapa vivo de cargos activos en el período destino para preservar Segregación de Funciones (SoD)
+                    // durante la clonación (tanto frente a cargos preexistentes en destino como entre slots del origen).
+                    var activosVivosDestino = existentesDestino
+                        .Where(a => a.EsActivo)
+                        .Select(a => new
+                        {
+                            Cargo = NormalizarCargoAutoridad(a.CargoCurricular),
+                            a.IdCarrera,
+                            IdSigafi = a.IdSigafi?.Trim() ?? string.Empty
+                        })
+                        .ToList();
 
                     foreach (var src in slotsOrigen)
                     {
                         var cargoNorm = NormalizarCargoAutoridad(src.CargoCurricular);
+                        var srcSigafi = src.IdSigafi?.Trim() ?? string.Empty;
 
                         // Omitir coordinadores de carreras inactivas o eliminadas
                         if (cargoNorm == "COORD_CARRERA" &&
@@ -2002,7 +2036,7 @@ namespace dosier_infrastructure.Curriculum
                         }
 
                         // Omitir funcionarios/docentes inactivos en SIGAFI
-                        if (!EsPersonaVigente(src.IdSigafi))
+                        if (string.IsNullOrWhiteSpace(srcSigafi) || !EsPersonaVigente(srcSigafi))
                         {
                             omitidas++;
                             continue;
@@ -2024,6 +2058,19 @@ namespace dosier_infrastructure.Curriculum
                             continue;
                         }
 
+                        // Validar Segregación de Funciones (SoD): impedir que la misma persona acumule cargos
+                        // incompatibles en el período destino (excluyendo únicamente el slot actual que se reemplaza).
+                        var tieneConflictoSoD = activosVivosDestino.Any(a =>
+                            string.Equals(a.IdSigafi, srcSigafi, StringComparison.OrdinalIgnoreCase) &&
+                            a.Cargo != cargoNorm);
+
+                        if (tieneConflictoSoD)
+                        {
+                            omitidas++;
+                            omitidasPorSoD++;
+                            continue;
+                        }
+
                         var titularPrevio = vigentesDestinoPrevios.FirstOrDefault(a =>
                             NormalizarCargoAutoridad(a.CargoCurricular) == cargoNorm &&
                             (cargoNorm != "COORD_CARRERA" || a.IdCarrera == src.IdCarrera));
@@ -2031,7 +2078,7 @@ namespace dosier_infrastructure.Curriculum
                         var sigafisPrev = activosEnSlot
                             .Select(a => a.IdSigafi)
                             .Concat(titularPrevio != null ? new[] { titularPrevio.IdSigafi } : Array.Empty<string>())
-                            .Where(s => !string.IsNullOrWhiteSpace(s) && !string.Equals(s!.Trim(), src.IdSigafi.Trim(), StringComparison.OrdinalIgnoreCase))
+                            .Where(s => !string.IsNullOrWhiteSpace(s) && !string.Equals(s!.Trim(), srcSigafi, StringComparison.OrdinalIgnoreCase))
                             .Select(s => s!.Trim())
                             .Distinct(StringComparer.OrdinalIgnoreCase)
                             .ToList();
@@ -2045,7 +2092,7 @@ namespace dosier_infrastructure.Curriculum
                             string.Equals(a.IdPeriodo, destino, StringComparison.OrdinalIgnoreCase) &&
                             NormalizarCargoAutoridad(a.CargoCurricular) == cargoNorm &&
                             a.IdCarrera == src.IdCarrera &&
-                            string.Equals(a.IdSigafi?.Trim(), src.IdSigafi.Trim(), StringComparison.OrdinalIgnoreCase));
+                            string.Equals(a.IdSigafi?.Trim(), srcSigafi, StringComparison.OrdinalIgnoreCase));
 
                         if (registroReutilizable != null)
                         {
@@ -2058,7 +2105,7 @@ namespace dosier_infrastructure.Curriculum
                             _context.DocAutoridadesCurriculares.Add(new DocAutoridadCurricular
                             {
                                 Uuid = Guid.NewGuid().ToString(),
-                                IdSigafi = src.IdSigafi.Trim(),
+                                IdSigafi = srcSigafi,
                                 NombreCompleto = src.NombreCompleto,
                                 CargoCurricular = cargoNorm,
                                 IdCarrera = src.IdCarrera,
@@ -2069,8 +2116,11 @@ namespace dosier_infrastructure.Curriculum
                             });
                         }
 
+                        activosVivosDestino.RemoveAll(a => a.Cargo == cargoNorm && a.IdCarrera == src.IdCarrera);
+                        activosVivosDestino.Add(new { Cargo = cargoNorm, src.IdCarrera, IdSigafi = srcSigafi });
+
                         copiadas++;
-                        slotsSincronizar.Add((cargoNorm, src.IdCarrera, src.IdSigafi.Trim(), src.NombreCompleto, sigafisPrev));
+                        slotsSincronizar.Add((cargoNorm, src.IdCarrera, srcSigafi, src.NombreCompleto, sigafisPrev));
                     }
 
                     await _context.SaveChangesAsync();
@@ -2116,6 +2166,7 @@ namespace dosier_infrastructure.Curriculum
                             id_periodo_destino = destino,
                             total_copiadas = copiadas,
                             total_omitidas = omitidas,
+                            omitidas_por_sod = omitidasPorSoD,
                             sincronizo_rbac = destinoEsActivo && copiadas > 0
                         }),
                         Fecha = DateTime.UtcNow
