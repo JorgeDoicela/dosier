@@ -1,0 +1,619 @@
+# Pipeline de la plantilla ISTPET: .NET (Clean Architecture) + Angular, despliegue a IIS con MySQL 5.7.
+#
+# Es el MISMO flujo que desplegó VITA a producción (2026-11-12). Al incorporar una app solo se cambian las variables del
+# bloque "Cámbialos al incorporar una app" (y, si hace falta, los ganchos WEB_*). El resto NO se toca: si algo no encaja,
+# se corrige aquí, en la plantilla, para todas las apps (docs/incorporar-una-app.md).
+#
+# Las reglas de Git Flow NO se copian aquí: se incluyen desde istpet/demos/plantillas.
+#
+# Flujo: develop + main.
+#   push a develop                 -> desplegar al entorno DESARROLLO (automático)
+#   push a main (release/hotfix)   -> desplegar al entorno STAGING    (automático) y, si sale bien, crear el tag vX.Y.Z
+#   tag vX.Y.Z                     -> pruebas, archivar el paquete y desplegar a PRODUCCIÓN (automático)
+# MySQL legacy queda fuera de las migraciones. PostgreSQL requiere activación explícita por proyecto y entorno.
+# Ver docs/despliegue.md. Los jobs de despliegue solo existen si la variable de CI DEPLOY_HOST está definida.
+include:
+  - project: istpet/demos/plantillas
+    ref: main
+    file:
+      - /ci/gitflow.yml
+      - /ci/gitleaks.yml
+
+# El workflow compartido solo crea pipeline para MR, la rama por defecto y tags: se añade develop.
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH == "develop"
+    - if: $CI_COMMIT_TAG
+
+# Runners (docs/infraestructura.md):
+#   "ci"  -> validar, gitleaks, pruebas y auditoría. Runner #13 (WEB-ISTPET-ANTHONY, 192.168.7.212), que NO tiene "iis".
+#            Si el runner #6 también lleva "ci", la .50 puede hacer este trabajo cuando la .212 está apagada.
+#   "iis" -> los paquetes (paquete:*: lo que llega a los servidores se arma en un equipo de confianza) y los jobs que
+#            despliegan, etiquetan o publican (claves SSH y TAG_TOKEN). Runner #6 (WEB-ISTPET, 192.168.7.50), el único
+#            equipo desde el que el cortafuegos de la .10 admite SSH. paquete:* solo corre en develop, main y tags v*.
+# Un job solo corre en un runner que tenga TODAS sus etiquetas: un job "iis" nunca cae en el #13.
+# El runner del servidor k3s ("k3s") NO se usa: se queda sin memoria con `ng test`.
+default:
+  tags: [ci]
+
+stages:
+  - validar
+  - test
+  - paquete
+  - desplegar
+
+variables:
+  # --- Cámbialos al incorporar una app (todo lo demás, no) ---------------------------------------------------------
+  # Sufijo REAL de las carpetas de producción: C:\inetpub\wwwroot\app<APP_NOMBRE> y api<APP_NOMBRE> (y las URL
+  # /app<APP_NOMBRE>, /api<APP_NOMBRE>). Debe coincidir con lo que ya existe para actualizar ESE sitio y no crear otro.
+  GITFLOW_RAMA_INTEGRACION: "develop"
+  APP_NOMBRE: "Dosier"
+  API_DLL: "dosier_api.dll"                     # DLL de arranque de la API (la que da el nombre al proyecto Api)
+  SOLUCION: "backend/dosier.sln"                # solución .NET
+  ARRANQUE: "backend/dosier_api"                # carpeta del proyecto Api (dotnet publish)
+  WEB_DIR: "web"                                # carpeta de la SPA (package.json)
+  WEB_NECESITA_CHROME: "false"                  # "true" si las pruebas usan Karma (instala Chromium en el job)
+  WEB_ARGS_PRUEBAS: ""                          # p. ej. "--browsers=ChromeHeadlessCI" con Karma
+  WEB_ANTES_DE_PROBAR: ""                       # comando antes de probar (p. ej. copiar environment.example.ts)
+  WEB_ANTES_DE_EMPAQUETAR: 'echo "VITE_API_BASE_URL=/api${APP_NOMBRE}/api" > .env.production' # comando antes de compilar para IIS
+  # SPA que no es Angular (p. ej. React + Vite; ver docs/incorporar-una-app.md). Vacias = comportamiento Angular.
+  WEB_COMANDO_PRUEBAS: "npm run test:run"       # vacio: test:ci si existe, si no `test -- --watch=false`. Vite: "npm run test:run"
+  WEB_COMANDO_BUILD: 'npx vite build --base /app${APP_NOMBRE}/' # vacio: ng build --base-href /app<APP_NOMBRE>/. Vite: 'npx vite build --base /app${APP_NOMBRE}/'
+  WEB_SALIDA: "dist"                            # carpeta con index.html tras compilar. Vite: "dist"
+  ESCRIBIR_CONFIG_SPA: "false"                  # "true" si la SPA lee config.json al iniciar (la plantilla de ejemplo)
+  # -------------------------------------------------------------------------------------------------------------------
+  MIGRACIONES_BD: "ninguna"                     # postgres para proyectos EF Core con Npgsql
+  POSTGRES_IMAGE: "postgres:16"                 # al incorporar la app, igualar la versión mayor del destino
+  EF_VERSION: "9.0.11"                          # igualar la versión de EF Core de la aplicación
+  BACKEND_DIR: "backend"
+  CI_SELECTIVO: "false"                         # false porque el repo conserva .github/ y .agents/
+  DOTNET_IMAGE: "mcr.microsoft.com/dotnet/sdk:8.0"
+  NODE_IMAGE: "node:24-bookworm-slim"
+  MYSQL_IMAGE: "mysql:5.7"                      # misma versión mayor que la .11 (5.7.11)
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "true"
+  NUGET_PACKAGES: "$CI_PROJECT_DIR/.nuget/packages"
+  NPM_CONFIG_CACHE: "$CI_PROJECT_DIR/.npm"
+  PNPM_STORE_DIR: "$CI_PROJECT_DIR/.pnpm-store"
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+  # SonarQube (job sonarqube): clave del proyecto en el servidor y si el gate bloquea los MR hacia main.
+  SONAR_PROJECT_KEY: "$CI_PROJECT_PATH_SLUG"
+  SONAR_BLOQUEA: "true"
+
+.dotnet:
+  image: $DOTNET_IMAGE
+  interruptible: true
+  cache:
+    key: "nuget-${APP_NOMBRE}"
+    paths:
+      - .nuget/packages
+
+# Instala las dependencias de la SPA con el gestor que indique el lockfile: pnpm-lock.yaml -> pnpm; si no, npm ci.
+.node:
+  image: $NODE_IMAGE
+  interruptible: true
+  variables:
+    # Sin esto Node se queda con ~500 MB de heap dentro del contenedor y `ng test` puede morir con
+    # "JavaScript heap out of memory" cuando el runner está cargado (pipeline 425 de VITA). Intermitente.
+    NODE_OPTIONS: "--max-old-space-size=1536"
+    CHROME_BIN: /usr/bin/chromium
+  cache:
+    key: "node-${APP_NOMBRE}"
+    paths:
+      - .npm/
+      - .pnpm-store/
+  before_script:
+    - if [ "$WEB_NECESITA_CHROME" = "true" ]; then apt-get update -qq && apt-get install -y -qq --no-install-recommends chromium >/dev/null; fi
+    - cd "$WEB_DIR"
+    - |
+      if [ -f pnpm-lock.yaml ]; then
+        GESTOR=pnpm; corepack enable; pnpm install --frozen-lockfile
+      else
+        GESTOR=npm; npm ci --no-audit --no-fund
+      fi
+
+# ---------------------------------------------------------------------------
+# Destino de los merge requests (develop + main). Copiado de gestion-negocios.
+# ---------------------------------------------------------------------------
+# Destino permitido para cada merge request. gitflow:rama, de la plantilla,
+# solo obliga a que hotfix y release apunten a main; no impide que una rama de
+# trabajo apunte a main. Este job cierra ese hueco para el flujo con develop.
+# Solo bloquea de verdad con "Pipelines must succeed" activado en el proyecto.
+# El pipeline de un MR usa el .gitlab-ci.yml de la rama ORIGEN: develop tiene
+# que resincronizarse con main tras cada release y hotfix.
+gitflow:destino:
+  image: $GITFLOW_IMAGE
+  stage: validar
+  interruptible: true
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  script:
+    - |
+      set -eu
+      origen="$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME"
+      destino="$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+      echo "origen:  $origen"
+      echo "destino: $destino"
+      case "$destino" in
+        "$CI_DEFAULT_BRANCH")
+          case "$origen" in
+            release/*|hotfix/*) ;;
+            develop)
+              echo "ERROR: develop no se mergea directo a '$CI_DEFAULT_BRANCH'."
+              echo "Corta una rama release/<mayor>.<menor> desde develop."
+              exit 1
+              ;;
+            *)
+              echo "ERROR: a '$CI_DEFAULT_BRANCH' solo entran release/* y hotfix/*."
+              echo "Cambia el destino del MR a 'develop'."
+              exit 1
+              ;;
+          esac
+          ;;
+        develop)
+          case "$origen" in
+            feature/*|bugfix/*|chore/*) ;;
+            *)
+              echo "ERROR: a develop solo entran feature/*, bugfix/* y chore/*."
+              exit 1
+              ;;
+          esac
+          ;;
+        *)
+          echo "ERROR: un MR solo puede apuntar a develop o a '$CI_DEFAULT_BRANCH', no a '$destino'."
+          exit 1
+          ;;
+      esac
+      case "$origen" in
+        bugfix/*|hotfix/*)
+          prueba=$(printf '%s\n' "$CI_MERGE_REQUEST_DESCRIPTION" | sed -n 's/^Prueba de regresión:[[:space:]]*//p' | tr -d '\r')
+          case "/$prueba/" in
+            *"/../"*|*"//"*) echo "Indica la ruta relativa de la prueba de regresión en el MR"; exit 1 ;;
+          esac
+          case "$prueba" in
+            *Tests.cs|*/tests/*.cs|*.spec.ts|*.test.ts|*.spec.tsx|*.test.tsx|*.spec.js|*.test.js|*.spec.jsx|*.test.jsx)
+              test -f "$prueba" || { echo "El archivo de prueba indicado en el MR no existe"; exit 1; } ;;
+            *) echo "Completa la línea 'Prueba de regresión: ruta/al/test' en el MR"; exit 1 ;;
+          esac
+          ;;
+      esac
+      echo "OK: $origen puede entrar en $destino."
+
+# ---------------------------------------------------------------------------
+# Pruebas. Las del backend usan InMemory/Sqlite y, si la app las tiene, las de integración contra el MySQL 5.7 REAL
+# del servicio efímero (variable PLANTILLA_TEST_MYSQL; sin ella, esas pruebas se OMITEN, no pasan).
+# ---------------------------------------------------------------------------
+# En un MR a develop se eligen los jobs por rutas. Las ramas, tags y MR a main prueban todo.
+.reglas-api:
+  rules: &reglas_api
+    - if: '$CI_PIPELINE_SOURCE != "merge_request_event" || $CI_MERGE_REQUEST_TARGET_BRANCH_NAME != "develop" || $CI_SELECTIVO != "true"'
+    - changes:
+        paths: &rutas_api
+          - "$BACKEND_DIR/**/*"
+          - "openapi/**/*"
+          - "deploy/**/*"
+          - "scripts/**/*"
+          - ".gitlab/**/*"
+          - "*"
+.reglas-web:
+  rules: &reglas_web
+    - if: '$CI_PIPELINE_SOURCE != "merge_request_event" || $CI_MERGE_REQUEST_TARGET_BRANCH_NAME != "develop" || $CI_SELECTIVO != "true"'
+    - changes:
+        paths: *rutas_api
+    - changes:
+        - "$WEB_DIR/**/*"
+
+test:api:
+  rules: *reglas_api
+  extends: .dotnet
+  stage: test
+  services:
+    - name: $MYSQL_IMAGE
+      alias: mysql
+      command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+  variables:
+    MYSQL_ROOT_PASSWORD: "ci-efimero-solo-pruebas"          # solo de este servicio efímero
+    # Host "mysql" = nombre del servicio (executor Docker del runner ci).
+    PLANTILLA_TEST_MYSQL: "Server=mysql;Port=3306;User=root;Password=ci-efimero-solo-pruebas;SslMode=None;"
+  script:
+    - dotnet restore $SOLUCION
+    - dotnet build $SOLUCION --configuration Release --no-restore -p:GenerarClienteAngular=false
+    # Espera al servidor: con TCP abierto, mysqld ya terminó su arranque inicial.
+    - for i in $(seq 1 45); do (echo > /dev/tcp/mysql/3306) 2>/dev/null && break; sleep 2; done
+    - |
+      dotnet test $SOLUCION \
+        --configuration Release \
+        --no-build \
+        --logger "trx;LogFileName=resultados.trx" \
+        --collect:"XPlat Code Coverage" \
+        --results-directory TestResults
+    # Falla si hay paquetes NuGet con vulnerabilidades conocidas (directos o transitivos).
+    - |
+      dotnet list $SOLUCION package --vulnerable --include-transitive 2>&1 | tee vulnerables.txt
+      if grep -q "has the following vulnerable packages" vulnerables.txt; then echo "ERROR: hay paquetes vulnerables."; exit 1; fi
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - TestResults/
+      - vulnerables.txt
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: TestResults/**/coverage.cobertura.xml
+
+test:web:
+  rules: *reglas_web
+  extends: .node
+  stage: test
+  script:
+    - '[ -z "$WEB_ANTES_DE_PROBAR" ] || eval "$WEB_ANTES_DE_PROBAR"'
+    - |
+      if [ -n "$WEB_COMANDO_PRUEBAS" ]; then
+        eval "$WEB_COMANDO_PRUEBAS"
+      elif grep -q '"test:ci"' package.json; then
+        $GESTOR run test:ci
+      else
+        $GESTOR test -- --watch=false $WEB_ARGS_PRUEBAS
+      fi
+
+  artifacts:
+    paths:
+      - "$WEB_DIR/coverage/**/cobertura*.xml"
+      - "$WEB_DIR/coverage/**/lcov.info"   # cobertura de la SPA para el job sonarqube
+    expire_in: 1 day
+
+cobertura:cambios:
+  stage: test
+  image: python:3.12-bookworm
+  variables:
+    GIT_DEPTH: "0"
+  needs:
+    - { job: "test:api", optional: true }
+    - { job: "test:web", optional: true }
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+  script:
+    - python3 -m pip install --disable-pip-version-check coverage==7.10.7
+    - python3 -m coverage run -m unittest discover -s scripts/tests
+    - python3 -m coverage xml
+    - if [ "$CI_PIPELINE_SOURCE" = "merge_request_event" ]; then python3 scripts/cobertura-cambios.py; fi
+  artifacts:
+    paths: [cobertura-python.xml]
+    expire_in: 7 days
+
+migraciones:postgres:
+  extends: .dotnet
+  stage: test
+  services:
+    - name: $POSTGRES_IMAGE
+      alias: pg-ci
+  variables:
+    POSTGRES_DB: plantilla_ci
+    POSTGRES_USER: plantilla_ci
+    POSTGRES_PASSWORD: solo-ci-efimero
+  rules:
+    - if: '$MIGRACIONES_BD == "postgres"'
+  script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends postgresql-client jq
+    - bash scripts/validar-migraciones-postgres.sh
+  artifacts:
+    paths: [migraciones-ci.sql]
+    expire_in: 7 days
+
+# Los avisos altos y críticos de npm/pnpm pueden no tener corrección dentro de la serie del framework instalado (la
+# solución suele ser actualizar Angular). No bloquea el pipeline: el resultado queda en el log y en el artefacto, y la
+# actualización se lleva como issue.
+audit:web:
+  rules: *reglas_web
+  extends: .node
+  stage: test
+  allow_failure: true
+  script:
+    - $GESTOR audit --audit-level=high 2>&1 | tee "$CI_PROJECT_DIR/web-audit.txt"
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - web-audit.txt
+
+# ---------------------------------------------------------------------------
+# Calidad de código: SonarQube Community Build propio (Desktop-1, 192.168.7.227). Probado en VITA (issue #26, MR !22).
+# ---------------------------------------------------------------------------
+# - MR hacia main (release/*, hotfix/*): espera el quality gate. Si no pasa, el pipeline queda en rojo y el MR no se
+#   mergea. Para no bloquear mientras se ajusta el gate: SONAR_BLOQUEA = "false".
+# - develop: job MANUAL y no bloqueante, para lanzar un análisis cuando se quiera.
+# - No corre en main ni en tags: no retrasa staging ni producción.
+# Analiza el C# y también el TypeScript de la SPA. El gate (Sonar way) solo evalúa el CÓDIGO NUEVO (últimos 30 días):
+# la deuda anterior se ve en el panel pero no bloquea. Las pruebas de integración se omiten aquí (sin servicio MySQL):
+# la cobertura que se envía es la de las unitarias.
+# Community analiza una sola rama por proyecto: los análisis de MR quedan en el mismo histórico y no comenta el MR.
+# Variables de grupo istpet: SONAR_HOST_URL y SONAR_TOKEN (usuario ci-gitlab; nunca en el repositorio).
+sonarqube:
+  extends: .dotnet
+  stage: test
+  needs:
+    - "cobertura:cambios"
+    - { job: "test:web", optional: true }   # lcov.info: sin él, Sonar cuenta la SPA con 0 % de cobertura
+  resource_group: sonarqube           # un análisis a la vez: dos MR no se pisan el histórico
+  variables:
+    GIT_DEPTH: "0"                    # historial completo: blame y detección de código nuevo
+    SONAR_USER_HOME: "$CI_PROJECT_DIR/.sonar"
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == $CI_DEFAULT_BRANCH && $SONAR_BLOQUEA == "false"
+      allow_failure: true
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH == "develop"
+      when: manual
+      allow_failure: true
+  script:
+    - |
+      set -eu
+      : "${SONAR_HOST_URL:?Falta la variable de grupo SONAR_HOST_URL}"
+      : "${SONAR_TOKEN:?Falta la variable de grupo SONAR_TOKEN}"
+      # El escáner (12.x) descarga su propio Java desde el servidor SonarQube: no hace falta instalarlo (pipeline 1319).
+      dotnet tool install --global dotnet-sonarscanner
+      export PATH="$PATH:$HOME/.dotnet/tools"
+    - |
+      dotnet sonarscanner begin \
+        /k:"$SONAR_PROJECT_KEY" \
+        /n:"$CI_PROJECT_PATH" \
+        /d:sonar.host.url="$SONAR_HOST_URL" \
+        /d:sonar.token="$SONAR_TOKEN" \
+        /d:sonar.qualitygate.wait=true \
+        /d:sonar.qualitygate.timeout=600 \
+        /d:sonar.python.coverage.reportPaths="cobertura-python.xml" \
+        /d:sonar.python.version="3.12" \
+        /d:sonar.test.inclusions="scripts/tests/test_*.py" \
+        /d:sonar.cs.opencover.reportsPaths="TestResults/**/coverage.opencover.xml" \
+        /d:sonar.javascript.lcov.reportPaths="$WEB_DIR/coverage/**/lcov.info" \
+        /d:sonar.exclusions="**/Migrations/**,**/node_modules/**,**/wwwroot/lib/**"
+    - dotnet build $SOLUCION --configuration Release --no-incremental -p:GenerarClienteAngular=false
+    - |
+      dotnet test $SOLUCION \
+        --configuration Release \
+        --no-build \
+        --collect:"XPlat Code Coverage" \
+        --results-directory TestResults \
+        -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
+    - dotnet sonarscanner end /d:sonar.token="$SONAR_TOKEN"
+
+# ---------------------------------------------------------------------------
+# Paquete: la API y la SPA son iguales para todos los entornos (se compilan una vez). Los tres entornos usan los MISMOS
+# nombres (/app<APP>, /api<APP>) y se distinguen por el SITIO (host o puerto), no por la ruta.
+# ---------------------------------------------------------------------------
+paquete:api:
+  extends: .dotnet
+  tags: [iis]                         # lo que se despliega se arma en WEB-ISTPET (ver arriba)
+  stage: paquete
+  rules:
+    - if: $CI_COMMIT_BRANCH == "develop"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+  script:
+    - dotnet publish "$ARRANQUE" --configuration Release --output paquete/api -p:GenerarClienteAngular=false
+  artifacts:
+    expire_in: 7 days
+    paths:
+      - paquete/api/
+
+# La SPA debe llamar a la API con una URL RELATIVA (/api<APP>/api): o la lee de config.json al iniciar
+# (ESCRIBIR_CONFIG_SPA="true", la plantilla de ejemplo) o se compila en environment.ts con WEB_ANTES_DE_EMPAQUETAR
+# (apps heredadas; ejemplo en docs/incorporar-una-app.md). Así el paquete es idéntico en los tres entornos.
+paquete:web:
+  extends: .node
+  tags: [iis]                         # lo que se despliega se arma en WEB-ISTPET (ver arriba)
+  stage: paquete
+  rules:
+    - if: $CI_COMMIT_BRANCH == "develop"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+  script:
+    - '[ -z "$WEB_ANTES_DE_EMPAQUETAR" ] || eval "$WEB_ANTES_DE_EMPAQUETAR"'
+    - |
+      if [ -n "$WEB_COMANDO_BUILD" ]; then
+        eval "$WEB_COMANDO_BUILD"
+      elif [ "$GESTOR" = "pnpm" ]; then
+        pnpm exec ng build --configuration production --base-href "/app${APP_NOMBRE}/"
+      else
+        npx ng build --configuration production --base-href "/app${APP_NOMBRE}/"
+      fi
+    - mkdir -p "$CI_PROJECT_DIR/paquete/app"
+    - |
+      # WEB_SALIDA puede llevar comodines (dist/*/browser): sin comillas a proposito. Debe quedar UNA carpeta con index.html.
+      set -- $WEB_SALIDA
+      if [ "$#" -ne 1 ] || [ ! -f "$1/index.html" ]; then
+        echo "ERROR: WEB_SALIDA='$WEB_SALIDA' no corresponde a una sola carpeta con index.html tras compilar."; exit 1
+      fi
+      cp -r "$1/." "$CI_PROJECT_DIR/paquete/app/"
+    - cp "$CI_PROJECT_DIR/deploy/iis/web.config.app" "$CI_PROJECT_DIR/paquete/app/web.config"
+  artifacts:
+    expire_in: 7 days
+    paths:
+      - paquete/app/
+
+# ---------------------------------------------------------------------------
+# Despliegue a IIS por SSH con el usuario de despliegue (sin administrador).
+# Develop y staging corren en WEB-ISTPET (sitios IIS distintos); producción en la .10.
+# Variables de CI con alcance por entorno (Settings > CI/CD > Variables; los nombres de entorno son
+# desarrollo, staging y produccion):
+#   DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY (tipo File, protegida), DEPLOY_HOST_KEY (clave PÚBLICA del servidor)
+#   DEPLOY_PORT (opcional; puerto SSH, por defecto 22. Producción en la .10 usa 2422)
+# Las rutas y URLs de abajo no son secretas: se ajustan aquí si cambian los sitios (docs/runbook-entornos.md).
+# ---------------------------------------------------------------------------
+.desplegar:
+  tags: [iis]                         # solo el runner de WEB-ISTPET (ver arriba)
+  stage: desplegar
+  image: alpine:3.20
+  resource_group: $ENTORNO
+  before_script:
+    - apk add --no-cache openssh-client zip
+    - install -d -m 700 ~/.ssh
+    - cp "$DEPLOY_SSH_KEY" ~/.ssh/deploy
+    - chmod 600 ~/.ssh/deploy
+    - |
+      # Puerto SSH opcional (DEPLOY_PORT; por defecto 22). OpenSSH registra los puertos distintos de 22 como [host]:puerto.
+      PUERTO="${DEPLOY_PORT:-22}"
+      if [ "$PUERTO" = "22" ]; then
+        printf '%s %s\n' "$DEPLOY_HOST" "$DEPLOY_HOST_KEY" > ~/.ssh/known_hosts
+      else
+        printf '[%s]:%s %s\n' "$DEPLOY_HOST" "$PUERTO" "$DEPLOY_HOST_KEY" > ~/.ssh/known_hosts
+      fi
+  script:
+    - PROYECTO="${APP_NOMBRE}"
+    # Opciones del script: DESPLEGAR_EXTRA (producción: -SinPurgar) y ESCRIBIR_CONFIG_SPA (SPA que lee config.json al iniciar).
+    - EXTRA="${DESPLEGAR_EXTRA:-}"
+    - if [ "${ESCRIBIR_CONFIG_SPA:-false}" = "true" ]; then EXTRA="$EXTRA -EscribirConfigSpa"; fi
+    - PUERTO="${DEPLOY_PORT:-22}"
+    - TRABAJO="${PROYECTO}-${ENTORNO}"
+    # En produccion el zip lo crea y archiva publicar:production y se despliega ESE MISMO archivo (su SHA-256 es el del
+    # registro). En develop y staging no existe y se arma aqui, como siempre.
+    - '[ -f release.zip ] || (cd paquete && zip -qr ../release.zip api app)'
+    - sha256sum release.zip
+    - SSH_OPTS="-i $HOME/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes"
+    - SSH_CMD="ssh -p $PUERTO $SSH_OPTS"
+    - SCP_CMD="scp -P $PUERTO $SSH_OPTS"
+    - $SCP_CMD release.zip "${DEPLOY_USER}@${DEPLOY_HOST}:C:/despliegue/${TRABAJO}/release.zip"
+    - $SCP_CMD deploy/iis/desplegar.ps1 "${DEPLOY_USER}@${DEPLOY_HOST}:C:/despliegue/${TRABAJO}/desplegar.ps1"
+    - |
+      case "$MIGRACIONES_BD" in
+        ninguna) ;;
+        postgres)
+          apk add --no-cache postgresql-client
+          sh scripts/aplicar-migraciones-postgres.sh
+          ;;
+        *) echo "Valor desconocido en MIGRACIONES_BD" >&2; exit 1 ;;
+      esac
+    - >
+      $SSH_CMD "${DEPLOY_USER}@${DEPLOY_HOST}"
+      "powershell -NoProfile -ExecutionPolicy Bypass -File C:\\despliegue\\${TRABAJO}\\desplegar.ps1
+      -Proyecto ${PROYECTO} -Entorno ${ENTORNO} -Raiz ${SITIO_RAIZ} -UrlBase ${URL_BASE} -ApiDll ${API_DLL}
+      -Zip C:\\despliegue\\${TRABAJO}\\release.zip ${EXTRA}"
+  after_script:
+    - rm -f ~/.ssh/deploy
+
+# Develop: sitio IIS de WEB-ISTPET, http por IP en el puerto 8091 (SITIO_RAIZ y URL_BASE son los del sitio REAL de hoy;
+# una app nueva NO crea otro sitio: se agrega como aplicaciones /app<APP> y /api<APP> dentro de ese sitio).
+desplegar:develop:
+  extends: .desplegar
+  needs:
+    - "paquete:api"
+    - "paquete:web"
+    - "test:api"
+    - "test:web"
+    - { job: "migraciones:postgres", optional: true }
+  variables:
+    ENTORNO: "dev"
+    SITIO_RAIZ: 'C:\inetpub\sitios\vita-dev'
+    URL_BASE: "http://127.0.0.1:8091"
+  environment: { name: desarrollo }
+  rules:
+    - if: $CI_COMMIT_BRANCH == "develop" && $DEPLOY_HOST
+
+# Staging: sitio IIS de WEB-ISTPET, https por DNS interno (certificado de la CA interna). El despliegue comprueba la
+# salud por un enlace http solo-loopback (127.0.0.1:8092), sin depender del certificado. Igual que develop: una app
+# nueva se agrega como aplicaciones dentro de este mismo sitio.
+desplegar:staging:
+  extends: .desplegar
+  needs:
+    - "paquete:api"
+    - "paquete:web"
+    - "test:api"
+    - "test:web"
+    - { job: "migraciones:postgres", optional: true }
+  variables:
+    ENTORNO: "stg"
+    SITIO_RAIZ: 'C:\inetpub\sitios\vita-stg'
+    URL_BASE: "http://127.0.0.1:8092"
+  environment: { name: staging }
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $DEPLOY_HOST
+
+# Etiquetado automático: al entrar a main una release/* o un hotfix/* y desplegarse staging con éxito, se crea el tag
+# anotado vX.Y.Z (versión = primera entrada numérica de CHANGELOG.md) con el token de proyecto TAG_TOKEN (variable protegida
+# y enmascarada; rol Maintainer, ámbito api). Crear el tag con ese token sí dispara el pipeline del tag; con CI_JOB_TOKEN no.
+# Es idempotente: si el tag ya existe no hace nada. Una release/X.Y exige que la versión empiece por X.Y.
+etiquetar:release:
+  tags: [iis]                         # solo el runner de WEB-ISTPET (ver arriba)
+  stage: desplegar
+  image: alpine:3.20
+  needs: ["desplegar:staging"]
+  interruptible: false
+  resource_group: etiquetar
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_TITLE =~ /^Merge branch '(release|hotfix)\// && $TAG_TOKEN
+  script:
+    - apk add --no-cache curl jq
+    - |
+      set -eu
+      CA=deploy/ca/istpet-internal-ca.crt
+      PROY="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}"
+      api() { curl -s --fail --cacert "$CA" --header "PRIVATE-TOKEN: $TAG_TOKEN" "$@"; }
+      # La rama de origen sale del MR fusionado (API), no del titulo del commit, que cualquiera puede escribir.
+      RAMA="$(api "${PROY}/repository/commits/${CI_COMMIT_SHA}/merge_requests" | jq -r --arg d "$CI_DEFAULT_BRANCH" '[.[] | select(.state=="merged" and .target_branch==$d and (.source_branch|test("^(release/[0-9]+\\.[0-9]+|hotfix/[0-9]+-[a-z0-9._-]+)$")))][0].source_branch // empty')"
+      [ -n "$RAMA" ] || { echo "ERROR: el commit ${CI_COMMIT_SHA} no viene de un MR fusionado desde release/* o hotfix/*; no se crea tag."; exit 1; }
+      # sed termina por si mismo ({p;q}): el runner activa pipefail y "sed | head -n 1" moria por SIGPIPE (141) sin mensaje.
+      VERSION="$(sed -n '/^## \[[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\]/{s/^## \[\([^]]*\)\].*/\1/p;q}' CHANGELOG.md)"
+      [ -n "$VERSION" ] || { echo "ERROR: CHANGELOG.md no tiene una entrada '## [X.Y.Z]'."; exit 1; }
+      case "$RAMA" in
+        release/*) PREFIJO="${RAMA#release/}."; case "$VERSION." in "$PREFIJO"*) ;; *) echo "ERROR: la release $RAMA no coincide con la version $VERSION del CHANGELOG."; exit 1;; esac ;;
+      esac
+      TAG="v$VERSION"
+      CODIGO="$(curl -s -o /dev/null -w '%{http_code}' --cacert "$CA" --header "PRIVATE-TOKEN: $TAG_TOKEN" "${PROY}/repository/tags/${TAG}")"
+      if [ "$CODIGO" = "200" ]; then echo "El tag $TAG ya existe; no se crea otro."; exit 0; fi
+      [ "$CODIGO" = "404" ] || { echo "ERROR: no se pudo consultar el tag $TAG (HTTP $CODIGO)."; exit 1; }
+      # La version debe ser mayor que todas las ya etiquetadas (evita reutilizar o retroceder una version).
+      MAYOR="$(api "${PROY}/repository/tags?per_page=100" | jq -r '.[].name' | sed -n 's/^v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/\1/p' | sort -V | tail -n 1)"
+      if [ -n "$MAYOR" ] && [ "$(printf '%s\n%s\n' "$MAYOR" "$VERSION" | sort -V | tail -n 1)" != "$VERSION" ]; then echo "ERROR: la version $VERSION no es mayor que la ultima etiquetada ($MAYOR)."; exit 1; fi
+      api --data-urlencode "tag_name=$TAG" --data-urlencode "ref=$CI_COMMIT_SHA" --data-urlencode "message=Version $VERSION ($RAMA)" "${PROY}/repository/tags" >/dev/null
+      echo "Tag $TAG creado sobre ${CI_COMMIT_SHA} (desde $RAMA); su pipeline despliega produccion."
+
+# Producción: automática al crearse un tag vX.Y.Z (lo crea etiquetar:release o un Maintainer). En MySQL legacy los cambios de esquema se aplican a mano,
+# con SQL revisado y respaldo verificado. Carpetas existentes: C:\inetpub\wwwroot\app<APP_NOMBRE> y api<APP_NOMBRE> (APP_NOMBRE debe ser el sufijo REAL de la carpeta de producción).
+desplegar:production:
+  extends: .desplegar
+  needs:
+    - "paquete:api"
+    - "paquete:web"
+    - "test:api"
+    - "test:web"
+    - "publicar:production"
+    - { job: "migraciones:postgres", optional: true }
+  variables:
+    ENTORNO: "prod"
+    # Produccion: la carpeta de la SPA no se purga (el responsable pidio no alterar las carpetas de produccion)
+    DESPLEGAR_EXTRA: "-SinPurgar"
+    SITIO_RAIZ: 'C:\inetpub\wwwroot'
+    URL_BASE: "http://localhost"
+  environment: { name: produccion }
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/ && $DEPLOY_HOST
+
+# Archivo de versiones: cada tag de producción se guarda en el Generic Package Registry de GitLab, fuera del servidor.
+# No despliega nada. La retención (las 5 últimas) se aplica a mano: ver el runbook de entornos.
+publicar:production:
+  tags: [iis]                         # solo el runner de WEB-ISTPET (ver arriba)
+  stage: desplegar
+  image: alpine:3.20
+  needs: ["paquete:api", "paquete:web", "test:api", "test:web"]
+  interruptible: false
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+  script:
+    - apk add --no-cache zip curl
+    - (cd paquete && zip -qr ../release.zip api app)
+    - sha256sum release.zip | tee SHA256SUMS
+    - |
+      PAQ="$(printf '%s' "$APP_NOMBRE" | tr 'A-Z' 'a-z')"
+      URL="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${PAQ}-produccion/${CI_COMMIT_TAG}"
+      curl --fail --cacert deploy/ca/istpet-internal-ca.crt --header "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file release.zip "${URL}/${PAQ}-${CI_COMMIT_TAG}.zip"
+      curl --fail --cacert deploy/ca/istpet-internal-ca.crt --header "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file SHA256SUMS "${URL}/SHA256SUMS"
+    - echo "Publicado ${PAQ}-produccion/${CI_COMMIT_TAG}; SHA-256 arriba (también en SHA256SUMS del paquete)."
+  artifacts:
+    expire_in: 30 days
+    paths:
+      - release.zip
+      - SHA256SUMS

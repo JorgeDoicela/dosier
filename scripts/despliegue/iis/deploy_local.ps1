@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 # Script de Despliegue Automático Premium para DOSIER (IIS Local)
 # ==============================================================================
 # Compila, respalda y despliega el Frontend (React) y/o Backend (.NET) en IIS.
@@ -20,7 +20,7 @@ if (-not $isAdmin) {
 
 # Configuración del Entorno (Detección dinámica de la raíz del proyecto)
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..")).Path
-$WebDir = Join-Path $ProjectRoot "dosier_web"
+$WebDir = Join-Path $ProjectRoot "web"
 $ApiDir = Join-Path $ProjectRoot "backend\dosier_api"
 $PublishTemp = Join-Path $ProjectRoot "backend\publish"
 $BackupDir = Join-Path $PSScriptRoot "backups"
