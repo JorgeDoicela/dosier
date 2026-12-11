@@ -136,16 +136,16 @@ namespace dosier_infrastructure.Common.Notifications
 
             if (isGlobal)
             {
-                var todasCarreras = await _context.Carreras.AsNoTracking()
-                    .Where(c => c.EsInstituto == 1)
-                    .OrderBy(c => c.Carrera1)
+                var catResolver = _serviceProvider?.GetService<dosier_application.Academico.ICatalogoAcademicoResolver>()
+                    ?? new dosier_infrastructure.Academico.CatalogoAcademicoResolver(_context);
+                var todasCarreras = (await catResolver.GetCarrerasInstitucionalesAsync(incluirInactivas: true))
                     .Select(c => new EmailScopeCarreraDto
                     {
                         IdCarrera = c.IdCarrera,
-                        Carrera1 = c.Carrera1 ?? string.Empty,
+                        Carrera1 = c.Nombre,
                         AliasCarrera = c.AliasCarrera
                     })
-                    .ToListAsync();
+                    .ToList();
 
                 var modalidadesGlobal = await ResolveModalidadesForCarrerasAsync(todasCarreras);
 
@@ -240,9 +240,11 @@ namespace dosier_infrastructure.Common.Notifications
 
             var carreraIdSet = carreras.Select(c => c.IdCarrera).ToHashSet();
 
-            var modalidades = await _context.Modalidades.AsNoTracking()
-                .OrderBy(m => m.Modalidad1)
-                .ToListAsync();
+            var catResolver = _serviceProvider?.GetService<dosier_application.Academico.ICatalogoAcademicoResolver>()
+                ?? new dosier_infrastructure.Academico.CatalogoAcademicoResolver(_context);
+            var modalidades = (await catResolver.GetModalidadesAsync(incluirInactivas: true))
+                .OrderBy(m => m.Nombre)
+                .ToList();
 
             var modCarreras = await _context.ModalidadesCarreras.AsNoTracking()
                 .Where(mc => carreraIdSet.Contains(mc.IdCarrera) && (mc.EsActivo == null || mc.EsActivo == 1))
@@ -305,7 +307,7 @@ namespace dosier_infrastructure.Common.Notifications
             var result = new List<EmailScopeModalidadDto>();
             foreach (var m in modalidades)
             {
-                var nombre = (m.ModalidadImpresion ?? m.Modalidad1 ?? string.Empty).Trim();
+                var nombre = m.Nombre.Trim();
                 if (string.IsNullOrWhiteSpace(nombre)) continue;
 
                 var cIds = modToCarreras.TryGetValue(m.IdModalidad, out var set)

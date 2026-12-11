@@ -16,7 +16,6 @@ import { useNotifications } from '../../api/NotificationsContext';
 import { useAuth } from '../../api/AuthContext';
 import {
     getMisMaterias,
-    getPeriodoActivo,
     getPeriodosAcademicos
 } from '../../services/docenteAsignaturasService';
 import type {
@@ -177,14 +176,12 @@ export const MisAsignaturasPage: React.FC = () => {
         setLoading(true);
         setError(null);
         try {
-            const [periodosList, periodoActivo] = await Promise.all([
-                getPeriodosAcademicos(),
-                getPeriodoActivo()
-            ]);
+            const periodosList = await getPeriodosAcademicos();
 
             setPeriodos(periodosList);
 
-            const initialPeriod = periodoActivo?.id_periodo || periodosList[0]?.id_periodo || '';
+            const periodoActivo = periodosList.find(p => p.es_activo) ?? periodosList[0];
+            const initialPeriod = periodoActivo?.id_periodo || '';
             setSelectedPeriodo(initialPeriod);
 
             if (initialPeriod) {

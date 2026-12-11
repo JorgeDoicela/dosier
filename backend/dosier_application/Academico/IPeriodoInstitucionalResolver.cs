@@ -27,5 +27,10 @@ public interface IPeriodoInstitucionalResolver
     /// asegurando que exactamente un período tenga EsActivo = true.
     /// </summary>
     Task<List<PeriodoAcademicoDto>> GetPeriodosInstitucionalesAsync(int? limite = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Invalida la caché en memoria de períodos institucionales tras cualquier mutación administrativa.
+    /// </summary>
+    void InvalidateCache();
 }
 

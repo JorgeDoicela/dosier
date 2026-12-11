@@ -6,10 +6,7 @@ import {
     type AutoridadPeriodoItemDto,
     type CargoCurricularTipo
 } from '../../../../services/carreraCurricularService';
-import {
-    getPeriodosAcademicos,
-    type PeriodoAcademicoDto
-} from '../../../../services/docenteAsignaturasService';
+import { usePeriodosAcademicos } from '../../../../hooks/usePeriodosAcademicos';
 import { GeistSelect } from '../../../../components/Common/GeistSelect';
 import { useNotifications } from '../../../../api/NotificationsContext';
 import { DesignarCoordinadorModal } from './DesignarCoordinadorModal';
@@ -24,7 +21,10 @@ interface ModalTarget {
     idCarrera: number | null;
     nombreCarrera: string;
     actualSigafi: string | null;
+    actualEsHeredada: boolean;
 }
+
+type EstadoFiltro = 'todas' | 'configuradas' | 'respaldo' | 'sin_asignar';
 
 const normalizeText = (value: string): string =>
     value
@@ -32,44 +32,45 @@ const normalizeText = (value: string): string =>
         .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase();
 
+const formatFechaDesignacion = (iso?: string | null): string => {
+    if (!iso) return '';
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+    if (!match) return iso;
+    return `${match[3]}/${match[2]}/${match[1]}`;
+};
+
 export const AutoridadesPeriodoTab: React.FC<AutoridadesPeriodoTabProps> = ({
     onAutoridadesChanged
 }) => {
     const { addToast } = useNotifications();
+    const {
+        periodos,
+        periodoActivo,
+        loading: loadingPeriodos,
+        error: errorPeriodos
+    } = usePeriodosAcademicos();
 
-    const [periodos, setPeriodos] = useState<PeriodoAcademicoDto[]>([]);
     const [selectedPeriodo, setSelectedPeriodo] = useState<string>('');
     const [resumen, setResumen] = useState<AutoridadesPeriodoResumenDto | null>(null);
-    const [loadingPeriodos, setLoadingPeriodos] = useState(true);
     const [loadingResumen, setLoadingResumen] = useState(false);
     const [searchCarrera, setSearchCarrera] = useState('');
+    const [estadoFiltro, setEstadoFiltro] = useState<EstadoFiltro>('todas');
+    const [ratifyingKey, setRatifyingKey] = useState<string | null>(null);
 
     const [modalTarget, setModalTarget] = useState<ModalTarget | null>(null);
     const [isClonarOpen, setIsClonarOpen] = useState(false);
 
     useEffect(() => {
-        let mounted = true;
-        setLoadingPeriodos(true);
-        getPeriodosAcademicos()
-            .then(list => {
-                if (!mounted) return;
-                setPeriodos(list);
-                const activo = list.find(p => p.es_activo) || list[0];
-                if (activo) {
-                    setSelectedPeriodo(activo.id_periodo);
-                }
-            })
-            .catch(() => {
-                if (!mounted) return;
-                addToast('Error de carga', 'No se pudieron cargar los períodos académicos.', 'error');
-            })
-            .finally(() => {
-                if (mounted) setLoadingPeriodos(false);
-            });
-        return () => {
-            mounted = false;
-        };
-    }, [addToast]);
+        if (!selectedPeriodo && periodoActivo) {
+            setSelectedPeriodo(periodoActivo.id_periodo);
+        }
+    }, [selectedPeriodo, periodoActivo]);
+
+    useEffect(() => {
+        if (errorPeriodos) {
+            addToast('Error de carga', 'No se pudieron cargar los períodos académicos.', 'error');
+        }
+    }, [errorPeriodos, addToast]);
 
     const fetchResumen = useCallback(async () => {
         if (!selectedPeriodo && loadingPeriodos) return;
@@ -98,11 +99,33 @@ export const AutoridadesPeriodoTab: React.FC<AutoridadesPeriodoTabProps> = ({
         fetchResumen();
     }, [fetchResumen]);
 
+    const statsCarreras = useMemo(() => {
+        const list = resumen?.coordinadores_carrera ?? [];
+        let configuradas = 0;
+        let respaldo = 0;
+        let sinAsignar = 0;
+        for (const c of list) {
+            if (!c.autoridad) sinAsignar++;
+            else if (c.autoridad.es_heredada) respaldo++;
+            else configuradas++;
+        }
+        return { total: list.length, configuradas, respaldo, sinAsignar };
+    }, [resumen]);
+
     const carrerasFiltradas = useMemo(() => {
         if (!resumen) return [];
         const term = normalizeText(searchCarrera.trim());
-        if (!term) return resumen.coordinadores_carrera;
         return resumen.coordinadores_carrera.filter(c => {
+            if (estadoFiltro === 'configuradas' && (!c.autoridad || c.autoridad.es_heredada)) {
+                return false;
+            }
+            if (estadoFiltro === 'respaldo' && (!c.autoridad || !c.autoridad.es_heredada)) {
+                return false;
+            }
+            if (estadoFiltro === 'sin_asignar' && c.autoridad) {
+                return false;
+            }
+            if (!term) return true;
             const haystack = normalizeText(
                 [
                     c.nombre_carrera,
@@ -114,12 +137,46 @@ export const AutoridadesPeriodoTab: React.FC<AutoridadesPeriodoTabProps> = ({
             );
             return haystack.includes(term);
         });
-    }, [resumen, searchCarrera]);
+    }, [resumen, searchCarrera, estadoFiltro]);
 
     const handleDesignatedOrCloned = async () => {
         await fetchResumen();
         if (onAutoridadesChanged) {
             await onAutoridadesChanged();
+        }
+    };
+
+    const handleRatificar = async (
+        cargo: CargoCurricularTipo,
+        autoridad: AutoridadPeriodoItemDto,
+        idCarrera: number | null,
+        contextoLabel: string
+    ) => {
+        if (!resumen) return;
+        const key = `${cargo}-${idCarrera ?? 'inst'}`;
+        setRatifyingKey(key);
+        try {
+            await carreraCurricularService.designarAutoridadPeriodo({
+                id_periodo: resumen.id_periodo,
+                cargo_curricular: cargo,
+                id_carrera: idCarrera,
+                id_sigafi: autoridad.id_sigafi,
+                nombre_completo: autoridad.nombre_completo
+            });
+            addToast(
+                'Autoridad ratificada',
+                `${autoridad.nombre_completo} quedó configurado oficialmente en ${contextoLabel} para ${resumen.detalle_periodo || resumen.id_periodo}.`,
+                'success'
+            );
+            await handleDesignatedOrCloned();
+        } catch (err: unknown) {
+            const msg =
+                (err as { response?: { data?: { error?: string; message?: string } } })?.response?.data?.error ||
+                (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+                'No se pudo ratificar la autoridad en el período.';
+            addToast('Error al ratificar', msg, 'error');
+        } finally {
+            setRatifyingKey(null);
         }
     };
 
@@ -152,42 +209,59 @@ export const AutoridadesPeriodoTab: React.FC<AutoridadesPeriodoTabProps> = ({
         titulo: string,
         cargo: 'VICERRECTOR' | 'COORD_ACADEMICO',
         autoridad: AutoridadPeriodoItemDto | null
-    ) => (
-        <div className="bento-card static p-5 flex flex-col justify-between gap-4">
-            <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1 min-w-0">
-                    <div className="font-mono text-[11px] uppercase tracking-wider text-slate-400 dark:text-zinc-500">
-                        {titulo}
-                    </div>
-                    <div className="text-sm font-semibold text-text-main truncate">
-                        {autoridad ? autoridad.nombre_completo : 'Sin designación registrada'}
-                    </div>
-                    {autoridad && (
-                        <div className="font-mono text-[11px] text-slate-500 dark:text-zinc-400">
-                            CI {autoridad.id_sigafi} · Designado el {autoridad.fecha_designacion}
+    ) => {
+        const ratKey = `${cargo}-inst`;
+        const isRatifying = ratifyingKey === ratKey;
+        return (
+            <div className="bento-card static p-5 flex flex-col justify-between gap-4">
+                <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-1 min-w-0">
+                        <div className="font-mono text-[11px] uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                            {titulo}
                         </div>
-                    )}
+                        <div className="text-sm font-semibold text-text-main truncate">
+                            {autoridad ? autoridad.nombre_completo : 'Sin designación registrada'}
+                        </div>
+                        {autoridad && (
+                            <div className="font-mono text-[11px] text-slate-500 dark:text-zinc-400">
+                                CI {autoridad.id_sigafi} · Designado el {formatFechaDesignacion(autoridad.fecha_designacion)}
+                            </div>
+                        )}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                        {autoridad && autoridad.es_heredada && (
+                            <button
+                                type="button"
+                                disabled={isRatifying}
+                                onClick={() => handleRatificar(cargo, autoridad, null, titulo)}
+                                className="btn-vercel-secondary shrink-0 disabled:opacity-40"
+                            >
+                                {isRatifying ? 'Ratificando...' : 'Ratificar'}
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() =>
+                                setModalTarget({
+                                    cargo,
+                                    idCarrera: null,
+                                    nombreCarrera: titulo,
+                                    actualSigafi: autoridad?.id_sigafi ?? null,
+                                    actualEsHeredada: Boolean(autoridad?.es_heredada)
+                                })
+                            }
+                            className="btn-vercel-secondary shrink-0"
+                        >
+                            {autoridad ? 'Cambiar' : 'Designar'}
+                        </button>
+                    </div>
                 </div>
-                <button
-                    type="button"
-                    onClick={() =>
-                        setModalTarget({
-                            cargo,
-                            idCarrera: null,
-                            nombreCarrera: titulo,
-                            actualSigafi: autoridad?.id_sigafi ?? null
-                        })
-                    }
-                    className="btn-vercel-secondary shrink-0"
-                >
-                    {autoridad && !autoridad.es_heredada ? 'Cambiar' : 'Designar'}
-                </button>
+                <div className="pt-3 border-t border-slate-100 dark:border-zinc-800 flex items-center justify-between text-xs">
+                    {renderEstadoOrigen(autoridad)}
+                </div>
             </div>
-            <div className="pt-3 border-t border-slate-100 dark:border-zinc-800 flex items-center justify-between text-xs">
-                {renderEstadoOrigen(autoridad)}
-            </div>
-        </div>
-    );
+        );
+    };
 
     if (loadingPeriodos && !resumen) {
         return (
@@ -234,8 +308,8 @@ export const AutoridadesPeriodoTab: React.FC<AutoridadesPeriodoTabProps> = ({
                                         : 'Período histórico / futuro (no altera RBAC vigente)'}
                                 </span>
                             </span>
-                            <span className="font-mono text-[11px] text-slate-400 dark:text-zinc-500">
-                                {resumen.total_configuradas_periodo} designaciones propias
+                            <span className="font-mono text-[11px] text-slate-500 dark:text-zinc-400">
+                                {resumen.total_configuradas_periodo} designaciones propias · {statsCarreras.configuradas}/{statsCarreras.total} carreras configuradas
                             </span>
                         </div>
                     )}
@@ -270,13 +344,38 @@ export const AutoridadesPeriodoTab: React.FC<AutoridadesPeriodoTabProps> = ({
                         )}
                     </div>
 
-                    {/* Buscador + Tabla de Coordinadores por Carrera */}
+                    {/* Buscador + Filtros de estado + Tabla de Coordinadores por Carrera */}
                     <div className="space-y-3">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <h3 className="text-sm font-semibold text-text-main">
-                                Coordinadores por carrera ({resumen.coordinadores_carrera.length})
-                            </h3>
-                            <div className="relative w-full sm:w-80">
+                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                                <h3 className="text-sm font-semibold text-text-main">
+                                    Coordinadores por carrera ({resumen.coordinadores_carrera.length})
+                                </h3>
+                                <div className="flex items-center gap-4 text-xs">
+                                    {(
+                                        [
+                                            { key: 'todas', label: `Todas (${statsCarreras.total})` },
+                                            { key: 'configuradas', label: `Configuradas (${statsCarreras.configuradas})` },
+                                            { key: 'respaldo', label: `Respaldo (${statsCarreras.respaldo})` },
+                                            { key: 'sin_asignar', label: `Sin asignar (${statsCarreras.sinAsignar})` }
+                                        ] as Array<{ key: EstadoFiltro; label: string }>
+                                    ).map(f => (
+                                        <button
+                                            key={f.key}
+                                            type="button"
+                                            onClick={() => setEstadoFiltro(f.key)}
+                                            className={`transition-colors cursor-pointer ${
+                                                estadoFiltro === f.key
+                                                    ? 'text-[#0070f3] dark:text-blue-400 font-semibold'
+                                                    : 'text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 font-medium'
+                                            }`}
+                                        >
+                                            {f.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                            <div className="relative w-full md:w-80">
                                 <Search
                                     size={15}
                                     className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
@@ -304,11 +403,11 @@ export const AutoridadesPeriodoTab: React.FC<AutoridadesPeriodoTabProps> = ({
                         <div className="bento-card static overflow-x-auto">
                             <table className="w-full text-left border-collapse">
                                 <thead>
-                                    <tr className="bg-zinc-50 dark:bg-zinc-900 border-b border-slate-200/90 dark:border-zinc-800 text-[11px] font-mono text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
+                                    <tr className="bg-zinc-50 dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 text-[11px] font-mono text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
                                         <th className="py-3 pl-5 pr-3">Carrera</th>
                                         <th className="py-3 px-3">Coordinador designado</th>
                                         <th className="py-3 px-3">Estado en período</th>
-                                        <th className="py-3 pl-3 pr-5 text-right w-32">Acción</th>
+                                        <th className="py-3 pl-3 pr-5 text-right w-48">Acción</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100 dark:divide-zinc-800 text-xs">
@@ -319,58 +418,80 @@ export const AutoridadesPeriodoTab: React.FC<AutoridadesPeriodoTabProps> = ({
                                             </td>
                                         </tr>
                                     ) : (
-                                        carrerasFiltradas.map(item => (
-                                            <tr
-                                                key={item.id_carrera}
-                                                className="hover:bg-slate-50/70 dark:hover:bg-zinc-900/50 transition-colors"
-                                            >
-                                                <td className="py-3.5 pl-5 pr-3">
-                                                    <div className="font-semibold text-text-main">
-                                                        {item.nombre_carrera}
-                                                    </div>
-                                                    {(item.codigo_carrera || item.alias_carrera) && (
-                                                        <div className="font-mono text-[11px] text-slate-400 dark:text-zinc-500 mt-0.5">
-                                                            {item.codigo_carrera || item.alias_carrera}
+                                        carrerasFiltradas.map(item => {
+                                            const ratKey = `COORD_CARRERA-${item.id_carrera}`;
+                                            const isRatifying = ratifyingKey === ratKey;
+                                            return (
+                                                <tr
+                                                    key={item.id_carrera}
+                                                    className="hover:bg-slate-50 dark:hover:bg-zinc-900 transition-colors"
+                                                >
+                                                    <td className="py-3.5 pl-5 pr-3">
+                                                        <div className="font-semibold text-text-main">
+                                                            {item.nombre_carrera}
                                                         </div>
-                                                    )}
-                                                </td>
-                                                <td className="py-3.5 px-3">
-                                                    {item.autoridad ? (
-                                                        <div>
-                                                            <div className="font-medium text-text-main">
-                                                                {item.autoridad.nombre_completo}
-                                                            </div>
+                                                        {(item.codigo_carrera || item.alias_carrera) && (
                                                             <div className="font-mono text-[11px] text-slate-400 dark:text-zinc-500 mt-0.5">
-                                                                CI {item.autoridad.id_sigafi} · {item.autoridad.fecha_designacion}
+                                                                {item.codigo_carrera || item.alias_carrera}
                                                             </div>
+                                                        )}
+                                                    </td>
+                                                    <td className="py-3.5 px-3">
+                                                        {item.autoridad ? (
+                                                            <div>
+                                                                <div className="font-medium text-text-main">
+                                                                    {item.autoridad.nombre_completo}
+                                                                </div>
+                                                                <div className="font-mono text-[11px] text-slate-400 dark:text-zinc-500 mt-0.5">
+                                                                    CI {item.autoridad.id_sigafi} · {formatFechaDesignacion(item.autoridad.fecha_designacion)}
+                                                                </div>
+                                                            </div>
+                                                        ) : (
+                                                            <span className="text-text-dim">Sin coordinador asignado</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="py-3.5 px-3 whitespace-nowrap">
+                                                        {renderEstadoOrigen(item.autoridad)}
+                                                    </td>
+                                                    <td className="py-3.5 pl-3 pr-5 text-right whitespace-nowrap">
+                                                        <div className="inline-flex items-center gap-2">
+                                                            {item.autoridad && item.autoridad.es_heredada && (
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={isRatifying}
+                                                                    onClick={() =>
+                                                                        handleRatificar(
+                                                                            'COORD_CARRERA',
+                                                                            item.autoridad!,
+                                                                            item.id_carrera,
+                                                                            item.nombre_carrera
+                                                                        )
+                                                                    }
+                                                                    className="btn-vercel-secondary !px-3 !py-1.5 disabled:opacity-40"
+                                                                >
+                                                                    {isRatifying ? 'Ratificando...' : 'Ratificar'}
+                                                                </button>
+                                                            )}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    setModalTarget({
+                                                                        cargo: 'COORD_CARRERA',
+                                                                        idCarrera: item.id_carrera,
+                                                                        nombreCarrera: item.nombre_carrera,
+                                                                        actualSigafi: item.autoridad?.id_sigafi ?? null,
+                                                                        actualEsHeredada: Boolean(item.autoridad?.es_heredada)
+                                                                    })
+                                                                }
+                                                                className="btn-vercel-secondary !px-3 !py-1.5"
+                                                            >
+                                                                {item.autoridad ? 'Cambiar' : 'Designar'}
+                                                            </button>
                                                         </div>
-                                                    ) : (
-                                                        <span className="text-text-dim">Sin coordinador asignado</span>
-                                                    )}
-                                                </td>
-                                                <td className="py-3.5 px-3 whitespace-nowrap">
-                                                    {renderEstadoOrigen(item.autoridad)}
-                                                </td>
-                                                <td className="py-3.5 pl-3 pr-5 text-right whitespace-nowrap">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            setModalTarget({
-                                                                cargo: 'COORD_CARRERA',
-                                                                idCarrera: item.id_carrera,
-                                                                nombreCarrera: item.nombre_carrera,
-                                                                actualSigafi: item.autoridad?.id_sigafi ?? null
-                                                            })
-                                                        }
-                                                        className="btn-vercel-secondary !px-3 !py-1.5"
-                                                    >
-                                                        {item.autoridad && !item.autoridad.es_heredada
-                                                            ? 'Cambiar'
-                                                            : 'Designar'}
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        ))
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })
                                     )}
                                 </tbody>
                             </table>
@@ -389,6 +510,7 @@ export const AutoridadesPeriodoTab: React.FC<AutoridadesPeriodoTabProps> = ({
                     detallePeriodo={resumen.detalle_periodo}
                     esPeriodoActivo={resumen.es_periodo_activo}
                     coordinadorActualSigafi={modalTarget.actualSigafi}
+                    coordinadorActualEsHeredado={modalTarget.actualEsHeredada}
                     onClose={() => setModalTarget(null)}
                     onDesignated={handleDesignatedOrCloned}
                 />
@@ -399,6 +521,7 @@ export const AutoridadesPeriodoTab: React.FC<AutoridadesPeriodoTabProps> = ({
                     isOpen={isClonarOpen}
                     idPeriodoDestino={resumen.id_periodo}
                     detallePeriodoDestino={resumen.detalle_periodo}
+                    esPeriodoDestinoActivo={resumen.es_periodo_activo}
                     periodos={periodos}
                     onClose={() => setIsClonarOpen(false)}
                     onCloned={handleDesignatedOrCloned}

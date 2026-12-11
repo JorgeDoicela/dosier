@@ -14,11 +14,16 @@ namespace dosier_infrastructure.Curriculum
     {
         private readonly DosierContext _context;
         private readonly IPeriodoInstitucionalResolver _periodoResolver;
+        private readonly ICarreraInstitucionalResolver? _carreraResolver;
 
-        public CurriculumCatalogService(DosierContext context, IPeriodoInstitucionalResolver periodoResolver)
+        public CurriculumCatalogService(
+            DosierContext context,
+            IPeriodoInstitucionalResolver periodoResolver,
+            ICarreraInstitucionalResolver? carreraResolver = null)
         {
             _context = context;
             _periodoResolver = periodoResolver;
+            _carreraResolver = carreraResolver;
         }
 
         public async Task<List<PeriodoAcademicoDto>> GetPeriodosAcademicosAsync()
@@ -39,8 +44,11 @@ namespace dosier_infrastructure.Curriculum
         {
             string periodoActivo = idPeriodo ?? await ObtenerPeriodoActivoAsync();
 
-            var queryCarreras = _context.Carreras.AsNoTracking()
-                .Where(c => c.EsInstituto == 1 && (c.Activa == true || c.Activa == null));
+            var carrerasInst = _carreraResolver != null
+                ? await _carreraResolver.GetCarrerasInstitucionalesAsync(incluirInactivas: false)
+                : await new dosier_infrastructure.Academico.CarreraInstitucionalResolver(_context).GetCarrerasInstitucionalesAsync(incluirInactivas: false);
+
+            IEnumerable<dosier_application.Academico.Dtos.CarreraInstitucionalDto> carrerasFiltradas = carrerasInst;
 
             if (!string.IsNullOrEmpty(idProfesor))
             {
@@ -53,11 +61,12 @@ namespace dosier_infrastructure.Curriculum
 
                 if (carrerasProfesor.Any())
                 {
-                    queryCarreras = queryCarreras.Where(c => carrerasProfesor.Contains(c.IdCarrera));
+                    var idsSet = carrerasProfesor.ToHashSet();
+                    carrerasFiltradas = carrerasInst.Where(c => idsSet.Contains(c.IdCarrera));
                 }
             }
 
-            var carreras = await queryCarreras.ToListAsync();
+            var carreras = carrerasFiltradas.ToList();
 
             var resultado = new List<CarreraDocenteDto>();
             foreach (var c in carreras)
@@ -72,7 +81,7 @@ namespace dosier_infrastructure.Curriculum
                 resultado.Add(new CarreraDocenteDto
                 {
                     IdCarrera = c.IdCarrera,
-                    NombreCarrera = c.Carrera1 ?? "Carrera sin nombre",
+                    NombreCarrera = c.Nombre,
                     AliasCarrera = c.AliasCarrera,
                     CodigoCarrera = !string.IsNullOrWhiteSpace(c.AliasCarrera) ? c.AliasCarrera : c.CodigoCases,
                     TotalAsignaturas = totalAsignaturas

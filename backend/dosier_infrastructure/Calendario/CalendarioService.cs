@@ -20,20 +20,28 @@ public class CalendarioService : ICalendarioService
     private readonly IPeriodoInstitucionalResolver _periodoResolver;
     private readonly ILogger<CalendarioService> _logger;
     private readonly IAutoridadCurricularResolver? _autoridadResolver;
+    private readonly ICarreraInstitucionalResolver? _carreraResolver;
 
     public CalendarioService(
         DosierContext context,
         IEmailEngineService emailEngine,
         IPeriodoInstitucionalResolver periodoResolver,
         ILogger<CalendarioService> logger,
-        IAutoridadCurricularResolver? autoridadResolver = null)
+        IAutoridadCurricularResolver? autoridadResolver = null,
+        ICarreraInstitucionalResolver? carreraResolver = null)
     {
         _context = context;
         _emailEngine = emailEngine;
         _periodoResolver = periodoResolver;
         _logger = logger;
         _autoridadResolver = autoridadResolver;
+        _carreraResolver = carreraResolver;
     }
+
+    private Task<List<dosier_application.Academico.Dtos.CarreraInstitucionalDto>> GetCarrerasInstitucionalesAsync(bool incluirInactivas = true) =>
+        _carreraResolver != null
+            ? _carreraResolver.GetCarrerasInstitucionalesAsync(incluirInactivas)
+            : new dosier_infrastructure.Academico.CarreraInstitucionalResolver(_context).GetCarrerasInstitucionalesAsync(incluirInactivas);
 
     // ─────────────────────────────────────────────────────────────────────────
     private sealed record UserCalendarScope(
@@ -69,11 +77,8 @@ public class CalendarioService : ICalendarioService
 
         if (isAdmin || isVicerrector || isCoordAcad)
         {
-            var todasInstituto = await _context.Carreras.AsNoTracking()
-                .Where(c => c.EsInstituto == 1)
-                .Select(c => c.IdCarrera)
-                .ToListAsync();
-            foreach (var id in todasInstituto) carreraIds.Add(id);
+            var todasInstituto = await GetCarrerasInstitucionalesAsync(incluirInactivas: true);
+            foreach (var c in todasInstituto) carreraIds.Add(c.IdCarrera);
         }
         else if (user != null && !string.IsNullOrEmpty(user.IdSigafi))
         {
@@ -145,14 +150,12 @@ public class CalendarioService : ICalendarioService
                 .ToListAsync();
             foreach (var id in carrerasPeas) carreraIds.Add(id);
 
-            // Filtrar solo carreras pertenecientes al instituto (esInstituto == 1)
+            // Filtrar solo carreras pertenecientes al instituto (esInstituto == 1) vía SSOT
             if (carreraIds.Any())
             {
-                var validas = await _context.Carreras.AsNoTracking()
-                    .Where(c => carreraIds.Contains(c.IdCarrera) && c.EsInstituto == 1)
-                    .Select(c => c.IdCarrera)
-                    .ToListAsync();
-                carreraIds = validas.ToHashSet();
+                var todasInst = await GetCarrerasInstitucionalesAsync(incluirInactivas: true);
+                var validasSet = todasInst.Select(c => c.IdCarrera).ToHashSet();
+                carreraIds = carreraIds.Where(id => validasSet.Contains(id)).ToHashSet();
             }
         }
 
@@ -164,14 +167,11 @@ public class CalendarioService : ICalendarioService
         var scope = await ResolveUserScopeAsync(idUsuario, rolUsuario);
         if (!scope.CarreraIds.Any()) return Enumerable.Empty<CalendarioCarreraDto>();
 
-        var carreras = await _context.Carreras.AsNoTracking()
-            .Where(c => scope.CarreraIds.Contains(c.IdCarrera) && c.EsInstituto == 1)
-            .Select(c => new { c.IdCarrera, c.Carrera1 })
-            .ToListAsync();
+        var todasInst = await GetCarrerasInstitucionalesAsync(incluirInactivas: true);
 
-        return carreras
-            .GroupBy(c => c.IdCarrera)
-            .Select(g => new CalendarioCarreraDto(g.Key, g.First().Carrera1 ?? $"Carrera #{g.Key}"))
+        return todasInst
+            .Where(c => scope.CarreraIds.Contains(c.IdCarrera))
+            .Select(c => new CalendarioCarreraDto(c.IdCarrera, c.Nombre))
             .OrderBy(c => c.Nombre)
             .ToList();
     }
@@ -257,13 +257,10 @@ public class CalendarioService : ICalendarioService
                                     .Select(p => p.IdDocenteElaborador!)
                                     .Distinct().ToList();
 
-            var carrerasList = await _context.Carreras.AsNoTracking()
+            var carrerasInst = await GetCarrerasInstitucionalesAsync(incluirInactivas: true);
+            var carrerasMap = carrerasInst
                 .Where(c => carreraIds.Contains(c.IdCarrera))
-                .Select(c => new { c.IdCarrera, c.Carrera1 })
-                .ToListAsync();
-            var carrerasMap = carrerasList
-                .GroupBy(c => c.IdCarrera)
-                .ToDictionary(g => g.Key, g => g.First().Carrera1);
+                .ToDictionary(c => c.IdCarrera, c => (string?)c.Nombre);
 
             var asignaturasList = await _context.Asignaturas.AsNoTracking()
                 .Where(a => asignaturaIds.Contains(a.IdAsignatura))
@@ -495,10 +492,9 @@ public class CalendarioService : ICalendarioService
             }
         }
 
-        // 2. HITOS DE PERÍODOS ACADÉMICOS INSTITUCIONALES (Exclusivo Instituto ISTPET, descartando Conducción)
-        var periodos = await _context.Periodos.AsNoTracking()
-            .Where(pr => (pr.EsConduccion == 0 || pr.EsConduccion == null) && (pr.EsInstituto == 1 || pr.Periodoactivoinstituto == 1))
-            .ToListAsync();
+        // 2. HITOS DE PERÍODOS ACADÉMICOS INSTITUCIONALES (SSOT vía IPeriodoInstitucionalResolver)
+        var periodos = await _periodoResolver.GetPeriodosInstitucionalesAsync()
+            ?? new List<dosier_application.Academico.Dtos.PeriodoAcademicoDto>();
 
         foreach (var per in periodos)
         {
@@ -570,12 +566,9 @@ public class CalendarioService : ICalendarioService
             .ToList();
 
         var normCarrerasMap = normCarreraIds.Any()
-            ? (await _context.Carreras.AsNoTracking()
+            ? (await GetCarrerasInstitucionalesAsync(incluirInactivas: true))
                 .Where(c => normCarreraIds.Contains(c.IdCarrera))
-                .Select(c => new { c.IdCarrera, c.Carrera1 })
-                .ToListAsync())
-                .GroupBy(c => c.IdCarrera)
-                .ToDictionary(g => g.Key, g => g.First().Carrera1 ?? $"Carrera #{g.Key}")
+                .ToDictionary(c => c.IdCarrera, c => c.Nombre)
             : new Dictionary<int, string>();
 
         var normCreadorIds = normativos

@@ -412,14 +412,16 @@ public class RbacService : IRbacService
                     }
                 }
 
-                var rawInactivas = await _context.DocAutoridadesCurriculares
+                // Cualquier cargo de autoridad registrado históricamente (inactivo o de otro período)
+                // que ya NO esté vigente en el período activo debe revocarse del RBAC actual.
+                var cargosRegistradosUsuario = await _context.DocAutoridadesCurriculares
                     .AsNoTracking()
-                    .Where(a => a.IdSigafi == user.IdSigafi && !a.EsActivo)
+                    .Where(a => a.IdSigafi == user.IdSigafi || a.IdSigafi == sigafiTrim)
                     .Select(a => a.CargoCurricular)
                     .Distinct()
                     .ToListAsync();
 
-                foreach (var cargo in rawInactivas)
+                foreach (var cargo in cargosRegistradosUsuario)
                 {
                     var roleCode = MapCargoToRoleCode(cargo);
                     if (roleCode != null && !requiredRoleCodes.Contains(roleCode))

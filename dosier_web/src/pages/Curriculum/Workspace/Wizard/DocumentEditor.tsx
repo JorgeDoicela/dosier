@@ -279,7 +279,7 @@ const DocumentEditor: React.FC<DocumentEditorProps> = ({ templateCode, initialDa
                 needsInstanceFetch
                     ? documentInstanceService.getById(rawDocUuid).catch(() => null)
                     : Promise.resolve(null),
-                getCachedOrFetch('carreras', () => analyticsService.getCarreras()),
+                analyticsService.getCarreras(),
             ]);
 
             // Aplicar config de plantilla (prioriza backend si retornó respuesta con secciones válidas, de lo contrario cae en localConfig)

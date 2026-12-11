@@ -10,12 +10,20 @@ public class AcademicContextResolver : IAcademicContextResolver
 {
     private readonly DosierContext _context;
     private readonly ILogger<AcademicContextResolver> _logger;
+    private readonly ICatalogoAcademicoResolver? _catalogoResolver;
 
-    public AcademicContextResolver(DosierContext context, ILogger<AcademicContextResolver> logger)
+    public AcademicContextResolver(
+        DosierContext context,
+        ILogger<AcademicContextResolver> logger,
+        ICatalogoAcademicoResolver? catalogoResolver = null)
     {
         _context = context;
         _logger = logger;
+        _catalogoResolver = catalogoResolver;
     }
+
+    private ICatalogoAcademicoResolver GetCatalogoResolver() =>
+        _catalogoResolver ?? new CatalogoAcademicoResolver(_context);
 
     public async Task<AcademicContextDto?> ResolveByAssignmentAsync(
         int idAsignacion,
@@ -36,8 +44,8 @@ public class AcademicContextResolver : IAcademicContextResolver
             .FirstOrDefaultAsync(c => c.IdNivel == assignment.IdNivel, cancellationToken);
         if (course == null) return null;
 
-        var career = await _context.Carreras.AsNoTracking()
-            .FirstOrDefaultAsync(c => c.IdCarrera == course.IdCarrera && c.EsInstituto == 1, cancellationToken);
+        var catalogo = GetCatalogoResolver();
+        var career = await catalogo.GetCarreraByIdAsync(course.IdCarrera, cancellationToken);
         if (career == null) return null;
 
         var mappedGridId = await (
@@ -106,8 +114,8 @@ public class AcademicContextResolver : IAcademicContextResolver
             {
                 var extraSubject = await _context.Asignaturas.AsNoTracking()
                     .FirstOrDefaultAsync(a => a.IdAsignatura == assignment.IdAsignatura, cancellationToken);
-                var extraModality = await _context.Modalidades.AsNoTracking()
-                    .FirstOrDefaultAsync(m => m.IdModalidad == assignment.IdModalidad, cancellationToken);
+                var modalidadesMapExtra = await catalogo.GetModalidadesMapAsync(incluirInactivas: true, cancellationToken);
+                modalidadesMapExtra.TryGetValue(assignment.IdModalidad, out var extraModality);
                 var extraSection = await _context.Secciones.AsNoTracking()
                     .FirstOrDefaultAsync(s => s.IdSeccion == assignment.IdSeccion, cancellationToken);
                 var extraPeriod = await _context.Periodos.AsNoTracking()
@@ -120,7 +128,7 @@ public class AcademicContextResolver : IAcademicContextResolver
                     IdPeriodo = assignment.IdPeriodo,
                     NombrePeriodo = !string.IsNullOrWhiteSpace(extraPeriod?.Detalle) ? extraPeriod.Detalle : assignment.IdPeriodo,
                     IdCarrera = career.IdCarrera,
-                    NombreCarrera = career.Carrera1,
+                    NombreCarrera = career.Nombre,
                     CodigoCarrera = !string.IsNullOrWhiteSpace(career.AliasCarrera) ? career.AliasCarrera : career.CodigoCases,
                     IdMalla = 0,
                     DescripcionMalla = "Actividad Institucional",
@@ -131,7 +139,7 @@ public class AcademicContextResolver : IAcademicContextResolver
                     IdNivel = assignment.IdNivel,
                     NombreNivel = course.Nivel,
                     IdModalidad = assignment.IdModalidad,
-                    NombreModalidad = extraModality?.ModalidadImpresion ?? extraModality?.Modalidad1,
+                    NombreModalidad = extraModality?.Nombre,
                     IdSeccion = assignment.IdSeccion,
                     NombreSeccion = extraSection?.Nombre,
                     Paralelo = assignment.Paralelo,
@@ -156,12 +164,12 @@ public class AcademicContextResolver : IAcademicContextResolver
             .FirstOrDefaultAsync(a => a.IdAsignatura == assignment.IdAsignatura, cancellationToken);
         if (subject == null) return null;
 
-        var modality = await _context.Modalidades.AsNoTracking()
-            .FirstOrDefaultAsync(m => m.IdModalidad == assignment.IdModalidad, cancellationToken);
+        var modalidadesMap = await catalogo.GetModalidadesMapAsync(incluirInactivas: true, cancellationToken);
+        modalidadesMap.TryGetValue(assignment.IdModalidad, out var modality);
         var section = await _context.Secciones.AsNoTracking()
             .FirstOrDefaultAsync(s => s.IdSeccion == assignment.IdSeccion, cancellationToken);
-        var subjectType = await _context.TiposAsignatura.AsNoTracking()
-            .FirstOrDefaultAsync(t => t.IdTipoAsignatura == detail.IdTipoAsignatura, cancellationToken);
+        var tiposMap = await catalogo.GetTiposAsignaturaMapAsync(incluirInactivas: true, cancellationToken);
+        tiposMap.TryGetValue(detail.IdTipoAsignatura, out var subjectType);
 
         var configuredModalities = await _context.ModalidadesCarreras.AsNoTracking()
             .Where(mc => mc.IdCarrera == career.IdCarrera && mc.EsActivo == 1)
@@ -231,7 +239,7 @@ public class AcademicContextResolver : IAcademicContextResolver
             IdPeriodo = assignment.IdPeriodo,
             NombrePeriodo = !string.IsNullOrWhiteSpace(period?.Detalle) ? period.Detalle : assignment.IdPeriodo,
             IdCarrera = career.IdCarrera,
-            NombreCarrera = career.Carrera1,
+            NombreCarrera = career.Nombre,
             CodigoCarrera = !string.IsNullOrWhiteSpace(career.AliasCarrera) ? career.AliasCarrera : career.CodigoCases,
             IdMalla = grid.IdMalla,
             DescripcionMalla = grid.Descripcion,
@@ -242,7 +250,7 @@ public class AcademicContextResolver : IAcademicContextResolver
             IdNivel = assignment.IdNivel,
             NombreNivel = course.Nivel,
             IdModalidad = assignment.IdModalidad,
-            NombreModalidad = modality?.ModalidadImpresion ?? modality?.Modalidad1,
+            NombreModalidad = modality?.Nombre,
             IdSeccion = assignment.IdSeccion,
             NombreSeccion = section?.Nombre,
             Paralelo = assignment.Paralelo,
@@ -253,7 +261,7 @@ public class AcademicContextResolver : IAcademicContextResolver
             Creditos = credits,
             HorasSemanales = assignment.NumeroHoras,
             EsExtracurricular = (subject.ExtraCurricular == 1) || (assignment.ExtraCurricular == 1),
-            UnidadOrganizacionCurricular = NormalizarUnidadOrganizacion(subjectType?.TipoAsignatura1, detail.Tipo),
+            UnidadOrganizacionCurricular = NormalizarUnidadOrganizacion(subjectType?.Nombre, detail.Tipo),
             ModalidadAutorizada = modalityAuthorized,
             FuenteMalla = source,
             Prerrequisitos = prerequisites,

@@ -49,14 +49,62 @@ namespace dosier_infrastructure.Curriculum
             if (!todasActivas.Any())
                 return new List<DocAutoridadCurricular>();
 
-            return SeleccionarAutoridadesVigentes(todasActivas, targetPeriodo, periodoActivo);
+            var periodosIds = todasActivas
+                .Select(a => a.IdPeriodo?.Trim())
+                .Concat(new[] { targetPeriodo, periodoActivo })
+                .Where(p => !string.IsNullOrWhiteSpace(p))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            Dictionary<string, DateOnly?>? fechasPeriodos = null;
+            if (periodosIds.Count > 0)
+            {
+                var periodosDb = await _context.Periodos
+                    .AsNoTracking()
+                    .Where(p => periodosIds.Contains(p.IdPeriodo))
+                    .Select(p => new { p.IdPeriodo, p.FechaInicial })
+                    .ToListAsync(cancellationToken);
+
+                if (periodosDb.Count > 0)
+                {
+                    fechasPeriodos = new Dictionary<string, DateOnly?>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var p in periodosDb)
+                    {
+                        fechasPeriodos[p.IdPeriodo.Trim()] = p.FechaInicial;
+                    }
+                }
+            }
+
+            return SeleccionarAutoridadesVigentes(todasActivas, targetPeriodo, periodoActivo, fechasPeriodos);
         }
 
         internal static List<DocAutoridadCurricular> SeleccionarAutoridadesVigentes(
             IEnumerable<DocAutoridadCurricular> todasActivas,
             string? targetPeriodo,
-            string? periodoActivo)
+            string? periodoActivo,
+            IReadOnlyDictionary<string, DateOnly?>? fechasPeriodos = null)
         {
+            DateOnly? ObtenerFechaPeriodo(string? p)
+            {
+                if (fechasPeriodos == null || string.IsNullOrWhiteSpace(p))
+                    return null;
+                return fechasPeriodos.TryGetValue(p.Trim(), out var fecha) ? fecha : null;
+            }
+
+            var fechaTarget = ObtenerFechaPeriodo(targetPeriodo);
+
+            bool EsPeriodoFuturoRespectoTarget(string? p)
+            {
+                if (fechaTarget == null || string.IsNullOrWhiteSpace(p))
+                    return false;
+                if (!string.IsNullOrWhiteSpace(targetPeriodo) &&
+                    string.Equals(p.Trim(), targetPeriodo.Trim(), StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                var fechaCand = ObtenerFechaPeriodo(p);
+                return fechaCand.HasValue && fechaCand.Value > fechaTarget.Value;
+            }
+
             int PrioridadPeriodo(string? p)
             {
                 var pNorm = string.IsNullOrWhiteSpace(p) ? null : p.Trim();
@@ -68,7 +116,8 @@ namespace dosier_infrastructure.Curriculum
                     return 1;
 
                 if (!string.IsNullOrWhiteSpace(periodoActivo) &&
-                    string.Equals(pNorm, periodoActivo, StringComparison.OrdinalIgnoreCase))
+                    string.Equals(pNorm, periodoActivo, StringComparison.OrdinalIgnoreCase) &&
+                    !EsPeriodoFuturoRespectoTarget(pNorm))
                     return 2;
 
                 return 3;
@@ -80,6 +129,7 @@ namespace dosier_infrastructure.Curriculum
                     : (cargo?.Trim().ToUpperInvariant() ?? string.Empty);
 
             return todasActivas
+                .Where(a => !EsPeriodoFuturoRespectoTarget(a.IdPeriodo))
                 .GroupBy(a => new
                 {
                     Cargo = NormalizarCargo(a.CargoCurricular),
@@ -87,6 +137,7 @@ namespace dosier_infrastructure.Curriculum
                 })
                 .Select(g => g
                     .OrderBy(a => PrioridadPeriodo(a.IdPeriodo))
+                    .ThenByDescending(a => ObtenerFechaPeriodo(a.IdPeriodo) ?? DateOnly.MinValue)
                     .ThenByDescending(a => a.FechaDesignacion)
                     .ThenByDescending(a => a.IdAutoridad)
                     .First())

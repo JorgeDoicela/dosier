@@ -4,7 +4,6 @@ import { useNotifications } from '../../../api/NotificationsContext';
 import {
     docenteAsignaturasService,
     getPeriodosAcademicos,
-    getPeriodoActivo,
     type DocenteAsignaturaDto,
     type PeriodoAcademicoDto
 } from '../../../services/docenteAsignaturasService';
@@ -41,12 +40,10 @@ export const DocentePeaDashboard: React.FC = () => {
     const cargarDatos = useCallback(async () => {
         setLoading(true);
         try {
-            const [periodosList, periodoActivo] = await Promise.all([
-                getPeriodosAcademicos(),
-                getPeriodoActivo()
-            ]);
+            const periodosList = await getPeriodosAcademicos();
             setPeriodos(periodosList);
-            const targetPeriodo = periodoActivo?.id_periodo || periodosList[0]?.id_periodo || '';
+            const periodoActivo = periodosList.find(p => p.es_activo) ?? periodosList[0];
+            const targetPeriodo = periodoActivo?.id_periodo || '';
             setSelectedPeriodo(targetPeriodo);
 
             if (targetPeriodo) {

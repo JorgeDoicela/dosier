@@ -1,4 +1,5 @@
 import api from '../api/axios_config';
+import { invalidatePeriodosCache } from './periodosService';
 
 // ─────────────────────────────────────────────────────────────
 //  Tipos y Contratos DTO
@@ -72,19 +73,28 @@ export const configuracionService = {
      * Registra un nuevo período académico en el sistema.
      */
     createPeriodo: (payload: SavePeriodoDto): Promise<PeriodoAcademicoDto> =>
-        api.post('/catalogs/periodos', payload).then(r => r.data),
+        api.post('/catalogs/periodos', payload).then(r => {
+            invalidatePeriodosCache();
+            return r.data;
+        }),
 
     /**
      * Actualiza las fechas y metadatos de un período académico existente.
      */
     updatePeriodo: (idPeriodo: string, payload: SavePeriodoDto): Promise<PeriodoAcademicoDto> =>
-        api.put(`/catalogs/periodos/${encodeURIComponent(idPeriodo)}`, payload).then(r => r.data),
+        api.put(`/catalogs/periodos/${encodeURIComponent(idPeriodo)}`, payload).then(r => {
+            invalidatePeriodosCache();
+            return r.data;
+        }),
 
     /**
      * Elimina un período académico.
      */
     deletePeriodo: (idPeriodo: string): Promise<void> =>
-        api.delete(`/catalogs/periodos/${encodeURIComponent(idPeriodo)}`).then(() => undefined),
+        api.delete(`/catalogs/periodos/${encodeURIComponent(idPeriodo)}`).then(() => {
+            invalidatePeriodosCache();
+            return undefined;
+        }),
 
     /**
      * Obtiene la nómina de eventos y fechas límite normativas institucionales.

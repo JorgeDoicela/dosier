@@ -1,4 +1,6 @@
 import api from '../api/axios_config';
+import { getPeriodosAcademicos, type PeriodoAcademicoDto } from './periodosService';
+import { getCarrerasInstitucionales as fetchCarrerasSsot } from './carrerasService';
 import { isPeaBorrador } from '../pages/Curriculum/utils/peaStatusWorkflow';
 
 // ─────────────────────────────────────────────────────────────
@@ -156,10 +158,17 @@ export const curriculumProjectService = {
         api.get<DocenteCarreraDto[]>('/catalogs/mi-carrera').then(r => r.data || []),
 
     /**
-     * Obtiene todas las carreras autorizadas del instituto desde SIGAFI.
+     * Obtiene todas las carreras autorizadas del instituto desde el SSOT cacheado.
      */
     getCarrerasInstitucionales: (): Promise<DocenteCarreraDto[]> =>
-        api.get<DocenteCarreraDto[]>('/catalogs/carreras').then(r => r.data || []),
+        fetchCarrerasSsot().then(list =>
+            list.map(c => ({
+                idCarrera: c.id_carrera,
+                id_carrera: c.id_carrera,
+                carrera1: c.nombre,
+                nombre: c.nombre
+            }))
+        ),
 
     /**
      * Obtiene la nómina de proyectos curriculares (PEAs institucionales).
@@ -220,8 +229,8 @@ export const curriculumProjectService = {
     /**
      * Obtiene las convocatorias curriculares e institucionales registradas.
      */
-    getConvocatorias: (): Promise<any[]> =>
-        api.get<any[]>('/docente-asignaturas/periodos').then(r => r.data || []),
+    getConvocatorias: (): Promise<PeriodoAcademicoDto[]> =>
+        getPeriodosAcademicos({ force: true }),
 };
 
 export default curriculumProjectService;

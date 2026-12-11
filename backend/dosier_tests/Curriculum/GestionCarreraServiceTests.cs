@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
+using Moq;
 using Xunit;
 using dosier_api.Controllers;
 using dosier_application.Curriculum.Dtos;
@@ -1084,6 +1085,207 @@ namespace dosier_tests.Curriculum
             Assert.Equal(1m, detalleDb.HorasPracticoExperimental);
             Assert.Equal(2m, detalleDb.HorasAutonomas);
             Assert.Equal("P", detalleDb.Tipo);
+        }
+
+        [Fact]
+        public async Task DesignarAutoridadPeriodo_SegregacionDeFunciones_RechazaCargosIncompatiblesEnMismoPeriodo()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(DesignarAutoridadPeriodo_SegregacionDeFunciones_RechazaCargosIncompatiblesEnMismoPeriodo));
+            await SeedBaseAsync(ctx);
+
+            ctx.Periodos.Add(new Periodo { IdPeriodo = "OCT2026", Detalle = "OCTUBRE 2026", Periodoactivoinstituto = 1, EsInstituto = 1 });
+            ctx.Users.Add(new User { IdUsuario = 70, IdSigafi = "1802707511", Nombre = "AUTORIDAD UNICA", Activo = true, TablaSigafi = "profesor" });
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+
+            await service.DesignarAutoridadPeriodoAsync(new DesignarAutoridadPeriodoRequest
+            {
+                IdPeriodo = "OCT2026",
+                CargoCurricular = "VICERRECTOR",
+                IdSigafi = "1802707511"
+            }, idUsuario: 2);
+
+            var exAcad = await Assert.ThrowsAsync<ArgumentException>(() =>
+                service.DesignarAutoridadPeriodoAsync(new DesignarAutoridadPeriodoRequest
+                {
+                    IdPeriodo = "OCT2026",
+                    CargoCurricular = "COORD_ACADEMICO",
+                    IdSigafi = "1802707511"
+                }, idUsuario: 2));
+
+            Assert.Contains("Segregación de funciones", exAcad.Message);
+
+            var exCarrera = await Assert.ThrowsAsync<ArgumentException>(() =>
+                service.DesignarAutoridadPeriodoAsync(new DesignarAutoridadPeriodoRequest
+                {
+                    IdPeriodo = "OCT2026",
+                    CargoCurricular = "COORD_CARRERA",
+                    IdCarrera = 9,
+                    IdSigafi = "1802707511"
+                }, idUsuario: 2));
+
+            Assert.Contains("Segregación de funciones", exCarrera.Message);
+        }
+
+        [Fact]
+        public async Task DesignarAutoridadPeriodo_AutoReemplazoVicerrectorEnPeriodoActivo_ExigeConfirmacion()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(DesignarAutoridadPeriodo_AutoReemplazoVicerrectorEnPeriodoActivo_ExigeConfirmacion));
+            await SeedBaseAsync(ctx);
+
+            ctx.Periodos.Add(new Periodo { IdPeriodo = "OCT2026", Detalle = "OCTUBRE 2026", Periodoactivoinstituto = 1, EsInstituto = 1 });
+            ctx.Roles.Add(new Role { IdRol = 48, CodigoRol = "dosier_vicerrector", Nombre = "Vicerrector", EsActivo = true });
+            ctx.Users.AddRange(
+                new User { IdUsuario = 80, IdSigafi = "1802707511", Nombre = "VICE ACTUAL", Activo = true, Administrador = false, TablaSigafi = "profesor" },
+                new User { IdUsuario = 81, IdSigafi = "1809999999", Nombre = "VICE NUEVO", Activo = true, Administrador = false, TablaSigafi = "profesor" }
+            );
+            ctx.UserRoles.Add(new UserRole { IdUsuario = 80, IdRol = 48, EsActivo = true });
+            ctx.DocAutoridadesCurriculares.Add(new DocAutoridadCurricular
+            {
+                Uuid = Guid.NewGuid().ToString(),
+                IdSigafi = "1802707511",
+                NombreCompleto = "VICE ACTUAL",
+                CargoCurricular = "VICERRECTOR",
+                IdPeriodo = "OCT2026",
+                EsActivo = true
+            });
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+
+            // Sin confirmación explícita -> rechaza
+            var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
+                service.DesignarAutoridadPeriodoAsync(new DesignarAutoridadPeriodoRequest
+                {
+                    IdPeriodo = "OCT2026",
+                    CargoCurricular = "VICERRECTOR",
+                    IdSigafi = "1809999999",
+                    ConfirmarReemplazoPropio = false
+                }, idUsuario: 80));
+
+            Assert.Contains("reemplazando su propia designación", ex.Message);
+
+            // Con confirmación explícita -> transfiere y revoca rol del anterior
+            var nuevo = await service.DesignarAutoridadPeriodoAsync(new DesignarAutoridadPeriodoRequest
+            {
+                IdPeriodo = "OCT2026",
+                CargoCurricular = "VICERRECTOR",
+                IdSigafi = "1809999999",
+                ConfirmarReemplazoPropio = true
+            }, idUsuario: 80);
+
+            Assert.Equal("1809999999", nuevo.IdSigafi);
+            Assert.False((await ctx.UserRoles.FirstAsync(ur => ur.IdUsuario == 80 && ur.IdRol == 48)).EsActivo);
+            Assert.True((await ctx.UserRoles.FirstAsync(ur => ur.IdUsuario == 81 && ur.IdRol == 48)).EsActivo);
+        }
+
+        [Fact]
+        public async Task DesignarAutoridadPeriodo_PrimeraDesignacionEnNuevoPeriodoActivo_RevocaRbacDelAnteriorHeredado()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(DesignarAutoridadPeriodo_PrimeraDesignacionEnNuevoPeriodoActivo_RevocaRbacDelAnteriorHeredado));
+            await SeedBaseAsync(ctx);
+
+            ctx.Periodos.AddRange(
+                new Periodo { IdPeriodo = "OCT2026", Detalle = "OCTUBRE 2026", FechaInicial = new DateOnly(2026, 10, 1), Periodoactivoinstituto = 0, EsInstituto = 1 },
+                new Periodo { IdPeriodo = "ENE2027", Detalle = "ENERO 2027", FechaInicial = new DateOnly(2027, 1, 1), Periodoactivoinstituto = 1, EsInstituto = 1 }
+            );
+            ctx.Roles.Add(new Role { IdRol = 46, CodigoRol = "dosier_coord_carrera", Nombre = "Coordinador de Carrera", EsActivo = true });
+            ctx.Users.AddRange(
+                new User { IdUsuario = 90, IdSigafi = "1701111111", Nombre = "COORD ANTERIOR", Activo = true, TablaSigafi = "profesor" },
+                new User { IdUsuario = 91, IdSigafi = "1702222222", Nombre = "COORD NUEVO", Activo = true, TablaSigafi = "profesor" }
+            );
+            ctx.UserRoles.Add(new UserRole { IdUsuario = 90, IdRol = 46, EsActivo = true });
+            ctx.DocAutoridadesCurriculares.Add(new DocAutoridadCurricular
+            {
+                Uuid = Guid.NewGuid().ToString(),
+                IdSigafi = "1701111111",
+                NombreCompleto = "COORD ANTERIOR",
+                CargoCurricular = "COORD_CARRERA",
+                IdCarrera = 19,
+                IdPeriodo = "OCT2026",
+                EsActivo = true
+            });
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+
+            await service.DesignarAutoridadPeriodoAsync(new DesignarAutoridadPeriodoRequest
+            {
+                IdPeriodo = "ENE2027",
+                CargoCurricular = "COORD_CARRERA",
+                IdCarrera = 19,
+                IdSigafi = "1702222222"
+            }, idUsuario: 2);
+
+            Assert.False((await ctx.UserRoles.FirstAsync(ur => ur.IdUsuario == 90 && ur.IdRol == 46)).EsActivo);
+            Assert.True((await ctx.UserRoles.FirstAsync(ur => ur.IdUsuario == 91 && ur.IdRol == 46)).EsActivo);
+        }
+
+        [Fact]
+        public async Task ClonarAutoridadesPeriodo_OmiteCarrerasInactivasYPersonalInactivo()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(ClonarAutoridadesPeriodo_OmiteCarrerasInactivasYPersonalInactivo));
+            await SeedBaseAsync(ctx);
+
+            ctx.Periodos.AddRange(
+                new Periodo { IdPeriodo = "OCT2026", Detalle = "OCTUBRE 2026", Periodoactivoinstituto = 1, EsInstituto = 1 },
+                new Periodo { IdPeriodo = "ENE2027", Detalle = "ENERO 2027", Periodoactivoinstituto = 0, EsInstituto = 1 }
+            );
+            ctx.Carreras.Add(new Carrera { IdCarrera = 199, Carrera1 = "CARRERA CERRADA", EsInstituto = 1, Activa = false });
+            ctx.Users.AddRange(
+                new User { IdUsuario = 100, IdSigafi = "1705555551", Nombre = "ACTIVO", Activo = true, TablaSigafi = "profesor" },
+                new User { IdUsuario = 101, IdSigafi = "1705555552", Nombre = "INACTIVO", Activo = false, TablaSigafi = "profesor" }
+            );
+            ctx.DocAutoridadesCurriculares.AddRange(
+                new DocAutoridadCurricular { Uuid = Guid.NewGuid().ToString(), IdSigafi = "1705555551", NombreCompleto = "ACTIVO", CargoCurricular = "VICERRECTOR", IdPeriodo = "OCT2026", EsActivo = true },
+                new DocAutoridadCurricular { Uuid = Guid.NewGuid().ToString(), IdSigafi = "1705555552", NombreCompleto = "INACTIVO", CargoCurricular = "COORD_ACADEMICO", IdPeriodo = "OCT2026", EsActivo = true },
+                new DocAutoridadCurricular { Uuid = Guid.NewGuid().ToString(), IdSigafi = "1705555551", NombreCompleto = "ACTIVO", CargoCurricular = "COORD_CARRERA", IdCarrera = 199, IdPeriodo = "OCT2026", EsActivo = true }
+            );
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+            var res = await service.ClonarAutoridadesPeriodoAsync(new ClonarAutoridadesPeriodoRequest
+            {
+                IdPeriodoOrigen = "OCT2026",
+                IdPeriodoDestino = "ENE2027",
+                SobrescribirExistentes = false
+            }, idUsuario: 2);
+
+            Assert.Equal(1, res.TotalCopiadas);
+            Assert.Equal(2, res.TotalOmitidas);
+        }
+
+        [Fact]
+        public async Task RbacService_RotacionPeriodoActivo_RevocaRolDeAutoridadDePeriodoAnterior()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(RbacService_RotacionPeriodoActivo_RevocaRolDeAutoridadDePeriodoAnterior));
+            await SeedBaseAsync(ctx);
+
+            ctx.Periodos.AddRange(
+                new Periodo { IdPeriodo = "OCT2026", Detalle = "OCTUBRE 2026", FechaInicial = new DateOnly(2026, 10, 1), Periodoactivoinstituto = 0, EsInstituto = 1 },
+                new Periodo { IdPeriodo = "ENE2027", Detalle = "ENERO 2027", FechaInicial = new DateOnly(2027, 1, 1), Periodoactivoinstituto = 1, EsInstituto = 1 }
+            );
+            ctx.Roles.Add(new Role { IdRol = 46, CodigoRol = "dosier_coord_carrera", Nombre = "Coordinador de Carrera", EsActivo = true });
+            var saliente = new User { IdUsuario = 110, IdSigafi = "1708888881", Nombre = "SALIENTE", Activo = true, TablaSigafi = "administrativo" };
+            ctx.Users.Add(saliente);
+            ctx.UserRoles.Add(new UserRole { IdUsuario = 110, IdRol = 46, EsActivo = true });
+            ctx.DocAutoridadesCurriculares.AddRange(
+                new DocAutoridadCurricular { Uuid = Guid.NewGuid().ToString(), IdSigafi = "1708888881", NombreCompleto = "SALIENTE", CargoCurricular = "COORD_CARRERA", IdCarrera = 9, IdPeriodo = "OCT2026", EsActivo = true },
+                new DocAutoridadCurricular { Uuid = Guid.NewGuid().ToString(), IdSigafi = "1708888882", NombreCompleto = "ENTRANTE", CargoCurricular = "COORD_CARRERA", IdCarrera = 9, IdPeriodo = "ENE2027", EsActivo = true }
+            );
+            await ctx.SaveChangesAsync();
+
+            var periodoMock = new Moq.Mock<dosier_application.Academico.IPeriodoInstitucionalResolver>();
+            periodoMock.Setup(p => p.GetIdPeriodoActivoAsync(Moq.It.IsAny<System.Threading.CancellationToken>())).ReturnsAsync("ENE2027");
+            var autResolver = new AutoridadCurricularResolver(ctx, periodoMock.Object);
+            var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
+            var rbac = new dosier_infrastructure.Security.RbacService(ctx, config, autResolver);
+
+            await rbac.SynchronizeUserRolesAsync(saliente);
+
+            var rolSaliente = await ctx.UserRoles.FirstAsync(ur => ur.IdUsuario == 110 && ur.IdRol == 46);
+            Assert.False(rolSaliente.EsActivo);
         }
     }
 }

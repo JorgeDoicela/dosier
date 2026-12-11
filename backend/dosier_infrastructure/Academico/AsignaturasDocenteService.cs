@@ -17,18 +17,26 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
     private readonly IPeriodoInstitucionalResolver _periodoResolver;
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<AsignaturasDocenteService> _logger;
+    private readonly ICatalogoAcademicoResolver? _catalogoResolver;
 
     public AsignaturasDocenteService(
         DosierContext context, 
         IPeriodoInstitucionalResolver periodoResolver,
         IServiceProvider serviceProvider,
-        ILogger<AsignaturasDocenteService> logger)
+        ILogger<AsignaturasDocenteService> logger,
+        ICatalogoAcademicoResolver? catalogoResolver = null)
     {
         _context = context;
         _periodoResolver = periodoResolver;
         _serviceProvider = serviceProvider;
         _logger = logger;
+        _catalogoResolver = catalogoResolver;
     }
+
+    private ICatalogoAcademicoResolver GetCatalogoResolver() =>
+        _catalogoResolver
+        ?? _serviceProvider?.GetService<ICatalogoAcademicoResolver>()
+        ?? new CatalogoAcademicoResolver(_context);
 
     public Task<PeriodoAcademicoDto?> GetPeriodoActivoAsync()
     {
@@ -77,20 +85,10 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
             .GroupBy(c => c.IdNivel)
             .ToDictionary(g => g.Key, g => g.First());
 
+        var catalogo = GetCatalogoResolver();
         var carreraIds = cursosMap.Values.Select(c => c.IdCarrera).Distinct().ToList();
-        var carrerasList = await _context.Carreras.AsNoTracking()
-            .Where(c => carreraIds.Contains(c.IdCarrera) && c.EsInstituto == 1)
-            .ToListAsync();
-        var carrerasMap = carrerasList
-            .GroupBy(c => c.IdCarrera)
-            .ToDictionary(g => g.Key, g => g.First());
-
-        var modalidadesList = await _context.Modalidades.AsNoTracking()
-            .Where(m => modalidadIds.Contains(m.IdModalidad))
-            .ToListAsync();
-        var modalidadesMap = modalidadesList
-            .GroupBy(m => m.IdModalidad)
-            .ToDictionary(g => g.Key, g => g.First());
+        var carrerasMap = await catalogo.GetCarrerasMapAsync(incluirInactivas: true);
+        var modalidadesMap = await catalogo.GetModalidadesMapAsync(incluirInactivas: true);
 
         var mallasPeriodo = await (
             from mp in _context.MallasPeriodos.AsNoTracking()
@@ -111,13 +109,7 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
                         && asignaturaIds.Contains(d.IdAsignatura)
                         && d.Anulada != true)
             .ToListAsync();
-        var tiposAsignaturaIds = detallesMalla.Select(d => d.IdTipoAsignatura).Distinct().ToList();
-        var tiposAsignaturaList = await _context.TiposAsignatura.AsNoTracking()
-            .Where(t => tiposAsignaturaIds.Contains(t.IdTipoAsignatura))
-            .ToListAsync();
-        var tiposAsignaturaMap = tiposAsignaturaList
-            .GroupBy(t => t.IdTipoAsignatura)
-            .ToDictionary(g => g.Key, g => g.First());
+        var tiposAsignaturaMap = await catalogo.GetTiposAsignaturaMapAsync(incluirInactivas: true);
 
         var detalleIds = detallesMalla.Select(d => d.IdDetalleMalla).ToList();
         var prerequisitos = await _context.Prerequisitos.AsNoTracking()
@@ -236,18 +228,16 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
 
                     IdCarrera = carrera.IdCarrera,
                     CodigoCarrera = !string.IsNullOrWhiteSpace(carrera.AliasCarrera) ? carrera.AliasCarrera : carrera.CodigoCases,
-                    NombreCarrera = carrera.Carrera1,
+                    NombreCarrera = carrera.Nombre,
                     AliasCarrera = carrera.AliasCarrera,
 
                     IdPeriodo = asig.IdPeriodo,
                     DetallePeriodo = periodo?.Detalle,
 
                     IdModalidad = asig.IdModalidad,
-                    NombreModalidad = !string.IsNullOrWhiteSpace(modalidad?.ModalidadImpresion) 
-                        ? modalidad.ModalidadImpresion 
-                        : (!string.IsNullOrWhiteSpace(modalidad?.Modalidad1) 
-                            ? modalidad.Modalidad1 
-                            : (asig.IdModalidad == 2 || asig.IdModalidad == 3 ? "En línea" : "Presencial")),
+                    NombreModalidad = !string.IsNullOrWhiteSpace(modalidad?.Nombre)
+                        ? modalidad.Nombre
+                        : (asig.IdModalidad == 2 || asig.IdModalidad == 3 ? "En línea" : "Presencial"),
 
                     IdNivel = asig.IdNivel,
                     NombreNivel = curso.Nivel ?? $"Nivel {asig.IdNivel}",
@@ -326,18 +316,16 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
 
                 IdCarrera = carrera.IdCarrera,
                 CodigoCarrera = !string.IsNullOrWhiteSpace(carrera.AliasCarrera) ? carrera.AliasCarrera : carrera.CodigoCases,
-                NombreCarrera = carrera.Carrera1,
+                NombreCarrera = carrera.Nombre,
                 AliasCarrera = carrera.AliasCarrera,
 
                 IdPeriodo = asig.IdPeriodo,
                 DetallePeriodo = periodo?.Detalle,
 
                 IdModalidad = asig.IdModalidad,
-                NombreModalidad = !string.IsNullOrWhiteSpace(modalidad?.ModalidadImpresion) 
-                    ? modalidad.ModalidadImpresion 
-                    : (!string.IsNullOrWhiteSpace(modalidad?.Modalidad1) 
-                        ? modalidad.Modalidad1 
-                        : (asig.IdModalidad == 2 || asig.IdModalidad == 3 ? "En línea" : "Presencial")),
+                NombreModalidad = !string.IsNullOrWhiteSpace(modalidad?.Nombre)
+                    ? modalidad.Nombre
+                    : (asig.IdModalidad == 2 || asig.IdModalidad == 3 ? "En línea" : "Presencial"),
 
                 IdNivel = asig.IdNivel,
                 NombreNivel = curso.Nivel ?? $"Nivel {asig.IdNivel}",
@@ -354,7 +342,7 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
                 Creditos = creditos,
                 HorasSemanales = asig.NumeroHoras,
                 EsExtracurricular = (asignatura.ExtraCurricular == 1) || (asig.ExtraCurricular == 1),
-                UnidadOrganizacionCurricular = AcademicContextResolver.NormalizarUnidadOrganizacion(tipoAsignatura?.TipoAsignatura1, detalle.Tipo),
+                UnidadOrganizacionCurricular = AcademicContextResolver.NormalizarUnidadOrganizacion(tipoAsignatura?.Nombre, detalle.Tipo),
 
                 Prerrequisitos = prereqList,
                 AdvertenciasContexto = warnings,
@@ -375,8 +363,8 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
         var asignatura = await _context.Asignaturas.AsNoTracking().FirstOrDefaultAsync(a => a.IdAsignatura == idAsignatura);
         if (asignatura == null) return null;
 
-        var carrera = await _context.Carreras.AsNoTracking()
-            .FirstOrDefaultAsync(c => c.IdCarrera == idCarrera && c.EsInstituto == 1);
+        var catalogo = GetCatalogoResolver();
+        var carrera = await catalogo.GetCarreraByIdAsync(idCarrera);
         if (carrera == null) return null;
         var mallaActiva = await _context.Mallas.AsNoTracking().FirstOrDefaultAsync(m => m.IdCarrera == idCarrera && m.Activa == true);
 
@@ -394,10 +382,11 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
             curso = await _context.Cursos.AsNoTracking().FirstOrDefaultAsync(c => c.IdNivel == detalle.IdNivel);
         }
 
-        TipoAsignatura? tipoAsig = null;
+        dosier_application.Academico.Dtos.TipoAsignaturaAcademicoDto? tipoAsig = null;
         if (detalle != null)
         {
-            tipoAsig = await _context.TiposAsignatura.AsNoTracking().FirstOrDefaultAsync(t => t.IdTipoAsignatura == detalle.IdTipoAsignatura);
+            var tiposMap = await catalogo.GetTiposAsignaturaMapAsync(incluirInactivas: true);
+            tiposMap.TryGetValue(detalle.IdTipoAsignatura, out tipoAsig);
         }
 
         var prerequisitosItems = new List<PrerrequisitoItemDto>();
@@ -442,8 +431,8 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
             NombreAsignatura = asignatura.Asignatura1,
 
             IdCarrera = idCarrera,
-            NombreCarrera = carrera?.Carrera1,
-            CodigoCases = !string.IsNullOrWhiteSpace(carrera?.CodigoCases) ? carrera.CodigoCases : carrera?.AliasCarrera,
+            NombreCarrera = carrera.Nombre,
+            CodigoCases = !string.IsNullOrWhiteSpace(carrera.CodigoOficial) ? carrera.CodigoOficial : carrera.AliasCarrera,
 
             IdNivel = detalle?.IdNivel ?? 0,
             Nivel = curso?.Nivel,
@@ -453,7 +442,7 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
             HorasPracticoExperimental = horasApe,
             HorasAutonomo = horasAutonomo,
             Creditos = detalle?.Creditos ?? 0,
-            UnidadOrganizacionCurricular = AcademicContextResolver.NormalizarUnidadOrganizacion(tipoAsig?.TipoAsignatura1, detalle?.Tipo),
+            UnidadOrganizacionCurricular = AcademicContextResolver.NormalizarUnidadOrganizacion(tipoAsig?.Nombre, detalle?.Tipo),
             DescripcionMalla = mallaActiva?.Descripcion,
 
             Prerrequisitos = prerequisitosItems

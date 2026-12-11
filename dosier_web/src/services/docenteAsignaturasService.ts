@@ -1,14 +1,12 @@
 import api from '../api/axios_config';
+import {
+    getPeriodosAcademicos,
+    getPeriodoActivo,
+    invalidatePeriodosCache,
+    type PeriodoAcademicoDto
+} from './periodosService';
 
-export interface PeriodoAcademicoDto {
-    id_periodo: string;
-    detalle?: string;
-    nombre_periodo?: string;
-    nombrePeriodo?: string;
-    fecha_inicial?: string;
-    fecha_final?: string;
-    es_activo: boolean;
-}
+export { getPeriodosAcademicos, getPeriodoActivo, invalidatePeriodosCache, type PeriodoAcademicoDto };
 
 export interface DocenteAsignaturaDto {
     id_asignacion: number;
@@ -99,29 +97,6 @@ export const getMisMaterias = async (periodoId?: string): Promise<DocenteAsignat
     return res.data || [];
 };
 
-/**
- * Obtiene el período académico institucional actualmente activo.
- */
-export const getPeriodoActivo = async (): Promise<PeriodoAcademicoDto | null> => {
-    try {
-        const res = await api.get('/docente-asignaturas/periodo-activo');
-        return res.data;
-    } catch {
-        return null;
-    }
-};
-
-/**
- * Obtiene todos los períodos académicos disponibles en la institución.
- */
-export const getPeriodosAcademicos = async (): Promise<PeriodoAcademicoDto[]> => {
-    const res = await api.get('/docente-asignaturas/periodos');
-    return res.data || [];
-};
-
-/**
- * Obtiene el contexto académico oficial de una asignación docente.
- */
 export const getContextoAcademico = async (idAsignacion: number): Promise<AcademicContextDto> => {
     const res = await api.get(`/docente-asignaturas/contexto/${idAsignacion}`);
     return res.data;
@@ -131,6 +106,7 @@ export const docenteAsignaturasService = {
     getMisMaterias,
     getPeriodoActivo,
     getPeriodosAcademicos,
+    invalidatePeriodosCache,
     getContextoAcademico
 };
 

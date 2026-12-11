@@ -1,4 +1,5 @@
 import api from '../api/axios_config';
+import { getCarrerasInstitucionales } from './carrerasService';
 
 // ─────────────────────────────────────────────────────────────
 //  Tipos y Contratos DTO
@@ -103,10 +104,19 @@ export const analyticsService = {
     },
 
     /**
-     * Obtiene el catálogo de carreras activas registradas en el sistema.
+     * Obtiene el catálogo de carreras activas registradas en el sistema (SSOT cacheado).
      */
     getCarreras: (): Promise<CarreraCatalogoDto[]> =>
-        api.get('/catalogs/carreras').then(r => r.data || []),
+        getCarrerasInstitucionales().then(list =>
+            list.map(c => ({
+                idCarrera: c.id_carrera,
+                id_carrera: c.id_carrera,
+                carrera1: c.nombre,
+                nombre: c.nombre,
+                alias_carrera: c.alias_carrera ?? undefined,
+                codigo_cases: c.codigo_cases ?? undefined
+            }))
+        ),
 };
 
 export default analyticsService;

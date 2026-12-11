@@ -1,4 +1,5 @@
 import api from '../api/axios_config';
+import { invalidateCarrerasCache } from './carrerasService';
 
 // =============================================================================
 // TIPOS — GESTIÓN CURRICULAR DE CARRERA
@@ -171,6 +172,7 @@ export interface CandidatoCoordinadorDto {
     nombre_completo: string;
     email_institucional?: string | null;
     carreras_actuales: string[];
+    cargos_actuales: string[];
 }
 
 export interface CoordinadorCarreraActualDto {
@@ -218,12 +220,14 @@ export interface DesignarAutoridadPeriodoPayload {
     id_carrera?: number | null;
     id_sigafi: string;
     nombre_completo?: string | null;
+    confirmar_reemplazo_propio?: boolean;
 }
 
 export interface ClonarAutoridadesPeriodoPayload {
     id_periodo_origen: string;
     id_periodo_destino: string;
     sobrescribir_existentes: boolean;
+    confirmar_reemplazo_propio?: boolean;
 }
 
 export interface ClonarAutoridadesPeriodoResultDto {
@@ -403,11 +407,13 @@ export const carreraCurricularService = {
             descripcion_malla_inicial: payload.descripcion_malla_inicial || null,
             vigencia_malla_inicial: payload.vigencia_malla_inicial ?? null
         });
+        invalidateCarrerasCache();
         return mapCarreraGestionable(res.data as Record<string, unknown>);
     },
 
     async cambiarEstadoCarreraSigafi(idCarrera: number, activa: boolean): Promise<CarreraGestionableDto> {
         const res = await api.patch(`/carrera-curricular/${idCarrera}/estado`, { activa });
+        invalidateCarrerasCache();
         return mapCarreraGestionable(res.data as Record<string, unknown>);
     },
 
@@ -501,6 +507,9 @@ export const carreraCurricularService = {
                   email_institucional: (c.email_institucional ?? c.emailInstitucional ?? null) as string | null,
                   carreras_actuales: Array.isArray(c.carreras_actuales ?? c.carrerasActuales)
                       ? ((c.carreras_actuales ?? c.carrerasActuales) as unknown[]).map(String)
+                      : [],
+                  cargos_actuales: Array.isArray(c.cargos_actuales ?? c.cargosActuales)
+                      ? ((c.cargos_actuales ?? c.cargosActuales) as unknown[]).map(String)
                       : []
               }))
             : [];
@@ -567,7 +576,8 @@ export const carreraCurricularService = {
             cargo_curricular: payload.cargo_curricular,
             id_carrera: payload.id_carrera ?? null,
             id_sigafi: payload.id_sigafi,
-            nombre_completo: payload.nombre_completo || null
+            nombre_completo: payload.nombre_completo || null,
+            confirmar_reemplazo_propio: Boolean(payload.confirmar_reemplazo_propio)
         });
         return mapAutoridadPeriodoItem(res.data as Record<string, unknown>)!;
     },
@@ -578,7 +588,8 @@ export const carreraCurricularService = {
         const res = await api.post('/carrera-curricular/autoridades-periodo/clonar', {
             id_periodo_origen: payload.id_periodo_origen,
             id_periodo_destino: payload.id_periodo_destino,
-            sobrescribir_existentes: payload.sobrescribir_existentes
+            sobrescribir_existentes: payload.sobrescribir_existentes,
+            confirmar_reemplazo_propio: Boolean(payload.confirmar_reemplazo_propio)
         });
         const raw = res.data as Record<string, unknown>;
         return {
@@ -703,6 +714,7 @@ export const carreraCurricularService = {
             director_carrera: payload.director_carrera || null,
             modalidades_ids: payload.modalidades_ids
         });
+        invalidateCarrerasCache();
         const rawSigafi = res.data as Record<string, unknown>;
         return {
             activa:

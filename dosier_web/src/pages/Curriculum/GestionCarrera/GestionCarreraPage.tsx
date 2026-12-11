@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
     carreraCurricularService,
     type CarreraGestionableDto,
@@ -21,6 +22,7 @@ export const GestionCarreraPage: React.FC = () => {
     const { addToast } = useNotifications();
     const { isAdmin, isVicerrector } = useAuth();
     const canManageStructure = isAdmin || isVicerrector;
+    const [searchParams, setSearchParams] = useSearchParams();
 
     const [carreras, setCarreras] = useState<CarreraGestionableDto[]>([]);
     const [selectedCarreraId, setSelectedCarreraId] = useState<number | null>(null);
@@ -29,11 +31,31 @@ export const GestionCarreraPage: React.FC = () => {
 
     const [loadingCarreras, setLoadingCarreras] = useState(true);
     const [loadingResumen, setLoadingResumen] = useState(false);
-    const [activeTab, setActiveTab] = useState<TabKey>('resultados');
+    const initialTabParam = searchParams.get('tab');
+    const [activeTab, setActiveTab] = useState<TabKey>(
+        initialTabParam === 'autoridades' && canManageStructure ? 'autoridades' : 'resultados'
+    );
     const [isCrearCarreraOpen, setIsCrearCarreraOpen] = useState(false);
     const [isCrearMallaOpen, setIsCrearMallaOpen] = useState(false);
     const [confirmActivarMallaOpen, setConfirmActivarMallaOpen] = useState(false);
     const [activandoMalla, setActivandoMalla] = useState(false);
+
+    useEffect(() => {
+        if (searchParams.get('tab') === 'autoridades' && canManageStructure) {
+            setActiveTab('autoridades');
+        }
+    }, [searchParams, canManageStructure]);
+
+    const handleSelectTab = (tab: TabKey) => {
+        setActiveTab(tab);
+        const nextParams = new URLSearchParams(searchParams);
+        if (tab === 'autoridades') {
+            nextParams.set('tab', 'autoridades');
+        } else {
+            nextParams.delete('tab');
+        }
+        setSearchParams(nextParams, { replace: true });
+    };
 
     const fetchCarreras = useCallback(
         async (preferredCarreraId?: number, preferredMallaId?: number | null) => {
@@ -157,9 +179,33 @@ export const GestionCarreraPage: React.FC = () => {
         );
     }
 
-    if (carreras.length === 0) {
+    if (carreras.length === 0 && !(canManageStructure && activeTab === 'autoridades')) {
         return (
-            <div className="w-full px-4 sm:px-6 lg:px-8 py-6">
+            <div className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+                {canManageStructure && (
+                    <div className="border-b border-slate-200 dark:border-zinc-800">
+                        <nav
+                            className="-mb-px flex items-center gap-6 overflow-x-auto overflow-y-hidden no-scrollbar"
+                            aria-label="Secciones de gestión de carrera"
+                        >
+                            <button
+                                type="button"
+                                onClick={() => handleSelectTab('resultados')}
+                                className="pb-2.5 pt-1 px-0.5 text-xs transition-colors cursor-pointer border-b-2 border-[#0070f3] text-[#0070f3] dark:text-blue-400 dark:border-blue-400 font-semibold whitespace-nowrap"
+                            >
+                                Carreras
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => handleSelectTab('autoridades')}
+                                className="pb-2.5 pt-1 px-0.5 text-xs transition-colors cursor-pointer border-b-2 border-transparent text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 font-medium whitespace-nowrap"
+                            >
+                                Autoridades por período
+                            </button>
+                        </nav>
+                    </div>
+                )}
+
                 <div className="bento-card static p-10 text-center space-y-4">
                     <h1 className="text-lg font-semibold text-text-main">
                         {canManageStructure ? 'Sin carreras institucionales registradas' : 'Sin carrera asignada'}
@@ -188,7 +234,7 @@ export const GestionCarreraPage: React.FC = () => {
                         onClose={() => setIsCrearCarreraOpen(false)}
                         onCreated={async creada => {
                             await fetchCarreras(creada.id_carrera, creada.mallas[0]?.id_malla ?? null);
-                            setActiveTab('resolucion');
+                            handleSelectTab('resolucion');
                         }}
                     />
                 )}
@@ -196,69 +242,77 @@ export const GestionCarreraPage: React.FC = () => {
         );
     }
 
+    const isAutoridadesView = activeTab === 'autoridades' && canManageStructure;
+
     return (
         <div className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
             <PageHeader
-                title="Gestión de Carrera"
-                description="Define el perfil de egreso, los resultados de aprendizaje, sus materias y los datos de la carrera."
+                title={isAutoridadesView ? 'Autoridades por Período' : 'Gestión de Carrera'}
+                description={
+                    isAutoridadesView
+                        ? 'Define el Vicerrector Académico, el Coordinador Académico y los Coordinadores de Carrera vigentes por período académico.'
+                        : 'Define el perfil de egreso, los resultados de aprendizaje, sus materias y los datos de la carrera.'
+                }
             >
-                <div className="flex flex-wrap items-center gap-3">
-                    {carreras.length > 1 && (
-                        <div className="w-64">
-                            <GeistSelect
-                                value={selectedCarreraId ?? ''}
-                                onChange={val => handleChangeCarrera(Number(val))}
-                                options={carreras.map(c => ({
-                                    value: c.id_carrera,
-                                    label: c.activa ? c.nombre_carrera : `${c.nombre_carrera} (Inactiva)`
-                                }))}
-                                placeholder="Seleccionar carrera..."
-                            />
-                        </div>
-                    )}
+                {!isAutoridadesView && (
+                    <div className="flex flex-wrap items-center gap-3">
+                        {carreras.length > 1 && (
+                            <div className="w-64">
+                                <GeistSelect
+                                    value={selectedCarreraId ?? ''}
+                                    onChange={val => handleChangeCarrera(Number(val))}
+                                    options={carreras.map(c => ({
+                                        value: c.id_carrera,
+                                        label: c.activa ? c.nombre_carrera : `${c.nombre_carrera} (Inactiva)`
+                                    }))}
+                                    placeholder="Seleccionar carrera..."
+                                />
+                            </div>
+                        )}
 
-                    {carreraActiva && carreraActiva.mallas.length > 0 && (
-                        <div className="min-w-[260px]">
-                            <GeistSelect
-                                value={selectedMallaId ?? ''}
-                                onChange={val => setSelectedMallaId(Number(val))}
-                                options={carreraActiva.mallas.map(m => ({
-                                    value: m.id_malla,
-                                    label: m.activa ? `${m.descripcion} (Vigente)` : m.descripcion
-                                }))}
-                                placeholder="Seleccionar malla..."
-                            />
-                        </div>
-                    )}
+                        {carreraActiva && carreraActiva.mallas.length > 0 && (
+                            <div className="min-w-[260px]">
+                                <GeistSelect
+                                    value={selectedMallaId ?? ''}
+                                    onChange={val => setSelectedMallaId(Number(val))}
+                                    options={carreraActiva.mallas.map(m => ({
+                                        value: m.id_malla,
+                                        label: m.activa ? `${m.descripcion} (Vigente)` : m.descripcion
+                                    }))}
+                                    placeholder="Seleccionar malla..."
+                                />
+                            </div>
+                        )}
 
-                    {canManageStructure && carreraActiva && (
-                        <>
-                            {mallaSeleccionada && !mallaSeleccionada.activa && (
+                        {canManageStructure && carreraActiva && (
+                            <>
+                                {mallaSeleccionada && !mallaSeleccionada.activa && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setConfirmActivarMallaOpen(true)}
+                                        className="btn-vercel-secondary shrink-0"
+                                    >
+                                        Marcar como vigente
+                                    </button>
+                                )}
                                 <button
                                     type="button"
-                                    onClick={() => setConfirmActivarMallaOpen(true)}
+                                    onClick={() => setIsCrearMallaOpen(true)}
                                     className="btn-vercel-secondary shrink-0"
                                 >
-                                    Marcar como vigente
+                                    Nueva malla
                                 </button>
-                            )}
-                            <button
-                                type="button"
-                                onClick={() => setIsCrearMallaOpen(true)}
-                                className="btn-vercel-secondary shrink-0"
-                            >
-                                Nueva malla
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setIsCrearCarreraOpen(true)}
-                                className="btn-brand shrink-0"
-                            >
-                                Nueva carrera
-                            </button>
-                        </>
-                    )}
-                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsCrearCarreraOpen(true)}
+                                    className="btn-brand shrink-0"
+                                >
+                                    Nueva carrera
+                                </button>
+                            </>
+                        )}
+                    </div>
+                )}
             </PageHeader>
 
             {/* Pestañas Claras sobre Riel Plano */}
@@ -282,7 +336,7 @@ export const GestionCarreraPage: React.FC = () => {
                             <button
                                 key={tab.key}
                                 type="button"
-                                onClick={() => setActiveTab(tab.key)}
+                                onClick={() => handleSelectTab(tab.key)}
                                 className={`pb-2.5 pt-1 px-0.5 text-xs transition-colors cursor-pointer border-b-2 flex items-center gap-2 whitespace-nowrap ${
                                     isActive
                                         ? 'border-[#0070f3] text-[#0070f3] dark:text-blue-400 dark:border-blue-400 font-semibold'

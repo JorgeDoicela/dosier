@@ -17,20 +17,21 @@ namespace dosier_infrastructure.Common
         private readonly DosierContext _context;
         private readonly IPeriodoInstitucionalResolver _periodoResolver;
         private readonly IAutoridadCurricularResolver? _autoridadResolver;
+        private readonly ICarreraInstitucionalResolver? _carreraResolver;
         private readonly IMemoryCache? _cache;
-        private const string CacheKeyCarreras = "dosier_catalogo_carreras_instituto_v1";
-        private static readonly TimeSpan CacheDurationCarreras = TimeSpan.FromMinutes(30);
 
         public CatalogsService(
             DosierContext context, 
             IPeriodoInstitucionalResolver periodoResolver,
             IMemoryCache? cache = null,
-            IAutoridadCurricularResolver? autoridadResolver = null)
+            IAutoridadCurricularResolver? autoridadResolver = null,
+            ICarreraInstitucionalResolver? carreraResolver = null)
         {
             _context = context;
             _periodoResolver = periodoResolver;
             _cache = cache;
             _autoridadResolver = autoridadResolver;
+            _carreraResolver = carreraResolver;
         }
 
         public async Task<List<ConfigGeneralDto>> GetConfigGeneralAsync(string? prefix = null)
@@ -51,32 +52,18 @@ namespace dosier_infrastructure.Common
 
         public async Task<List<CarreraCatalogoDto>> GetCarrerasAsync()
         {
-            if (_cache != null && _cache.TryGetValue(CacheKeyCarreras, out List<CarreraCatalogoDto>? cached) && cached != null)
+            var resolver = _carreraResolver ?? new dosier_infrastructure.Academico.CarreraInstitucionalResolver(_context, _cache);
+            var carreras = await resolver.GetCarrerasInstitucionalesAsync(incluirInactivas: true);
+
+            return carreras.Select(c => new CarreraCatalogoDto
             {
-                return cached;
-            }
-
-            var carreras = await _context.Carreras
-                .AsNoTracking()
-                .Where(c => c.EsInstituto == 1)
-                .OrderBy(c => c.Carrera1)
-                .Select(c => new CarreraCatalogoDto
-                {
-                    IdCarrera = c.IdCarrera,
-                    Carrera1 = c.Carrera1 ?? string.Empty,
-                    AliasCarrera = c.AliasCarrera,
-                    CodigoCases = c.CodigoCases,
-                    EsInstituto = c.EsInstituto,
-                    Activa = c.Activa
-                })
-                .ToListAsync();
-
-            if (_cache != null && carreras.Any())
-            {
-                _cache.Set(CacheKeyCarreras, carreras, CacheDurationCarreras);
-            }
-
-            return carreras;
+                IdCarrera = c.IdCarrera,
+                Carrera1 = c.Nombre,
+                AliasCarrera = c.AliasCarrera,
+                CodigoCases = c.CodigoCases,
+                EsInstituto = 1,
+                Activa = c.Activa
+            }).ToList();
         }
 
         public async Task<List<CarreraCatalogoDto>> GetMiCarreraAsync(string idReferencia)
@@ -127,20 +114,22 @@ namespace dosier_infrastructure.Common
             if (!careerIds.Any())
                 return new List<CarreraCatalogoDto>();
 
-            return await _context.Carreras
-                .AsNoTracking()
+            var resolver = _carreraResolver ?? new dosier_infrastructure.Academico.CarreraInstitucionalResolver(_context, _cache);
+            var todasInst = await resolver.GetCarrerasInstitucionalesAsync(incluirInactivas: true);
+
+            return todasInst
                 .Where(c => careerIds.Contains(c.IdCarrera))
-                .OrderBy(c => c.Carrera1)
+                .OrderBy(c => c.Nombre)
                 .Select(c => new CarreraCatalogoDto
                 {
                     IdCarrera = c.IdCarrera,
-                    Carrera1 = c.Carrera1 ?? string.Empty,
+                    Carrera1 = c.Nombre,
                     AliasCarrera = c.AliasCarrera,
                     CodigoCases = c.CodigoCases,
-                    EsInstituto = c.EsInstituto,
+                    EsInstituto = 1,
                     Activa = c.Activa
                 })
-                .ToListAsync();
+                .ToList();
         }
 
         public async Task<List<PeriodoCatalogoDto>> GetPeriodosAsync()
@@ -169,17 +158,20 @@ namespace dosier_infrastructure.Common
 
             var entity = new Periodo
             {
-                IdPeriodo = model.IdPeriodo,
-                Detalle = model.Detalle,
+                IdPeriodo = model.IdPeriodo.Trim(),
+                Detalle = model.Detalle.Trim(),
                 FechaInicial = model.FechaInicial,
                 FechaFinal = model.FechaFinal,
-                Activo = true,
-                Cerrado = false,
-                EsInstituto = 1
+                Activo = model.Activo ?? false,
+                Cerrado = model.Cerrado ?? false,
+                EsInstituto = 1,
+                EsConduccion = 0,
+                Periodoactivoinstituto = 0
             };
 
             _context.Periodos.Add(entity);
             await _context.SaveChangesAsync();
+            _periodoResolver.InvalidateCache();
 
             return new PeriodoCatalogoDto
             {
@@ -202,10 +194,23 @@ namespace dosier_infrastructure.Common
             existing.Detalle = model.Detalle;
             existing.FechaInicial = model.FechaInicial;
             existing.FechaFinal = model.FechaFinal;
-            existing.Activo = model.Activo;
             existing.Cerrado = model.Cerrado;
 
+            if (model.Activo.HasValue)
+            {
+                if (model.Activo.Value)
+                {
+                    await ActivarUnicoPeriodoInstitucionalAsync(existing);
+                }
+                else
+                {
+                    existing.Activo = false;
+                    existing.Periodoactivoinstituto = 0;
+                }
+            }
+
             await _context.SaveChangesAsync();
+            _periodoResolver.InvalidateCache();
 
             return new PeriodoCatalogoDto
             {
@@ -225,8 +230,19 @@ namespace dosier_infrastructure.Common
             var existing = await _context.Periodos.FirstOrDefaultAsync(p => p.IdPeriodo == id && p.EsInstituto == 1);
             if (existing == null) return null;
 
-            existing.Activo = !(existing.Activo ?? true);
+            var actualmenteActivo = existing.Periodoactivoinstituto == 1 || (existing.Activo ?? false);
+            if (!actualmenteActivo)
+            {
+                await ActivarUnicoPeriodoInstitucionalAsync(existing);
+            }
+            else
+            {
+                existing.Activo = false;
+                existing.Periodoactivoinstituto = 0;
+            }
+
             await _context.SaveChangesAsync();
+            _periodoResolver.InvalidateCache();
 
             return new PeriodoCatalogoDto
             {
@@ -239,6 +255,25 @@ namespace dosier_infrastructure.Common
                 EsInstituto = existing.EsInstituto,
                 Periodoactivoinstituto = existing.Periodoactivoinstituto
             };
+        }
+
+        private async Task ActivarUnicoPeriodoInstitucionalAsync(Periodo target)
+        {
+            var otrosActivos = await _context.Periodos
+                .Where(p => p.IdPeriodo != target.IdPeriodo &&
+                            (p.EsConduccion == 0 || p.EsConduccion == null) &&
+                            (p.Periodoactivoinstituto == 1 || p.Activo == true))
+                .ToListAsync();
+
+            foreach (var otro in otrosActivos)
+            {
+                otro.Periodoactivoinstituto = 0;
+                otro.Activo = false;
+            }
+
+            target.Periodoactivoinstituto = 1;
+            target.Activo = true;
+            target.EsInstituto = 1;
         }
 
         public Task<List<WorkflowEstadoDto>> GetWorkflowEstadosAsync()

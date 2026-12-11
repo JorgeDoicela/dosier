@@ -68,6 +68,11 @@ public class PeriodoInstitucionalResolver : IPeriodoInstitucionalResolver
         return listaCompleta;
     }
 
+    public void InvalidateCache()
+    {
+        _cache?.Remove(CacheKeyPeriodos);
+    }
+
     private async Task<List<PeriodoAcademicoDto>> ConsultarPeriodosDesdeBaseDatosAsync(CancellationToken cancellationToken)
     {
         // 1. Obtener identificadores de periodos que cuentan con asignaciones reales en carreras del instituto (esInstituto = 1)

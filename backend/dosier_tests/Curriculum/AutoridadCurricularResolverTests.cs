@@ -155,5 +155,49 @@ namespace dosier_tests.Curriculum
             Assert.True(await resolver.EsAutoridadActivaAsync("1720004793", "OCT2026", "COORD_ACADEMICO"));
             Assert.False(await resolver.EsAutoridadActivaAsync("1700000001", "OCT2026", "COORD_CARRERA"));
         }
+
+        [Fact]
+        public async Task GetAutoridadesVigentes_PeriodoHistoricoNoHeredaDePeriodoFuturo()
+        {
+            using var ctx = CrearContexto(nameof(GetAutoridadesVigentes_PeriodoHistoricoNoHeredaDePeriodoFuturo));
+            ctx.Periodos.AddRange(
+                new Periodo { IdPeriodo = "ABR2025", FechaInicial = new DateOnly(2025, 4, 1), EsInstituto = 1 },
+                new Periodo { IdPeriodo = "OCT2026", FechaInicial = new DateOnly(2026, 10, 1), Periodoactivoinstituto = 1, EsInstituto = 1 },
+                new Periodo { IdPeriodo = "ENE2027", FechaInicial = new DateOnly(2027, 1, 1), EsInstituto = 1 }
+            );
+            ctx.DocAutoridadesCurriculares.AddRange(
+                new DocAutoridadCurricular
+                {
+                    Uuid = Guid.NewGuid().ToString(),
+                    IdSigafi = "1800000099",
+                    NombreCompleto = "VICERRECTOR FUTURO",
+                    CargoCurricular = "VICERRECTOR",
+                    IdPeriodo = "ENE2027",
+                    EsActivo = true,
+                    FechaDesignacion = new DateOnly(2027, 1, 1)
+                },
+                new DocAutoridadCurricular
+                {
+                    Uuid = Guid.NewGuid().ToString(),
+                    IdSigafi = "1800000010",
+                    NombreCompleto = "VICERRECTOR OCT2026",
+                    CargoCurricular = "VICERRECTOR",
+                    IdPeriodo = "OCT2026",
+                    EsActivo = true,
+                    FechaDesignacion = new DateOnly(2026, 10, 1)
+                }
+            );
+            await ctx.SaveChangesAsync();
+
+            var resolver = new AutoridadCurricularResolver(ctx, CrearMockPeriodoActivo("OCT2026").Object);
+
+            // ABR2025 es anterior a OCT2026 y ENE2027: no debe heredar autoridades de períodos futuros
+            var viceHistorico = await resolver.GetVicerrectorAsync("ABR2025");
+            Assert.Null(viceHistorico);
+
+            // ENE2027 (futuro) sí devuelve su propio Vicerrector
+            var viceFuturo = await resolver.GetVicerrectorAsync("ENE2027");
+            Assert.Equal("1800000099", viceFuturo?.IdSigafi);
+        }
     }
 }

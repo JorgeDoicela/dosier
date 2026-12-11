@@ -31,6 +31,7 @@ namespace dosier_infrastructure.Curriculum
         private readonly dosier_application.Common.Notifications.INotificationService? _notificationService;
         private readonly IServiceProvider? _serviceProvider;
         private readonly IAutoridadCurricularResolver? _autoridadResolver;
+        private readonly IPeriodoInstitucionalResolver? _periodoResolver;
 
         public PeaService(
             DosierContext context,
@@ -41,7 +42,8 @@ namespace dosier_infrastructure.Curriculum
             IFirmaElectronicaService firmaElectronicaService,
             dosier_application.Common.Notifications.INotificationService? notificationService = null,
             IServiceProvider? serviceProvider = null,
-            IAutoridadCurricularResolver? autoridadResolver = null)
+            IAutoridadCurricularResolver? autoridadResolver = null,
+            IPeriodoInstitucionalResolver? periodoResolver = null)
         {
             _context = context;
             _academicContextResolver = academicContextResolver;
@@ -52,10 +54,34 @@ namespace dosier_infrastructure.Curriculum
             _notificationService = notificationService;
             _serviceProvider = serviceProvider;
             _autoridadResolver = autoridadResolver;
+            _periodoResolver = periodoResolver;
         }
 
         private IAutoridadCurricularResolver? GetAutoridadResolver() =>
             _autoridadResolver ?? _serviceProvider?.GetService<IAutoridadCurricularResolver>();
+
+        private IPeriodoInstitucionalResolver? GetPeriodoResolver() =>
+            _periodoResolver ?? _serviceProvider?.GetService<IPeriodoInstitucionalResolver>();
+
+        private ICatalogoAcademicoResolver GetCatalogoResolver() =>
+            _serviceProvider?.GetService<ICatalogoAcademicoResolver>()
+            ?? new dosier_infrastructure.Academico.CatalogoAcademicoResolver(_context);
+
+        private async Task<string> ResolverIdPeriodoActivoAsync(System.Threading.CancellationToken cancellationToken = default)
+        {
+            var resolver = GetPeriodoResolver();
+            if (resolver != null)
+                return await resolver.GetIdPeriodoActivoAsync(cancellationToken);
+
+            var periodoActivo = await _context.Periodos.AsNoTracking()
+                .Where(p => p.EsConduccion == 0 || p.EsConduccion == null)
+                .OrderByDescending(p => p.Periodoactivoinstituto == 1)
+                .ThenByDescending(p => p.FechaInicial)
+                .Select(p => p.IdPeriodo)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            return periodoActivo ?? string.Empty;
+        }
 
         private async Task<List<DocAutoridadCurricular>> ResolverAutoridadesPeaAsync(
             string? idPeriodo,
@@ -71,13 +97,7 @@ namespace dosier_infrastructure.Curriculum
                 .ThenByDescending(a => a.IdAutoridad)
                 .ToListAsync(cancellationToken);
 
-            var periodoActivo = await _context.Periodos.AsNoTracking()
-                .Where(p => p.EsConduccion == 0 || p.EsConduccion == null)
-                .OrderByDescending(p => p.Periodoactivoinstituto == 1)
-                .ThenByDescending(p => p.FechaInicial)
-                .Select(p => p.IdPeriodo)
-                .FirstOrDefaultAsync(cancellationToken);
-
+            var periodoActivo = await ResolverIdPeriodoActivoAsync(cancellationToken);
             var targetPeriodo = string.IsNullOrWhiteSpace(idPeriodo) ? periodoActivo : idPeriodo.Trim();
             return AutoridadCurricularResolver.SeleccionarAutoridadesVigentes(activas, targetPeriodo, periodoActivo);
         }
@@ -1997,11 +2017,13 @@ namespace dosier_infrastructure.Curriculum
                 semestreNivel = curso?.Nivel;
             }
 
+            var catalogoSsot = GetCatalogoResolver();
             string modalidad = pea.Modalidad;
             if (string.IsNullOrEmpty(modalidad) && pea.IdModalidad.HasValue)
             {
-                var mod = await _context.Modalidades.AsNoTracking().FirstOrDefaultAsync(m => m.IdModalidad == pea.IdModalidad);
-                modalidad = mod?.ModalidadImpresion ?? mod?.Modalidad1 ?? "Presencial";
+                var modalidadesMapDto = await catalogoSsot.GetModalidadesMapAsync(incluirInactivas: true);
+                modalidadesMapDto.TryGetValue(pea.IdModalidad.Value, out var mod);
+                modalidad = mod?.Nombre ?? "Presencial";
             }
             modalidad = dosier_infrastructure.Academico.AcademicContextResolver.NormalizarModalidad(modalidad);
 
@@ -2017,10 +2039,13 @@ namespace dosier_infrastructure.Curriculum
                 var detalle = await _context.DetalleMallas.AsNoTracking().FirstOrDefaultAsync(d => d.IdDetalleMalla == pea.IdDetalleMalla);
                 if (detalle != null)
                 {
-                    var tipoAsig = detalle.IdTipoAsignatura > 0
-                        ? await _context.TiposAsignatura.AsNoTracking().FirstOrDefaultAsync(t => t.IdTipoAsignatura == detalle.IdTipoAsignatura)
-                        : null;
-                    string? sigafiUnidadOrg = dosier_infrastructure.Academico.AcademicContextResolver.NormalizarUnidadOrganizacion(tipoAsig?.TipoAsignatura1, detalle.Tipo);
+                    dosier_application.Academico.Dtos.TipoAsignaturaAcademicoDto? tipoAsig = null;
+                    if (detalle.IdTipoAsignatura > 0)
+                    {
+                        var tiposMapDto = await catalogoSsot.GetTiposAsignaturaMapAsync(incluirInactivas: true);
+                        tiposMapDto.TryGetValue(detalle.IdTipoAsignatura, out tipoAsig);
+                    }
+                    string? sigafiUnidadOrg = dosier_infrastructure.Academico.AcademicContextResolver.NormalizarUnidadOrganizacion(tipoAsig?.Nombre, detalle.Tipo);
 
                     if (string.IsNullOrEmpty(unidadOrg) || (pea.Estado != "Aprobado" && !string.IsNullOrEmpty(sigafiUnidadOrg) && unidadOrg != sigafiUnidadOrg))
                     {
@@ -3033,13 +3058,10 @@ namespace dosier_infrastructure.Curriculum
                                  .Select(p => p.IdDocenteElaborador!)
                                  .Distinct().ToList();
 
-            var carrerasList = await _context.Carreras.AsNoTracking()
-                .Where(c => carreraIds.Contains(c.IdCarrera))
-                .Select(c => new { c.IdCarrera, c.Carrera1 })
-                .ToListAsync(cancellationToken);
-            var carrerasDict = carrerasList
-                .GroupBy(c => c.IdCarrera)
-                .ToDictionary(g => g.Key, g => g.First().Carrera1);
+            var carrerasMapSsot = await GetCatalogoResolver().GetCarrerasMapAsync(incluirInactivas: true, cancellationToken);
+            var carrerasDict = carrerasMapSsot
+                .Where(kv => carreraIds.Contains(kv.Key))
+                .ToDictionary(kv => kv.Key, kv => (string?)kv.Value.Nombre);
 
             var asignaturasList = await _context.Asignaturas.AsNoTracking()
                 .Where(a => asignaturaIds.Contains(a.IdAsignatura))
@@ -3123,11 +3145,7 @@ namespace dosier_infrastructure.Curriculum
                     string.Equals(targetPeriodo, "todos", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(targetPeriodo, "todas", StringComparison.OrdinalIgnoreCase))
                 {
-                    var activo = await _context.Periodos.AsNoTracking()
-                        .Where(p => p.Periodoactivoinstituto == 1 || p.Activo == true)
-                        .Select(p => p.IdPeriodo)
-                        .FirstOrDefaultAsync(cancellationToken);
-                    targetPeriodo = activo ?? string.Empty;
+                    targetPeriodo = await ResolverIdPeriodoActivoAsync(cancellationToken);
                 }
 
                 if (string.IsNullOrWhiteSpace(targetPeriodo)) return;
@@ -3187,11 +3205,7 @@ namespace dosier_infrastructure.Curriculum
                 string.Equals(targetPeriodo, "todos", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(targetPeriodo, "todas", StringComparison.OrdinalIgnoreCase))
             {
-                var activo = await _context.Periodos.AsNoTracking()
-                    .Where(p => p.Periodoactivoinstituto == 1 || p.Activo == true)
-                    .Select(p => p.IdPeriodo)
-                    .FirstOrDefaultAsync(cancellationToken);
-                targetPeriodo = activo ?? string.Empty;
+                targetPeriodo = await ResolverIdPeriodoActivoAsync(cancellationToken);
             }
 
             if (string.IsNullOrWhiteSpace(targetPeriodo))
@@ -3243,11 +3257,8 @@ namespace dosier_infrastructure.Curriculum
                 .ToListAsync(cancellationToken);
             var cursosMap = cursosList.GroupBy(c => c.IdNivel).ToDictionary(g => g.Key, g => g.First());
 
-            var carreraIds = cursosMap.Values.Select(c => c.IdCarrera).Distinct().ToList();
-            var carrerasList = await _context.Carreras.AsNoTracking()
-                .Where(c => carreraIds.Contains(c.IdCarrera) && c.EsInstituto == 1)
-                .ToListAsync(cancellationToken);
-            var carrerasMap = carrerasList.GroupBy(c => c.IdCarrera).ToDictionary(g => g.Key, g => g.First());
+            var catalogoOtros = GetCatalogoResolver();
+            var carrerasMap = await catalogoOtros.GetCarrerasMapAsync(incluirInactivas: true, cancellationToken);
 
             // Filtrar asignaciones correspondientes únicamente a las carreras del docente institucional (y por idCarrera si aplica)
             var asignacionesFiltradas = asignaciones.Where(a =>
@@ -3271,11 +3282,7 @@ namespace dosier_infrastructure.Curriculum
                 .ToListAsync(cancellationToken);
             var asignaturasMap = asignaturasList.GroupBy(a => a.IdAsignatura).ToDictionary(g => g.Key, g => g.First());
 
-            var modalidadIds = asignacionesFiltradas.Select(a => a.IdModalidad).Distinct().ToList();
-            var modalidadesList = await _context.Modalidades.AsNoTracking()
-                .Where(m => modalidadIds.Contains(m.IdModalidad))
-                .ToListAsync(cancellationToken);
-            var modalidadesMap = modalidadesList.GroupBy(m => m.IdModalidad).ToDictionary(g => g.Key, g => g.First());
+            var modalidadesMap = await catalogoOtros.GetModalidadesMapAsync(incluirInactivas: true, cancellationToken);
 
             var profesorIds = asignacionesFiltradas.Select(a => a.IdProfesor).Distinct().ToList();
             var profesoresList = await _context.Profesores.AsNoTracking()
@@ -3316,7 +3323,7 @@ namespace dosier_infrastructure.Curriculum
                 profesoresMap.TryGetValue(asig.IdProfesor, out var profesor);
 
                 string nombreDocente = profesor != null ? $"{profesor.Nombres} {profesor.Apellidos}".Trim() : asig.IdProfesor;
-                string nombreModalidad = modalidad?.Modalidad1 ?? "Presencial";
+                string nombreModalidad = modalidad?.Nombre ?? "Presencial";
                 string nombreNivel = curso.Nivel ?? string.Empty;
 
 
@@ -3340,7 +3347,7 @@ namespace dosier_infrastructure.Curriculum
                         Uuid = pea.Uuid,
                         IdAsignacion = asig.IdAsignacion,
                         IdCarrera = carrera.IdCarrera,
-                        NombreCarrera = carrera.Carrera1 ?? "Carrera ISTPET",
+                        NombreCarrera = carrera.Nombre ?? "Carrera ISTPET",
                         IdAsignatura = asignatura.IdAsignatura,
                         NombreAsignatura = asignatura.Asignatura1 ?? "Asignatura",
                         CodigoAsignatura = asignatura.Codigo,
@@ -3380,7 +3387,7 @@ namespace dosier_infrastructure.Curriculum
                         Uuid = string.Empty,
                         IdAsignacion = asig.IdAsignacion,
                         IdCarrera = carrera.IdCarrera,
-                        NombreCarrera = carrera.Carrera1 ?? "Carrera ISTPET",
+                        NombreCarrera = carrera.Nombre ?? "Carrera ISTPET",
                         IdAsignatura = asignatura.IdAsignatura,
                         NombreAsignatura = asignatura.Asignatura1 ?? "Asignatura",
                         CodigoAsignatura = asignatura.Codigo,

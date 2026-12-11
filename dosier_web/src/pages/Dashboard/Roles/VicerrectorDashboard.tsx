@@ -5,9 +5,8 @@ import { useNotifications } from '../../../api/NotificationsContext';
 import { getBandejaPeas, type PeaBandejaItemDto } from '../../../services/peaService';
 import {
     getPeriodosAcademicos,
-    getPeriodoActivo,
     type PeriodoAcademicoDto
-} from '../../../services/docenteAsignaturasService';
+} from '../../../services/periodosService';
 import { LegalizacionFirmaModal } from './Modals/LegalizacionFirmaModal';
 import { AuditoriaCacesModal } from './Modals/AuditoriaCacesModal';
 import { GeistSelect } from '../../../components/Common/GeistSelect';
@@ -66,12 +65,10 @@ export const VicerrectorDashboard: React.FC = () => {
         try {
             let targetPeriodo = periodoId;
             if (!targetPeriodo) {
-                const [periodosList, periodoActivo] = await Promise.all([
-                    getPeriodosAcademicos(),
-                    getPeriodoActivo()
-                ]);
+                const periodosList = await getPeriodosAcademicos();
                 setPeriodos(periodosList);
-                targetPeriodo = periodoActivo?.id_periodo || periodosList[0]?.id_periodo || '';
+                const periodoActivo = periodosList.find(p => p.es_activo) ?? periodosList[0];
+                targetPeriodo = periodoActivo?.id_periodo || '';
                 setSelectedPeriodo(targetPeriodo);
             }
 
@@ -193,7 +190,14 @@ export const VicerrectorDashboard: React.FC = () => {
                     </h1>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={() => navigate('/gestion-carrera?tab=autoridades')}
+                        className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
+                    >
+                        Autoridades por período
+                    </button>
                     <button
                         onClick={() => setIsFirmaMasivaOpen(true)}
                         disabled={peasListosParaFirma.length === 0}

@@ -1,4 +1,5 @@
 import api from '../api/axios_config';
+import { getPeriodosAcademicos } from './periodosService';
 
 // ─────────────────────────────────────────────────────────────
 //  Tipos y Contratos DTO
@@ -189,7 +190,17 @@ export const emailService = {
         api.post('/Admin/email-engine/send', payload).then(r => r.data),
 
     getPeriodos: (): Promise<PeriodoCatalogDto[]> =>
-        api.get<PeriodoCatalogDto[]>('/catalogs/periodos').then(r => r.data || []).catch(() => []),
+        getPeriodosAcademicos()
+            .then(list =>
+                list.map(p => ({
+                    idPeriodo: p.id_periodo,
+                    detalle: p.detalle || p.id_periodo,
+                    activo: p.es_activo,
+                    fechaInicial: p.fecha_inicial ?? null,
+                    fechaFinal: p.fecha_final ?? null
+                }))
+            )
+            .catch(() => []),
 
     getScope: (): Promise<EmailEngineScopeDto> =>
         api.get<EmailEngineScopeDto>('/Admin/email-engine/scope').then(r => r.data),

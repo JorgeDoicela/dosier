@@ -315,6 +315,7 @@ namespace dosier_application.Curriculum.Dtos
         public string NombreCompleto { get; set; } = string.Empty;
         public string? EmailInstitucional { get; set; }
         public List<string> CarrerasActuales { get; set; } = new List<string>();
+        public List<string> CargosActuales { get; set; } = new List<string>();
     }
 
     public class CoordinadorCarreraActualDto
@@ -388,6 +389,8 @@ namespace dosier_application.Curriculum.Dtos
 
         [MaxLength(255, ErrorMessage = "El nombre completo no puede exceder 255 caracteres.")]
         public string? NombreCompleto { get; set; }
+
+        public bool ConfirmarReemplazoPropio { get; set; } = false;
     }
 
     public class ClonarAutoridadesPeriodoRequest
@@ -401,6 +404,8 @@ namespace dosier_application.Curriculum.Dtos
         public string IdPeriodoDestino { get; set; } = string.Empty;
 
         public bool SobrescribirExistentes { get; set; } = false;
+
+        public bool ConfirmarReemplazoPropio { get; set; } = false;
     }
 
     public class ClonarAutoridadesPeriodoResultDto

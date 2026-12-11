@@ -4,6 +4,8 @@ import {
     type EmailEngineScopeDto,
     type PeriodoCatalogDto
 } from '../../../../services/emailService';
+import { PERIODOS_CHANGED_EVENT } from '../../../../services/periodosService';
+import { CARRERAS_CHANGED_EVENT } from '../../../../services/carrerasService';
 import type {
     EmailTemplate, EmailHistorial, Carrera, PeaContextItem, PeriodoAcademicoItem, EmailEngineScope
 } from '../emailEngineTypes';
@@ -166,6 +168,17 @@ export const useEmailEngineData = (): UseEmailEngineDataResult => {
 
     useEffect(() => {
         loadInitialData();
+
+        const handleCatalogChanged = () => {
+            loadInitialData().catch(() => {});
+        };
+
+        window.addEventListener(PERIODOS_CHANGED_EVENT, handleCatalogChanged);
+        window.addEventListener(CARRERAS_CHANGED_EVENT, handleCatalogChanged);
+        return () => {
+            window.removeEventListener(PERIODOS_CHANGED_EVENT, handleCatalogChanged);
+            window.removeEventListener(CARRERAS_CHANGED_EVENT, handleCatalogChanged);
+        };
     }, [loadInitialData]);
 
     return {

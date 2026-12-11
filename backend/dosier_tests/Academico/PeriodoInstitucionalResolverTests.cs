@@ -105,5 +105,55 @@ public class PeriodoInstitucionalResolverTests
         Assert.Equal("OCT2026", activo.IdPeriodo);
         Assert.Equal("OCT2026", idActivo);
     }
+
+    [Fact]
+    public async Task InvalidateCache_Y_CatalogsService_TogglePeriodo_MantieneUnicoActivoYRefrescaSsot()
+    {
+        var options = new DbContextOptionsBuilder<DosierContext>()
+            .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+            .Options;
+
+        await using var context = new DosierContext(options);
+        context.Periodos.AddRange(
+            new Periodo
+            {
+                IdPeriodo = "OCT2026",
+                Detalle = "OCTUBRE 2026 - MARZO 2027",
+                EsConduccion = 0,
+                EsInstituto = 1,
+                Periodoactivoinstituto = 1,
+                Activo = true,
+                FechaInicial = new DateOnly(2026, 10, 1)
+            },
+            new Periodo
+            {
+                IdPeriodo = "ENE2027",
+                Detalle = "ENERO 2027 - JUNIO 2027",
+                EsConduccion = 0,
+                EsInstituto = 1,
+                Periodoactivoinstituto = 0,
+                Activo = false,
+                FechaInicial = new DateOnly(2027, 1, 1)
+            }
+        );
+        await context.SaveChangesAsync();
+
+        using var memoryCache = new Microsoft.Extensions.Caching.Memory.MemoryCache(
+            new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
+        var logger = Microsoft.Extensions.Logging.Abstractions.NullLogger<PeriodoInstitucionalResolver>.Instance;
+        var resolver = new PeriodoInstitucionalResolver(context, logger, memoryCache);
+
+        // 1. Calentar caché: activo inicial = OCT2026
+        Assert.Equal("OCT2026", await resolver.GetIdPeriodoActivoAsync());
+
+        // 2. Activar ENE2027 vía CatalogsService -> debe desactivar OCT2026, activar ENE2027 e invalidar caché
+        var catalogsService = new dosier_infrastructure.Common.CatalogsService(context, resolver);
+        await catalogsService.TogglePeriodoAsync("ENE2027");
+
+        // 3. Sin esperar expiración del TTL, el resolver devuelve inmediatamente ENE2027 como único activo
+        var periodosTrasToggle = await resolver.GetPeriodosInstitucionalesAsync();
+        Assert.Single(periodosTrasToggle, p => p.EsActivo);
+        Assert.Equal("ENE2027", await resolver.GetIdPeriodoActivoAsync());
+    }
 }
 

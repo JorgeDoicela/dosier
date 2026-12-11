@@ -13,9 +13,8 @@ import { useRealtimeSync } from '../../../hooks/useRealtimeSync';
 import { getBandejaPeas, type PeaBandejaItemDto } from '../../../services/peaService';
 import {
     getPeriodosAcademicos,
-    getPeriodoActivo,
     type PeriodoAcademicoDto
-} from '../../../services/docenteAsignaturasService';
+} from '../../../services/periodosService';
 import {
     normalizePeaStatus,
     isPeaBorrador,
@@ -77,13 +76,11 @@ export const PeaSupervisionTray: React.FC = () => {
         setLoading(true);
         setError(null);
         try {
-            const [periodosList, periodoActivo] = await Promise.all([
-                getPeriodosAcademicos(),
-                getPeriodoActivo()
-            ]);
+            const periodosList = await getPeriodosAcademicos();
 
             setPeriodos(periodosList);
-            const initialPeriod = periodoActivo?.id_periodo || periodosList[0]?.id_periodo || '';
+            const periodoActivo = periodosList.find(p => p.es_activo) ?? periodosList[0];
+            const initialPeriod = periodoActivo?.id_periodo || '';
             setSelectedPeriodo(initialPeriod);
 
             await recargarPeas(initialPeriod, false);

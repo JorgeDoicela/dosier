@@ -6,6 +6,7 @@ import {
     type CargoCurricularTipo
 } from '../../../../services/carreraCurricularService';
 import { useNotifications } from '../../../../api/NotificationsContext';
+import { useAuth } from '../../../../api/AuthContext';
 
 interface DesignarCoordinadorModalProps {
     isOpen: boolean;
@@ -16,6 +17,7 @@ interface DesignarCoordinadorModalProps {
     detallePeriodo?: string | null;
     esPeriodoActivo?: boolean;
     coordinadorActualSigafi?: string | null;
+    coordinadorActualEsHeredado?: boolean;
     onClose: () => void;
     onDesignated: () => Promise<void> | void;
 }
@@ -24,6 +26,11 @@ const CARGO_LABELS: Record<CargoCurricularTipo, string> = {
     VICERRECTOR: 'Vicerrector Académico',
     COORD_ACADEMICO: 'Coordinador Académico',
     COORD_CARRERA: 'Coordinador de Carrera'
+};
+
+const formatCargoLabel = (cargo: string): string => {
+    const key = cargo.toUpperCase() as CargoCurricularTipo;
+    return CARGO_LABELS[key] || cargo;
 };
 
 export const DesignarCoordinadorModal: React.FC<DesignarCoordinadorModalProps> = ({
@@ -35,15 +42,18 @@ export const DesignarCoordinadorModal: React.FC<DesignarCoordinadorModalProps> =
     detallePeriodo = null,
     esPeriodoActivo = true,
     coordinadorActualSigafi,
+    coordinadorActualEsHeredado = false,
     onClose,
     onDesignated
 }) => {
     const { addToast } = useNotifications();
+    const { refreshUser } = useAuth();
 
     const [query, setQuery] = useState('');
     const [candidatos, setCandidatos] = useState<CandidatoCoordinadorDto[]>([]);
     const [loading, setLoading] = useState(false);
     const [selected, setSelected] = useState<CandidatoCoordinadorDto | null>(null);
+    const [confirmarTransferencia, setConfirmarTransferencia] = useState(false);
     const [submitting, setSubmitting] = useState(false);
 
     useEffect(() => {
@@ -71,12 +81,13 @@ export const DesignarCoordinadorModal: React.FC<DesignarCoordinadorModalProps> =
             active = false;
             clearTimeout(timer);
         };
-    }, [isOpen, query, addToast]);
+    }, [isOpen, query, idPeriodo, addToast]);
 
     useEffect(() => {
         if (isOpen) {
             setQuery('');
             setSelected(null);
+            setConfirmarTransferencia(false);
         }
     }, [isOpen, idCarrera, cargoCurricular, idPeriodo]);
 
@@ -94,8 +105,38 @@ export const DesignarCoordinadorModal: React.FC<DesignarCoordinadorModalProps> =
             : 'Nivel Institucional';
     const periodoTexto = detallePeriodo || idPeriodo || 'Período activo';
 
+    const getConflictoSoD = (cand: CandidatoCoordinadorDto | null): string | null => {
+        if (!cand || !Array.isArray(cand.cargos_actuales)) return null;
+        const incompatible = cand.cargos_actuales.find(
+            c => c.toUpperCase() !== cargoCurricular
+        );
+        return incompatible ? formatCargoLabel(incompatible) : null;
+    };
+
+    const selectedIsActualExplicito =
+        Boolean(selected) &&
+        Boolean(coordinadorActualSigafi) &&
+        !coordinadorActualEsHeredado &&
+        selected!.id_sigafi.toLowerCase() === coordinadorActualSigafi!.toLowerCase();
+
+    const selectedConflictoSoD = getConflictoSoD(selected);
+
+    const requiereConfirmacionVicerrector =
+        cargoCurricular === 'VICERRECTOR' &&
+        esPeriodoActivo &&
+        Boolean(selected) &&
+        Boolean(coordinadorActualSigafi) &&
+        selected!.id_sigafi.toLowerCase() !== coordinadorActualSigafi!.toLowerCase();
+
+    const canSubmit =
+        Boolean(selected) &&
+        !submitting &&
+        !selectedIsActualExplicito &&
+        !selectedConflictoSoD &&
+        (!requiereConfirmacionVicerrector || confirmarTransferencia);
+
     const handleConfirm = async () => {
-        if (!selected) return;
+        if (!selected || !canSubmit) return;
         setSubmitting(true);
         try {
             await carreraCurricularService.designarAutoridadPeriodo({
@@ -103,8 +144,13 @@ export const DesignarCoordinadorModal: React.FC<DesignarCoordinadorModalProps> =
                 cargo_curricular: cargoCurricular,
                 id_carrera: cargoCurricular === 'COORD_CARRERA' ? idCarrera : null,
                 id_sigafi: selected.id_sigafi,
-                nombre_completo: selected.nombre_completo
+                nombre_completo: selected.nombre_completo,
+                confirmar_reemplazo_propio: requiereConfirmacionVicerrector ? confirmarTransferencia : false
             });
+
+            if (esPeriodoActivo && cargoCurricular === 'VICERRECTOR') {
+                await refreshUser().catch(() => {});
+            }
 
             addToast(
                 'Autoridad designada',
@@ -154,7 +200,7 @@ export const DesignarCoordinadorModal: React.FC<DesignarCoordinadorModalProps> =
                         onClick={handleClose}
                         disabled={submitting}
                         aria-label="Cerrar ventana"
-                        className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                     >
                         <X className="w-4 h-4" />
                     </button>
@@ -203,20 +249,27 @@ export const DesignarCoordinadorModal: React.FC<DesignarCoordinadorModalProps> =
                             const isActual =
                                 Boolean(coordinadorActualSigafi) &&
                                 c.id_sigafi.toLowerCase() === coordinadorActualSigafi?.toLowerCase();
+                            const conflicto = getConflictoSoD(c);
+                            const cargosInst = (c.cargos_actuales || []).filter(
+                                cg => cg.toUpperCase() !== 'COORD_CARRERA'
+                            );
 
                             return (
                                 <button
                                     key={c.id_sigafi}
                                     type="button"
-                                    onClick={() => setSelected(c)}
+                                    onClick={() => {
+                                        setSelected(c);
+                                        setConfirmarTransferencia(false);
+                                    }}
                                     className={`w-full text-left px-6 py-3.5 transition-colors cursor-pointer flex items-start justify-between gap-4 ${
                                         isSelected
-                                            ? 'bg-blue-50 dark:bg-blue-950/40'
-                                            : 'hover:bg-slate-50 dark:hover:bg-zinc-900/70'
+                                            ? 'bg-blue-50 dark:bg-zinc-900'
+                                            : 'bg-white dark:bg-zinc-950 hover:bg-slate-50 dark:hover:bg-zinc-900'
                                     }`}
                                 >
                                     <div className="min-w-0 space-y-0.5">
-                                        <div className="flex items-center gap-2">
+                                        <div className="flex flex-wrap items-center gap-2">
                                             <span
                                                 className={`text-xs font-semibold ${
                                                     isSelected
@@ -229,7 +282,13 @@ export const DesignarCoordinadorModal: React.FC<DesignarCoordinadorModalProps> =
                                             {isActual && (
                                                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
                                                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                                    Actual
+                                                    {coordinadorActualEsHeredado ? 'Actual (respaldo)' : 'Actual'}
+                                                </span>
+                                            )}
+                                            {conflicto && (
+                                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                                    Incompatible ({conflicto})
                                                 </span>
                                             )}
                                         </div>
@@ -237,6 +296,11 @@ export const DesignarCoordinadorModal: React.FC<DesignarCoordinadorModalProps> =
                                             {c.id_sigafi}
                                             {c.email_institucional ? ` · ${c.email_institucional}` : ''}
                                         </div>
+                                        {cargosInst.length > 0 && (
+                                            <div className="text-[11px] text-slate-600 dark:text-zinc-400">
+                                                Cargo en período: {cargosInst.map(formatCargoLabel).join(', ')}
+                                            </div>
+                                        )}
                                         {c.carreras_actuales.length > 0 && (
                                             <div className="text-[11px] text-slate-500 dark:text-zinc-400">
                                                 Coordina: {c.carreras_actuales.join(', ')}
@@ -258,6 +322,34 @@ export const DesignarCoordinadorModal: React.FC<DesignarCoordinadorModalProps> =
                     )}
                 </div>
 
+                {(selectedConflictoSoD || selectedIsActualExplicito || requiereConfirmacionVicerrector) && (
+                    <div className="px-6 py-3 bg-zinc-50 dark:bg-zinc-900 border-t border-slate-200 dark:border-zinc-800 space-y-2 shrink-0 text-xs">
+                        {selectedConflictoSoD && (
+                            <p className="text-amber-700 dark:text-amber-400 font-medium">
+                                Segregación de funciones: este funcionario ya ocupa el cargo de {selectedConflictoSoD} en el período. Reasigne ese cargo primero para evitar acumulación en la cadena de aprobación del PEA.
+                            </p>
+                        )}
+                        {selectedIsActualExplicito && (
+                            <p className="text-slate-600 dark:text-zinc-400">
+                                Esta persona ya es el titular oficial de {cargoLabel} en el período seleccionado.
+                            </p>
+                        )}
+                        {requiereConfirmacionVicerrector && !selectedConflictoSoD && (
+                            <label className="flex items-start gap-2.5 text-amber-800 dark:text-amber-300 cursor-pointer select-none">
+                                <input
+                                    type="checkbox"
+                                    checked={confirmarTransferencia}
+                                    onChange={e => setConfirmarTransferencia(e.target.checked)}
+                                    className="mt-0.5 w-4 h-4 rounded border-amber-400 accent-[#0070f3] cursor-pointer"
+                                />
+                                <span>
+                                    Confirmo la transferencia del cargo de Vicerrector Académico en el período activo. Esto revocará inmediatamente el rol del titular anterior y lo asignará al nuevo designado.
+                                </span>
+                            </label>
+                        )}
+                    </div>
+                )}
+
                 <div className="flex items-center justify-end gap-2 px-6 py-4 bg-zinc-50 dark:bg-zinc-900 border-t border-slate-200 dark:border-zinc-800 shrink-0">
                     <button
                         type="button"
@@ -270,7 +362,7 @@ export const DesignarCoordinadorModal: React.FC<DesignarCoordinadorModalProps> =
                     <button
                         type="button"
                         onClick={handleConfirm}
-                        disabled={submitting || !selected}
+                        disabled={!canSubmit}
                         className="btn-brand disabled:opacity-40"
                     >
                         {submitting ? 'Designando...' : 'Confirmar designación'}
