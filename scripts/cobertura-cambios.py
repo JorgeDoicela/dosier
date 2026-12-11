@@ -11,12 +11,30 @@ def git(*args):
     return subprocess.check_output(["git", *args])
 
 
-def lineas_modificadas(base, ruta):
-    diff = git("diff", "--no-renames", "--no-ext-diff", "--unified=0", base, "HEAD", "--", str(ruta))
+def lineas_modificadas(base, ruta, origen=None):
+    rutas_diff = [str(origen), str(ruta)] if origen else [str(ruta)]
+    diff = git("diff", "-M", "--no-ext-diff", "--unified=0", base, "HEAD", "--", *rutas_diff)
     numeros = set()
     for inicio, cantidad in re.findall(rb"^@@ -[0-9,]+ \+(\d+)(?:,(\d+))? @@", diff, re.M):
         numeros.update(range(int(inicio), int(inicio) + int(cantidad or 1)))
     return numeros
+
+
+def cambios_git(base):
+    crudo = git("diff", "-M", "--name-status", "-z", base, "HEAD").split(b"\0")
+    rutas, origenes = [], {}
+    i = 0
+    while i < len(crudo) and crudo[i]:
+        estado = os.fsdecode(crudo[i])
+        if estado.startswith(("R", "C")):
+            origen, destino = Path(os.fsdecode(crudo[i + 1])), Path(os.fsdecode(crudo[i + 2]))
+            rutas.append(destino)
+            origenes[destino] = origen
+            i += 3
+        else:
+            rutas.append(Path(os.fsdecode(crudo[i + 1])))
+            i += 2
+    return rutas, origenes
 
 
 def leer_informes(informes, rutas, directorio):
@@ -46,8 +64,7 @@ def main():
     base = os.environ["CI_MERGE_REQUEST_DIFF_BASE_SHA"]
     api = Path(os.environ["BACKEND_DIR"])
     web = Path(os.environ["WEB_DIR"])
-    archivos = git("diff", "--no-renames", "--name-only", "-z", base, "HEAD")
-    rutas = [Path(os.fsdecode(r)) for r in archivos.split(b"\0") if r]
+    rutas, origenes = cambios_git(base)
     conocidas = {api, web, *(Path(d) for d in ("docs", ".gitlab", "deploy", "scripts", "openapi"))}
     if os.environ.get("CI_SELECTIVO") == "true":
         for ruta in rutas:
@@ -67,7 +84,7 @@ def main():
                             (fuentes_web, web, (web / "coverage").rglob("cobertura*.xml"))]:
         medidas = leer_informes(informes, grupo, directorio) if grupo else {}
         for ruta in grupo:
-            nuevas = lineas_modificadas(base, ruta)
+            nuevas = lineas_modificadas(base, ruta, origenes.get(ruta))
             if not nuevas:
                 continue
             if ruta not in medidas:

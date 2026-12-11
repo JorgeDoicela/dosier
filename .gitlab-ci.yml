@@ -59,7 +59,7 @@ variables:
   WEB_ANTES_DE_PROBAR: ""                       # comando antes de probar (p. ej. copiar environment.example.ts)
   WEB_ANTES_DE_EMPAQUETAR: 'echo "VITE_API_BASE_URL=/api${APP_NOMBRE}/api" > .env.production' # comando antes de compilar para IIS
   # SPA que no es Angular (p. ej. React + Vite; ver docs/incorporar-una-app.md). Vacias = comportamiento Angular.
-  WEB_COMANDO_PRUEBAS: "npm run test:run"       # vacio: test:ci si existe, si no `test -- --watch=false`. Vite: "npm run test:run"
+  WEB_COMANDO_PRUEBAS: "npm run test:coverage"  # genera web/coverage/cobertura-coverage.xml y lcov.info para CI/SonarQube
   WEB_COMANDO_BUILD: 'npx vite build --base /app${APP_NOMBRE}/' # vacio: ng build --base-href /app<APP_NOMBRE>/. Vite: 'npx vite build --base /app${APP_NOMBRE}/'
   WEB_SALIDA: "dist"                            # carpeta con index.html tras compilar. Vite: "dist"
   ESCRIBIR_CONFIG_SPA: "false"                  # "true" si la SPA lee config.json al iniciar (la plantilla de ejemplo)

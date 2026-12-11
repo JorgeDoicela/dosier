@@ -94,3 +94,12 @@ class CoberturaCambiosTests(unittest.TestCase):
         os.environ["CI_MERGE_REQUEST_DIFF_BASE_SHA"] = self.git("rev-parse", "HEAD").strip()
         self.cambio(WEB, "primera\n")
         self.assertIn("instrumentadas: 0", self.ejecutar())
+
+    def test_renombrado_puro_sin_cambios_no_requiere_informe(self):
+        origen = Path("dosier_web/src/vista.ts")
+        self.cambio(origen, "primera\nsegunda\n")
+        os.environ["CI_MERGE_REQUEST_DIFF_BASE_SHA"] = self.git("rev-parse", "HEAD").strip()
+        WEB.parent.mkdir(parents=True, exist_ok=True)
+        self.git("mv", str(origen), str(WEB))
+        self.git("commit", "-qm", "Mover carpeta web")
+        self.assertIn("instrumentadas: 0", self.ejecutar())
