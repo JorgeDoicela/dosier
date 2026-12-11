@@ -315,8 +315,9 @@ export const AutoridadesPeriodoTab: React.FC<AutoridadesPeriodoTabProps> = ({
                 {resumen && periodos.length > 1 && (
                     <button
                         type="button"
+                        disabled={loadingResumen}
                         onClick={() => setIsClonarOpen(true)}
-                        className="btn-vercel-secondary shrink-0"
+                        className="btn-vercel-secondary shrink-0 disabled:opacity-40"
                     >
                         Copiar de otro período
                     </button>
@@ -326,7 +327,12 @@ export const AutoridadesPeriodoTab: React.FC<AutoridadesPeriodoTabProps> = ({
             {loadingResumen && !resumen ? (
                 <div className="h-64 rounded-xl bg-slate-100 dark:bg-zinc-900 animate-pulse" />
             ) : resumen ? (
-                <>
+                <div
+                    className={`space-y-6 transition-opacity ${
+                        loadingResumen ? 'opacity-60 pointer-events-none' : ''
+                    }`}
+                    aria-busy={loadingResumen}
+                >
                     {/* Autoridades institucionales superiores */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {renderCargoInstitucionalCard(
@@ -494,7 +500,7 @@ export const AutoridadesPeriodoTab: React.FC<AutoridadesPeriodoTabProps> = ({
                             </table>
                         </div>
                     </div>
-                </>
+                </div>
             ) : null}
 
             {modalTarget && resumen && (
