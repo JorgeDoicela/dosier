@@ -94,9 +94,9 @@ export const GeistSelect: React.FC<GeistSelectProps> = ({
         return extracted;
     }, [options, children]);
 
-    // Encontrar la opción seleccionada actual
+    // Encontrar la opción seleccionada actual (respeta opciones explícitas con value === '' o 0)
     const selectedOption = useMemo(() => {
-        if (value === undefined || value === null || value === '' || value === 0 || value === '0') return null;
+        if (value === undefined || value === null) return null;
         return parsedOptions.find(opt => String(opt.value) === String(value)) || null;
     }, [parsedOptions, value]);
 

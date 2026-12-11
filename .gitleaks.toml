@@ -1,0 +1,30 @@
+# Configuración de gitleaks para DOSIER (istpet-dosier).
+#
+# El job gitflow:secretos del pipeline (heredado de istpet/demos/plantillas) usa
+# este archivo. Las excepciones se acotan exclusivamente por hash de commit
+# histórico auditado, sin deshabilitar la detección para futuros commits.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Excepciones históricas auditadas (falsos positivos y fallback local ya retirado en 9748478)."
+commits = [
+    # Clave pública VAPID Web Push (RFC 8292) en DashboardLayout.tsx (no confidencial)
+    "03798519d05fa7d4d1874fd59930f34b378a8e4e",
+    "362b7f38c4691c017723729eb604c708290ff7e8",
+    # Placeholders de ejemplo en .env.example
+    "4f65734790781fccfd912b9f200cafd27feaf349",
+    # Constantes de claves de caché en memoria (CacheKey) en infraestructura
+    "4f97873a4144587409959094c463b7ec300f8259",
+    "7550d5ce885e4b27eb41175800c3ab9776e10afc",
+    "a2a236a0e849aef2ba354c1bcb5246c917907882",
+    # Ejemplo ilustrativo en documentación técnica (02-autenticacion-sso-y-rbac.md)
+    "71d6c38dbeff31b047dd551576d7037cdfd42135",
+    # Claves ficticias (mocks) en pruebas unitarias xUnit
+    "e70069294b1103343bed223afedaf9f9370c5e53",
+    "fcc1cd49788267c7ee9b81ed0556e6366b39f969",
+    # Fallback JWT de desarrollo en Program.cs: retirado del código en 9748478;
+    # producción/staging inyectan JWTSettings:Secret desde entorno/appsettings.Production.json.
+    "6ae5cb6565816b377d1f3dc173f0c0a1ee70839e",
+]

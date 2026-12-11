@@ -8,8 +8,8 @@ scripts
 .env*
 !.env.example
 node_modules
-dosier_web/node_modules
-dosier_web/dist
+web/node_modules
+web/dist
 **/bin/
 **/obj/
 **/TestResults/

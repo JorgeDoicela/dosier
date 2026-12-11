@@ -66,7 +66,7 @@ dosier/
 |   |-- dosier_domain/           # Entidades del PEA, Constantes de Permisos y Reglas Puras
 |   |-- dosier_infrastructure/   # EF Core 9, Pomelo MySQL, SignalR Hub, Motor PDF y Firmas
 |   `-- dosier_tests/            # Pruebas unitarias de integridad curricular y firmas
-|-- dosier_web/                  # Cliente Web React 19 + Vite 8 + TypeScript (Modern Enterprise Docs)
+|-- web/                         # Cliente Web React 19 + Vite 8 + TypeScript (Modern Enterprise Docs)
 |   |-- public/                  # Recursos estáticos, marcas y certificados
 |   `-- src/                     # Componentes modulares, Editor PEA, Contextos y API Client
 |-- docs/
@@ -151,7 +151,7 @@ dotnet run
 
 #### 6.3. Ejecución del Frontend Web
 ```powershell
-cd dosier_web
+cd web
 npm install
 npm run dev
 ```
@@ -203,7 +203,7 @@ La especificación completa del sistema está organizada en el directorio `docs/
 
 El repositorio implementa integración y despliegue continuo (CI/CD) automatizado mediante GitHub Actions hacia instancias AWS EC2 con Docker Compose:
 
-* **Pipeline Principal (`deploy.yml`):** Detección de cambios por rutas (`backend/**` vs `dosier_web/**`), compilación multi-stage, publicación de imágenes en GitHub Container Registry (`ghcr.io`), transferencia segura por SCP y despliegue zero-downtime vía SSH.
+* **Pipeline Principal (`deploy.yml`):** Detección de cambios por rutas (`backend/**` vs `web/**`), compilación multi-stage, publicación de imágenes en GitHub Container Registry (`ghcr.io`), transferencia segura por SCP y despliegue zero-downtime vía SSH.
 * **Política de Persistencia y Reinicio Controlado:** En fase de pruebas, el pipeline reinicializa automáticamente la base de datos limpia con los 5 scripts SQL oficiales (`RESET_DATABASE_ON_DEPLOY=true`), generando siempre un respaldo comprimido previo en `backups/pre_reset_*.sql.gz`. Para pasar a producción definitiva con persistencia continua de datos, basta con establecer `RESET_DATABASE_ON_DEPLOY=false` en el servidor sin modificar código.
 * **Mecanismo de Rollback (`rollback.yml`):** Reversión instantánea por commit SHA sin re-compilación.
 * **Seguridad Perimetral:** Nginx como proxy inverso con terminación SSL en puerto 443 mediante certificados Cloudflare Origin CA bajo modo Full (Strict).

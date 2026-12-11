@@ -86,7 +86,7 @@ services:
   dosier-web:
     image: ${FRONTEND_IMAGE:-ghcr.io/jorgedoicela/dosier-web:latest}
     build:
-      context: ./dosier_web
+      context: ./web
       dockerfile: Dockerfile
       args:
         VITE_MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
