@@ -1,10 +1,12 @@
 using System;
+using dosier_domain.Common.MultiSystem;
 
 namespace dosier_infrastructure.data.models
 {
-    public partial class DocEmailTemplate
+    public partial class DocEmailTemplate : ISystemScopedEntity
     {
         public int IdEmailTemplate { get; set; }
+        public int IdSistema { get; set; } = SistemaIds.Dosier;
         public string Uuid { get; set; } = null!;
         public string Codigo { get; set; } = null!;
         public string Nombre { get; set; } = null!;

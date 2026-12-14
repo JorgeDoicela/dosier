@@ -1,5 +1,8 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using dosier_domain.Common.MultiSystem;
 using dosier_domain.Identity.Entities;
+using dosier_infrastructure.data.Interceptors;
 using dosier_infrastructure.data.models.Cowork;
 
 namespace dosier_infrastructure.data.models;
@@ -147,10 +150,40 @@ public partial class DosierContext : DbContext
     public virtual DbSet<PdTerminoCondicion>          PdTerminosCondiciones          { get; set; }
     public virtual DbSet<PdAceptacionUsuario>         PdAceptacionesUsuarios         { get; set; }
 
+    private static readonly SystemScopeSaveChangesInterceptor _systemScopeInterceptor =
+        new(() => SistemaIds.Dosier);
+
+    private int CurrentSistemaId => SistemaIds.Dosier;
+
+    public async Task<int> ResolveSystemIdFromDatabaseAsync(CancellationToken cancellationToken = default)
+    {
+        var conn = Database.GetDbConnection();
+        var shouldClose = conn.State != System.Data.ConnectionState.Open;
+        if (shouldClose) await conn.OpenAsync(cancellationToken);
+        try
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT idSistema FROM rbac_sistema WHERE LOWER(codigo) = 'dosier' LIMIT 1";
+            var scalar = await cmd.ExecuteScalarAsync(cancellationToken);
+            if (scalar is not null && scalar != DBNull.Value)
+            {
+                var resolvedId = Convert.ToInt32(scalar);
+                SistemaIds.ConfigureDosier(resolvedId);
+            }
+        }
+        finally
+        {
+            if (shouldClose && conn.State == System.Data.ConnectionState.Open)
+                await conn.CloseAsync();
+        }
+        return SistemaIds.Dosier;
+    }
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         // La conexión se inyecta desde Program.cs vía AddDbContext<DosierContext>
         // No se configura aquí para evitar credenciales en el código fuente
+        optionsBuilder.AddInterceptors(_systemScopeInterceptor);
         optionsBuilder.ConfigureWarnings(warnings => 
             warnings.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning));
     }
@@ -165,6 +198,25 @@ public partial class DosierContext : DbContext
         OnModelCreatingDosier(modelBuilder);
 
         OnModelCreatingPartial(modelBuilder);
+
+        // Filtro global automático por id_sistema (parametrizado dinámicamente) para entidades compartidas (doc_*)
+        ApplySystemScopeQueryFilters(modelBuilder);
+    }
+
+    private void ApplySystemScopeQueryFilters(ModelBuilder modelBuilder)
+    {
+        var currentSistemaExpr = Expression.Property(Expression.Constant(this), nameof(CurrentSistemaId));
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+        {
+            if (entityType.BaseType is null && typeof(ISystemScopedEntity).IsAssignableFrom(entityType.ClrType))
+            {
+                var parameter = Expression.Parameter(entityType.ClrType, "e");
+                var property = Expression.Property(parameter, nameof(ISystemScopedEntity.IdSistema));
+                var body = Expression.Equal(property, currentSistemaExpr);
+                var lambda = Expression.Lambda(body, parameter);
+                modelBuilder.Entity(entityType.ClrType).HasQueryFilter(lambda);
+            }
+        }
     }
 
     partial void OnModelCreatingSigafi(ModelBuilder modelBuilder);

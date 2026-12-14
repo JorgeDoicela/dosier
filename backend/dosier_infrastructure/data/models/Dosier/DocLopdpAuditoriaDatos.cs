@@ -1,4 +1,5 @@
 using System;
+using dosier_domain.Common.MultiSystem;
 using dosier_domain.Identity.Entities;
 
 namespace dosier_infrastructure.data.models;
@@ -6,9 +7,10 @@ namespace dosier_infrastructure.data.models;
 /// <summary>
 /// [LOPDP] Bitácora inalterable de accesos y modificaciones a datos sensibles
 /// </summary>
-public class DocLopdpAuditoriaDatos
+public class DocLopdpAuditoriaDatos : ISystemScopedEntity
 {
     public int IdAuditoriaDatos { get; set; }
+    public int IdSistema { get; set; } = SistemaIds.Dosier;
     public Guid Uuid { get; set; } = Guid.NewGuid();
     public int? IdUsuarioActor { get; set; }
     public int IdUsuarioAfectado { get; set; }

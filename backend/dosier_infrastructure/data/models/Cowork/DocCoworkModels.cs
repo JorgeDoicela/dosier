@@ -5,19 +5,23 @@
 
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using dosier_domain.Common.MultiSystem;
 
 namespace dosier_infrastructure.data.models.Cowork
 {
     /// <summary>
     /// Representa el estado persistente de un documento colaborativo Yjs.
-    /// Tabla: doc_cowork_documentos
+    /// Tabla: doc_cowork_documentos (multi-sistema)
     /// </summary>
     [Table("doc_cowork_documentos")]
-    public class DocCoworkDocumento
+    public class DocCoworkDocumento : ISystemScopedEntity
     {
         [Key]
         [Column("idDocumento")]
         public int IdDocumento { get; set; }
+
+        [Column("id_sistema")]
+        public int IdSistema { get; set; } = SistemaIds.Dosier;
 
         /// <summary>UUID público del documento (generalmente = UUID del proyecto).</summary>
         [Column("uuid", TypeName = "varchar(100)")]
@@ -79,11 +83,14 @@ namespace dosier_infrastructure.data.models.Cowork
     /// Tabla: doc_cowork_sesiones
     /// </summary>
     [Table("doc_cowork_sesiones")]
-    public class DocCoworkSesion
+    public class DocCoworkSesion : ISystemScopedEntity
     {
         [Key]
         [Column("idSesion")]
         public int IdSesion { get; set; }
+
+        [Column("id_sistema")]
+        public int IdSistema { get; set; } = SistemaIds.Dosier;
 
         [Column("documentoUuid", TypeName = "varchar(100)")]
         [Required, MaxLength(100)]
@@ -126,11 +133,14 @@ namespace dosier_infrastructure.data.models.Cowork
     /// Estrategia Append-Only para evitar corrupción de datos.
     /// </summary>
     [Table("doc_cowork_updates")]
-    public class DocCoworkUpdate
+    public class DocCoworkUpdate : ISystemScopedEntity
     {
         [Key]
         [Column("idUpdate")]
         public int IdUpdate { get; set; }
+
+        [Column("id_sistema")]
+        public int IdSistema { get; set; } = SistemaIds.Dosier;
 
         [Column("documentoUuid", TypeName = "varchar(100)")]
         [Required, MaxLength(100)]

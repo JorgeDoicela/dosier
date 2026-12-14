@@ -11,6 +11,7 @@ public class DocFeedbackReporteConfiguration : IEntityTypeConfiguration<DocFeedb
         entity.ToTable("doc_feedback_reportes");
 
         entity.Property(e => e.IdFeedback).HasColumnName("idFeedback");
+        entity.Property(e => e.IdSistema).HasColumnName("id_sistema").IsRequired();
         entity.Property(e => e.Uuid).HasColumnName("uuid").HasMaxLength(36).IsRequired();
         entity.HasIndex(e => e.Uuid).IsUnique().HasDatabaseName("uq_doc_feedback_uuid");
 

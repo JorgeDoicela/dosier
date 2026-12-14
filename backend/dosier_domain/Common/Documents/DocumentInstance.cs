@@ -1,4 +1,5 @@
 using System;
+using dosier_domain.Common.MultiSystem;
 
 namespace Dosier.Domain.Common.Documents
 {
@@ -6,9 +7,10 @@ namespace Dosier.Domain.Common.Documents
     /// Representa una instancia específica de un documento (ej: el Informe de Mayo del Proyecto X).
     /// Maneja el ciclo de vida desde borrador hasta documento firmado e inmutable.
     /// </summary>
-    public class DocumentInstance
+    public class DocumentInstance : ISystemScopedEntity
     {
         public int Id { get; private set; }
+        public int IdSistema { get; set; } = SistemaIds.Dosier;
         public string Uuid { get; private set; } = Guid.NewGuid().ToString();
         
         public string TemplateCode { get; private set; } = string.Empty;

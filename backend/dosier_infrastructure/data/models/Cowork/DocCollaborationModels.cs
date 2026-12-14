@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json.Serialization;
+using dosier_domain.Common.MultiSystem;
 
 namespace dosier_infrastructure.data.models.Cowork
 {
@@ -9,12 +10,15 @@ namespace dosier_infrastructure.data.models.Cowork
     /// Permite rastrear el estado de cada sección de un informe o proyecto.
     /// </summary>
     [Table("doc_documentos_secciones_metadata")]
-    public class DocDocumentoSeccionMetadata
+    public class DocDocumentoSeccionMetadata : ISystemScopedEntity
     {
         [Key]
         [Column("idMetadata")]
         [JsonPropertyName("idMetadata")]
         public int IdMetadata { get; set; }
+
+        [Column("id_sistema")]
+        public int IdSistema { get; set; } = SistemaIds.Dosier;
 
         [Column("instanceUuid", TypeName = "varchar(100)")]
         [Required, MaxLength(100)]
@@ -47,12 +51,15 @@ namespace dosier_infrastructure.data.models.Cowork
     }
 
     [Table("doc_collaboration_comments")]
-    public class DocCollaborationComment
+    public class DocCollaborationComment : ISystemScopedEntity
     {
         [Key]
         [Column("idComment")]
         [JsonPropertyName("idComentario")]
         public int IdComentario { get; set; }
+
+        [Column("id_sistema")]
+        public int IdSistema { get; set; } = SistemaIds.Dosier;
 
         [Column("instanceUuid", TypeName = "varchar(100)")]
         [Required, MaxLength(100)]
