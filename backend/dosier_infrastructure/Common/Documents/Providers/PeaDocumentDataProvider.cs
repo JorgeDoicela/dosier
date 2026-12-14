@@ -25,7 +25,6 @@ namespace Dosier.Infrastructure.Common.Documents.Providers
         public async Task<object> GetDocumentDataAsync(string entityUuid, CancellationToken ct = default)
         {
             var pea = await _db.Set<DocPea>()
-                .Include(p => p.Unidades)
                 .AsNoTracking()
                 .FirstOrDefaultAsync(p => p.Uuid == entityUuid, ct);
 
@@ -33,6 +32,8 @@ namespace Dosier.Infrastructure.Common.Documents.Providers
             {
                 throw new System.Collections.Generic.KeyNotFoundException($"Instrumento Curricular PEA no encontrado: {entityUuid}");
             }
+
+            var contenido = pea.ObtenerContenidoEstructurado();
 
             return new
             {
@@ -46,7 +47,7 @@ namespace Dosier.Infrastructure.Common.Documents.Providers
                 pea.HorasPracticoExperimental,
                 pea.HorasAutonomo,
                 pea.TotalHorasAsignatura,
-                pea.Unidades,
+                contenido.Unidades,
                 pea.SnapshotCurricularJson
             };
         }

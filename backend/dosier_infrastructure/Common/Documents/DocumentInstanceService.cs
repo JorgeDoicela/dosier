@@ -793,16 +793,11 @@ namespace Dosier.Infrastructure.Common.Documents
             if (needsSync)
             {
                 var pea = await _context.DocPeas
-                    .Include(p => p.Unidades).ThenInclude(u => u.Temas)
-                    .Include(p => p.ResultadosAprendizaje)
-                    .Include(p => p.ActividadesPracticas)
-                    .Include(p => p.Bibliografias)
-                    .Include(p => p.Prerrequisitos)
-                    .Include(p => p.Evaluaciones)
                     .FirstOrDefaultAsync(p => p.Uuid == instance.EntityUuid && p.Activo, ct);
 
                 if (pea != null)
                 {
+                    var peaContenido = pea.ObtenerContenidoEstructurado();
                     var carrera = await _context.Carreras.AsNoTracking().FirstOrDefaultAsync(c => c.IdCarrera == pea.IdCarrera, ct);
                     var asignatura = await _context.Asignaturas.AsNoTracking().FirstOrDefaultAsync(a => a.IdAsignatura == pea.IdAsignatura, ct);
                     var docente = !string.IsNullOrEmpty(pea.IdDocenteElaborador)
@@ -859,14 +854,14 @@ namespace Dosier.Infrastructure.Common.Documents
                         ["MetodologiaEnsenanza"] = pea.MetodologiaEnsenanza ?? "",
                         ["RecursosDidacticos"] = pea.RecursosDidacticos ?? "",
                         ["EvaluacionAprendizaje"] = pea.EvaluacionAprendizaje ?? "",
-                        ["Prerrequisitos"] = pea.Prerrequisitos.Select(p => new Dictionary<string, string>
+                        ["Prerrequisitos"] = peaContenido.Prerrequisitos.Select(p => new Dictionary<string, string>
                         {
                             ["NombreAsignatura"] = p.NombreAsignatura ?? "",
                             ["Observacion"] = p.Observacion ?? ""
                         }).ToList(),
-                        ["RdaCarrera"] = pea.ResultadosAprendizaje
+                        ["RdaCarrera"] = peaContenido.ResultadosAprendizaje
                             .FirstOrDefault(r => string.Equals(r.TipoRda, "Carrera", StringComparison.OrdinalIgnoreCase) || r.CodigoRda == "RDA-EGRESO")?.Descripcion ?? "",
-                        ["ResultadosAprendizaje"] = string.Join("", pea.ResultadosAprendizaje
+                        ["ResultadosAprendizaje"] = string.Join("", peaContenido.ResultadosAprendizaje
                             .Where(r => !string.Equals(r.TipoRda, "Carrera", StringComparison.OrdinalIgnoreCase) && r.CodigoRda != "RDA-EGRESO")
                             .OrderBy(r => r.Orden)
                             .Select(r =>
@@ -877,7 +872,7 @@ namespace Dosier.Infrastructure.Common.Documents
                                     "").Trim();
                                 return $"<p>{cleanDesc}</p>";
                             })),
-                        ["Unidades"] = pea.Unidades.OrderBy(u => u.Orden).Select(u => new Dictionary<string, object?>
+                        ["Unidades"] = peaContenido.Unidades.OrderBy(u => u.Orden).Select(u => new Dictionary<string, object?>
                         {
                             ["NumeroUnidad"] = u.NumeroUnidad,
                             ["NombreUnidad"] = u.NombreUnidad,
@@ -892,7 +887,7 @@ namespace Dosier.Infrastructure.Common.Documents
                                 ["DescripcionSubtemas"] = t.DescripcionSubtemas ?? ""
                             }).ToList()
                         }).ToList(),
-                        ["ActividadesPracticas"] = pea.ActividadesPracticas.OrderBy(p => p.Orden).Select(p => new Dictionary<string, object?>
+                        ["ActividadesPracticas"] = peaContenido.ActividadesPracticas.OrderBy(p => p.Orden).Select(p => new Dictionary<string, object?>
                         {
                             ["Unidad"] = !string.IsNullOrWhiteSpace(p.UnidadesReferencia) ? p.UnidadesReferencia : $"Unidad {p.NumeroPractica}",
                             ["UnidadesReferencia"] = p.UnidadesReferencia ?? "",
@@ -901,7 +896,7 @@ namespace Dosier.Infrastructure.Common.Documents
                             ["Caracterizacion"] = p.Caracterizacion ?? "",
                             ["DuracionHoras"] = p.DuracionHoras
                         }).ToList(),
-                        ["Bibliografias"] = pea.Bibliografias.OrderBy(b => b.Orden).Select(b => new Dictionary<string, string>
+                        ["Bibliografias"] = peaContenido.Bibliografias.OrderBy(b => b.Orden).Select(b => new Dictionary<string, string>
                         {
                             ["TipoBibliografia"] = b.TipoBibliografia ?? "",
                             ["Autor"] = b.Autor ?? "",
@@ -910,8 +905,8 @@ namespace Dosier.Infrastructure.Common.Documents
                             ["EditorialCiudad"] = b.EditorialCiudad ?? "",
                             ["CitaCompletaApa"] = b.CitaCompletaApa ?? ""
                         }).ToList(),
-                        ["Evaluaciones"] = pea.Evaluaciones.Any()
-                            ? pea.Evaluaciones.Select(e => new Dictionary<string, string>
+                        ["Evaluaciones"] = peaContenido.Evaluaciones.Any()
+                            ? peaContenido.Evaluaciones.Select(e => new Dictionary<string, string>
                             {
                                 ["Denominacion"] = e.Denominacion ?? "",
                                 ["TipoEvaluacion"] = e.TipoEvaluacion ?? "",
