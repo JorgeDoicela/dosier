@@ -65,17 +65,10 @@ public partial class DosierContext : DbContext
     public virtual DbSet<dosier_domain.Curriculum.Entities.DocAutoridadCurricular> DocAutoridadesCurriculares { get; set; }
 
     // --- DOSIER Curricular (Los 4 Documentos Oficiales ISTPET) ---
-    // 1. PEA (Programa de Estudio de la Asignatura)
+    // 1. PEA (Programa de Estudio de la Asignatura; contenido estructurado consolidado en doc_pea.contenidoEstructuradoJson)
     public virtual DbSet<dosier_domain.Curriculum.Entities.DocPea>                  DocPeas                   { get; set; }
-    public virtual DbSet<dosier_domain.Curriculum.Entities.DocPeaUnidad>            DocPeaUnidades            { get; set; }
-    public virtual DbSet<dosier_domain.Curriculum.Entities.DocPeaTema>              DocPeaTemas               { get; set; }
-    public virtual DbSet<dosier_domain.Curriculum.Entities.DocPeaResultadoAprendizaje> DocPeaResultadosAprendizaje { get; set; }
-    public virtual DbSet<dosier_domain.Curriculum.Entities.DocPeaActividadPractica> DocPeaActividadesPracticas { get; set; }
-    public virtual DbSet<dosier_domain.Curriculum.Entities.DocPeaBibliografia>      DocPeaBibliografias       { get; set; }
     public virtual DbSet<dosier_domain.Curriculum.Entities.DocPeaObservacion>       DocPeaObservaciones       { get; set; }
     public virtual DbSet<dosier_domain.Curriculum.Entities.DocPeaTrazabilidad>      DocPeaTrazabilidades      { get; set; }
-    public virtual DbSet<dosier_domain.Curriculum.Entities.DocPeaPrerequisito>       DocPeaPrerrequisitos      { get; set; }
-    public virtual DbSet<dosier_domain.Curriculum.Entities.DocPeaEvaluacion>         DocPeaEvaluaciones        { get; set; }
 
     // ============================================================
     // TABLAS DE SIGAFI (solo lectura recomendada)

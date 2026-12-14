@@ -103,6 +103,7 @@ namespace dosier_tests.Curriculum
                 ],
                 ""ActividadesPracticas"": [
                     {
+                        ""unidad"": ""Unidad 1"",
                         ""nombre"": ""Elaboración de Salsas Madre"",
                         ""horas"": ""4"",
                         ""caracterizacion"": ""Taller de cocina caliente | Informe técnico de brigada""
@@ -132,47 +133,47 @@ namespace dosier_tests.Curriculum
             Assert.True(resultado);
 
             var peaActualizado = await context.DocPeas
-                .Include(p => p.Unidades).ThenInclude(u => u.Temas)
-                .Include(p => p.ResultadosAprendizaje)
-                .Include(p => p.Prerrequisitos)
-                .Include(p => p.ActividadesPracticas)
-                .Include(p => p.Evaluaciones)
-                .Include(p => p.Bibliografias)
                 .FirstOrDefaultAsync(p => p.Uuid == peaUuid);
 
             Assert.NotNull(peaActualizado);
+            var contenido = peaActualizado.ObtenerContenidoEstructurado();
             Assert.Contains("Formar profesionales", peaActualizado.ObjetivoAsignatura);
             Assert.Equal(48, peaActualizado.HorasContactoDocente);
-            Assert.Equal(2, peaActualizado.Prerrequisitos.Count);
-            Assert.Equal("COCINA BASICA", peaActualizado.Prerrequisitos.First().NombreAsignatura);
+            Assert.Equal(2, contenido.Prerrequisitos.Count);
+            Assert.Equal("COCINA BASICA", contenido.Prerrequisitos.First().NombreAsignatura);
 
             // RDA de Carrera y RDA de Asignatura
-            Assert.Contains(peaActualizado.ResultadosAprendizaje, r => r.TipoRda == "Carrera");
-            Assert.Contains(peaActualizado.ResultadosAprendizaje, r => r.TipoRda == "Asignatura");
+            Assert.Contains(contenido.ResultadosAprendizaje, r => r.TipoRda == "Carrera");
+            Assert.Contains(contenido.ResultadosAprendizaje, r => r.TipoRda == "Asignatura");
 
             // Unidades y Temas
-            Assert.Single(peaActualizado.Unidades);
-            Assert.Equal("Unidad 1: Cocina Francesa Clásica", peaActualizado.Unidades.First().NombreUnidad);
-            Assert.Equal(16, peaActualizado.Unidades.First().HorasDocencia);
-            Assert.Equal(16, peaActualizado.Unidades.First().HorasPracticoExp);
-            Assert.Equal(16, peaActualizado.Unidades.First().HorasAutonomo);
-            Assert.Equal(48, peaActualizado.Unidades.First().TotalHorasUnidad);
-            Assert.Single(peaActualizado.Unidades.First().Temas);
+            Assert.Single(contenido.Unidades);
+            Assert.True(contenido.Unidades.First().IdUnidad > 0);
+            Assert.Equal("Unidad 1: Cocina Francesa Clásica", contenido.Unidades.First().NombreUnidad);
+            Assert.Equal(16, contenido.Unidades.First().HorasDocencia);
+            Assert.Equal(16, contenido.Unidades.First().HorasPracticoExp);
+            Assert.Equal(16, contenido.Unidades.First().HorasAutonomo);
+            Assert.Equal(48, contenido.Unidades.First().TotalHorasUnidad);
+            Assert.Single(contenido.Unidades.First().Temas);
+            Assert.True(contenido.Unidades.First().Temas.First().IdTema > 0);
+            Assert.Equal(contenido.Unidades.First().IdUnidad, contenido.Unidades.First().Temas.First().IdUnidad);
 
             // Actividades Prácticas
-            Assert.Single(peaActualizado.ActividadesPracticas);
-            Assert.Equal("Elaboración de Salsas Madre", peaActualizado.ActividadesPracticas.First().NombrePractica);
-            Assert.Equal(4, peaActualizado.ActividadesPracticas.First().DuracionHoras);
+            Assert.Single(contenido.ActividadesPracticas);
+            Assert.True(contenido.ActividadesPracticas.First().IdPractica > 0);
+            Assert.Equal(contenido.Unidades.First().IdUnidad, contenido.ActividadesPracticas.First().IdUnidad);
+            Assert.Equal("Elaboración de Salsas Madre", contenido.ActividadesPracticas.First().NombrePractica);
+            Assert.Equal(4, contenido.ActividadesPracticas.First().DuracionHoras);
 
             // Evaluaciones
-            Assert.Single(peaActualizado.Evaluaciones);
-            Assert.Equal("Examen Teórico Parcial 1", peaActualizado.Evaluaciones.First().Denominacion);
-            Assert.Equal(10m, peaActualizado.Evaluaciones.First().CalificacionMaxima);
+            Assert.Single(contenido.Evaluaciones);
+            Assert.Equal("Examen Teórico Parcial 1", contenido.Evaluaciones.First().Denominacion);
+            Assert.Equal(10m, contenido.Evaluaciones.First().CalificacionMaxima);
 
             // Bibliografía
-            Assert.Single(peaActualizado.Bibliografias);
-            Assert.Equal("Basica", peaActualizado.Bibliografias.First().TipoBibliografia);
-            Assert.Equal("Le Guide Culinaire", peaActualizado.Bibliografias.First().TituloLibro);
+            Assert.Single(contenido.Bibliografias);
+            Assert.Equal("Basica", contenido.Bibliografias.First().TipoBibliografia);
+            Assert.Equal("Le Guide Culinaire", contenido.Bibliografias.First().TituloLibro);
         }
 
         [Fact]

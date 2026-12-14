@@ -36,16 +36,9 @@ public partial class DosierContext
         modelBuilder.ApplyConfiguration(new DocAutoridadCurricularConfiguration());
 
         // Módulos Curriculares Oficiales (Los 4 Documentos ISTPET)
-        // 1. PEA
+        // 1. PEA (contenido estructurado consolidado en doc_pea.contenidoEstructuradoJson)
         modelBuilder.ApplyConfiguration(new DocPeaConfiguration());
-        modelBuilder.ApplyConfiguration(new DocPeaUnidadConfiguration());
-        modelBuilder.ApplyConfiguration(new DocPeaTemaConfiguration());
-        modelBuilder.ApplyConfiguration(new DocPeaResultadoAprendizajeConfiguration());
-        modelBuilder.ApplyConfiguration(new DocPeaActividadPracticaConfiguration());
-        modelBuilder.ApplyConfiguration(new DocPeaBibliografiaConfiguration());
         modelBuilder.ApplyConfiguration(new DocPeaObservacionConfiguration());
         modelBuilder.ApplyConfiguration(new DocPeaTrazabilidadConfiguration());
-        modelBuilder.ApplyConfiguration(new DocPeaPrerequisitoConfiguration());
-        modelBuilder.ApplyConfiguration(new DocPeaEvaluacionConfiguration());
     }
 }
