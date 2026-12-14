@@ -185,7 +185,7 @@ public class SignatureProfileSubservice : ISignatureProfileSubservice
     public async Task<UserSignatureProfileDto> UpsertProfileAsync(int idUsuario, UpdateSignatureProfileDto dto)
     {
         const int MaxBase64Length = 307_200; // 300 KB
-        string? firmaPath = null;
+        string? firmaDataUri = null;
 
         if (!string.IsNullOrWhiteSpace(dto.FirmaImagenB64))
         {
@@ -200,13 +200,13 @@ public class SignatureProfileSubservice : ISignatureProfileSubservice
 
             try
             {
-                var imageBytes = Convert.FromBase64String(rawB64);
-                firmaPath = await _storageService.SaveFileAsync($"firma_{idUsuario}.png", imageBytes, "signatures");
+                _ = Convert.FromBase64String(rawB64);
+                firmaDataUri = $"data:image/png;base64,{rawB64}";
             }
-            catch (Exception ex)
+            catch (FormatException ex)
             {
-                _logger.LogError(ex, "[DOSIER Firma] Error al guardar archivo de firma de usuario {IdUsuario}", idUsuario);
-                throw new InvalidOperationException("No se pudo almacenar la imagen de la firma. Intente nuevamente.");
+                _logger.LogError(ex, "[DOSIER Firma] Base64 inválido en firma de usuario {IdUsuario}", idUsuario);
+                throw new ArgumentException("La imagen de firma no tiene un formato Base64 válido.");
             }
         }
 
@@ -263,7 +263,8 @@ public class SignatureProfileSubservice : ISignatureProfileSubservice
             }
         }
 
-        perfil!.FirmaImagenB64 = firmaPath;
+        var finalFirmaValue = firmaDataUri ?? perfil!.FirmaImagenB64;
+        perfil!.FirmaImagenB64 = finalFirmaValue;
         perfil.Iniciales = dto.Iniciales?.Trim().ToUpper();
         perfil.Cargo = dto.Cargo?.Trim();
         perfil.Departamento = dto.Departamento?.Trim();
@@ -276,10 +277,7 @@ public class SignatureProfileSubservice : ISignatureProfileSubservice
             perfil.TipoSello = "solo_firma";
         }
 
-        var finalFirmaPath = firmaPath ?? perfil.FirmaImagenB64;
-        perfil.FirmaImagenB64 = finalFirmaPath;
-
-        if (perfil.TipoSello == "solo_sello" && hasDocenteRole && string.IsNullOrWhiteSpace(finalFirmaPath))
+        if (perfil.TipoSello == "solo_sello" && hasDocenteRole && string.IsNullOrWhiteSpace(finalFirmaValue))
         {
             throw new ArgumentException(
                 "Como también posee rol Docente, debe registrar su firma personal para poder firmar sus propios PEAs.");
@@ -288,7 +286,7 @@ public class SignatureProfileSubservice : ISignatureProfileSubservice
         bool firmaRequerida = perfil.TipoSello != "solo_sello" || hasDocenteRole;
         perfil.EsConfigurado = !string.IsNullOrWhiteSpace(dto.Cargo)
                               && !string.IsNullOrWhiteSpace(dto.Departamento)
-                              && (!firmaRequerida || !string.IsNullOrWhiteSpace(finalFirmaPath));
+                              && (!firmaRequerida || !string.IsNullOrWhiteSpace(finalFirmaValue));
         perfil.ActualizadoEn = DateTime.UtcNow;
 
         var audit = new DocLopdpAuditoriaDatos

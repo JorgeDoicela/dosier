@@ -1,15 +1,18 @@
 using System;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using dosier_domain.Common.MultiSystem;
 using dosier_domain.Identity.Entities;
 
 namespace dosier_infrastructure.data.models;
 
 [Table("doc_audit_admin")]
-public class DocAuditAdmin
+public class DocAuditAdmin : ISystemScopedEntity
 {
     [Key]
     public int IdAudit { get; set; }
+    [Column("id_sistema")]
+    public int IdSistema { get; set; } = SistemaIds.Dosier;
     public int? IdUsuarioAdmin { get; set; }
     public int? IdUsuarioAfectado { get; set; }
     public string Accion { get; set; } = null!;

@@ -1,20 +1,24 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using dosier_domain.Common.MultiSystem;
 using dosier_domain.Signatures;
 
 namespace dosier_infrastructure.data.models;
 
 /// <summary>
 /// Registro inmutable de una firma DOSIER o FirmaEC ejecutada sobre un documento.
-/// Mapeado a: doc_documentos_firmas
+/// Mapeado a: doc_documentos_firmas (multi-sistema)
 /// IMPORTANTE: Nunca se eliminan registros — solo se marcan como revocados.
 /// </summary>
 [Table("doc_documentos_firmas")]
-public class DocDocumentoFirma
+public class DocDocumentoFirma : ISystemScopedEntity
 {
     [Key]
     [Column("idFirma")]
     public int IdFirma { get; set; }
+
+    [Column("id_sistema")]
+    public int IdSistema { get; set; } = SistemaIds.Dosier;
 
     [Column("uuid")]
     public string Uuid { get; set; } = Guid.NewGuid().ToString();

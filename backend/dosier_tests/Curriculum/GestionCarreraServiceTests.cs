@@ -1447,5 +1447,117 @@ namespace dosier_tests.Curriculum
             var prereqInverso = await ctx.Prerequisitos.FirstAsync(p => p.IdDetalleMalla == 2 && p.IdAsignatura == 101);
             Assert.Equal((sbyte)0, prereqInverso.Activa);
         }
+
+        [Fact]
+        public async Task BuscarCandidatosCoordinador_PeriodoFuturoSinConfiguracion_NoBloqueaSoDConCargosHeredados()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(BuscarCandidatosCoordinador_PeriodoFuturoSinConfiguracion_NoBloqueaSoDConCargosHeredados));
+            await SeedBaseAsync(ctx);
+
+            ctx.Periodos.AddRange(
+                new Periodo { IdPeriodo = "OCT2026", Detalle = "OCTUBRE 2026", FechaInicial = new DateOnly(2026, 10, 1), Periodoactivoinstituto = 1, EsInstituto = 1 },
+                new Periodo { IdPeriodo = "ENE2027", Detalle = "ENERO 2027", FechaInicial = new DateOnly(2027, 1, 1), Periodoactivoinstituto = 0, EsInstituto = 1 }
+            );
+            ctx.Users.Add(new User { IdUsuario = 120, IdSigafi = "1707777771", Nombre = "CANDIDATO PROMOVIBLE", Activo = true, TablaSigafi = "profesor" });
+            ctx.DocAutoridadesCurriculares.Add(new DocAutoridadCurricular
+            {
+                Uuid = Guid.NewGuid().ToString(),
+                IdSigafi = "1707777771",
+                NombreCompleto = "CANDIDATO PROMOVIBLE",
+                CargoCurricular = "COORD_CARRERA",
+                IdCarrera = 19,
+                IdPeriodo = "OCT2026",
+                EsActivo = true
+            });
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+
+            // En el período activo (OCT2026) sí reporta el cargo explícito para SoD
+            var enActivo = await service.BuscarCandidatosCoordinadorAsync("1707777771", "OCT2026");
+            Assert.Single(enActivo);
+            Assert.Contains("COORD_CARRERA", enActivo[0].CargosActuales);
+
+            // En el período futuro sin configuración propia (ENE2027) no debe arrastrar el cargo heredado de OCT2026
+            var enFuturo = await service.BuscarCandidatosCoordinadorAsync("1707777771", "ENE2027");
+            Assert.Single(enFuturo);
+            Assert.Empty(enFuturo[0].CargosActuales);
+
+            // Y debe poder ser designado como COORD_ACADEMICO en ENE2027 sin conflicto SoD
+            var promovido = await service.DesignarAutoridadPeriodoAsync(new DesignarAutoridadPeriodoRequest
+            {
+                IdPeriodo = "ENE2027",
+                CargoCurricular = "COORD_ACADEMICO",
+                IdSigafi = "1707777771"
+            }, idUsuario: 2);
+
+            Assert.Equal("COORD_ACADEMICO", promovido.CargoCurricular);
+            Assert.Equal("ENE2027", promovido.IdPeriodo);
+        }
+
+        [Fact]
+        public async Task ClonarAutoridadesPeriodo_OmiteConflictosSegregacionFuncionesEnDestino()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(ClonarAutoridadesPeriodo_OmiteConflictosSegregacionFuncionesEnDestino));
+            await SeedBaseAsync(ctx);
+
+            ctx.Periodos.AddRange(
+                new Periodo { IdPeriodo = "OCT2026", Detalle = "OCTUBRE 2026", FechaInicial = new DateOnly(2026, 10, 1), Periodoactivoinstituto = 1, EsInstituto = 1 },
+                new Periodo { IdPeriodo = "ENE2027", Detalle = "ENERO 2027", FechaInicial = new DateOnly(2027, 1, 1), Periodoactivoinstituto = 0, EsInstituto = 1 }
+            );
+            ctx.Users.AddRange(
+                new User { IdUsuario = 130, IdSigafi = "1706666661", Nombre = "FUNCIONARIO A", Activo = true, TablaSigafi = "profesor" },
+                new User { IdUsuario = 131, IdSigafi = "1706666662", Nombre = "FUNCIONARIO B", Activo = true, TablaSigafi = "profesor" }
+            );
+            // En OCT2026: A es COORD_ACADEMICO, B es VICERRECTOR
+            // En ENE2027: A ya fue designado explícitamente como COORD_CARRERA de carrera 19
+            ctx.DocAutoridadesCurriculares.AddRange(
+                new DocAutoridadCurricular { Uuid = Guid.NewGuid().ToString(), IdSigafi = "1706666661", NombreCompleto = "FUNCIONARIO A", CargoCurricular = "COORD_ACADEMICO", IdPeriodo = "OCT2026", EsActivo = true },
+                new DocAutoridadCurricular { Uuid = Guid.NewGuid().ToString(), IdSigafi = "1706666662", NombreCompleto = "FUNCIONARIO B", CargoCurricular = "VICERRECTOR", IdPeriodo = "OCT2026", EsActivo = true },
+                new DocAutoridadCurricular { Uuid = Guid.NewGuid().ToString(), IdSigafi = "1706666661", NombreCompleto = "FUNCIONARIO A", CargoCurricular = "COORD_CARRERA", IdCarrera = 19, IdPeriodo = "ENE2027", EsActivo = true }
+            );
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+            var res = await service.ClonarAutoridadesPeriodoAsync(new ClonarAutoridadesPeriodoRequest
+            {
+                IdPeriodoOrigen = "OCT2026",
+                IdPeriodoDestino = "ENE2027",
+                SobrescribirExistentes = false
+            }, idUsuario: 2);
+
+            // B (VICERRECTOR) se copia; A (COORD_ACADEMICO) se omite por conflicto SoD con su COORD_CARRERA en ENE2027
+            Assert.Equal(1, res.TotalCopiadas);
+            Assert.Equal(1, res.TotalOmitidas);
+
+            var activosAEnDestino = await ctx.DocAutoridadesCurriculares
+                .Where(a => a.EsActivo && a.IdPeriodo == "ENE2027" && a.IdSigafi == "1706666661")
+                .ToListAsync();
+            Assert.Single(activosAEnDestino);
+            Assert.Equal("COORD_CARRERA", activosAEnDestino[0].CargoCurricular);
+        }
+
+        [Fact]
+        public async Task GetAutoridadesPorPeriodo_TotalConfiguradasExcluyeCarrerasInactivas()
+        {
+            using var ctx = CrearContextoEnMemoria(nameof(GetAutoridadesPorPeriodo_TotalConfiguradasExcluyeCarrerasInactivas));
+            await SeedBaseAsync(ctx);
+
+            ctx.Periodos.Add(new Periodo { IdPeriodo = "OCT2026", Detalle = "OCTUBRE 2026", Periodoactivoinstituto = 1, EsInstituto = 1 });
+            ctx.Carreras.Add(new Carrera { IdCarrera = 250, Carrera1 = "CARRERA CERRADA", EsInstituto = 1, Activa = false });
+            ctx.DocAutoridadesCurriculares.AddRange(
+                new DocAutoridadCurricular { Uuid = Guid.NewGuid().ToString(), IdSigafi = "1802707511", NombreCompleto = "VICE", CargoCurricular = "VICERRECTOR", IdPeriodo = "OCT2026", EsActivo = true },
+                new DocAutoridadCurricular { Uuid = Guid.NewGuid().ToString(), IdSigafi = "1709999999", NombreCompleto = "COORD CERRADA", CargoCurricular = "COORD_CARRERA", IdCarrera = 250, IdPeriodo = "OCT2026", EsActivo = true }
+            );
+            await ctx.SaveChangesAsync();
+
+            var service = new GestionCarreraService(ctx);
+            var resumen = await service.GetAutoridadesPorPeriodoAsync("OCT2026");
+
+            // Solo debe contar VICERRECTOR (1), no la carrera inactiva 250 que no aparece en CoordinadoresCarrera
+            Assert.Equal(1, resumen.TotalConfiguradasPeriodo);
+            Assert.True(resumen.TieneConfiguracionPropia);
+            Assert.DoesNotContain(resumen.CoordinadoresCarrera, c => c.IdCarrera == 250);
+        }
     }
 }

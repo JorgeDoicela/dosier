@@ -10,6 +10,7 @@ public class DocCoworkDocumentoConfiguration : IEntityTypeConfiguration<DocCowor
     {
         entity.HasKey(e => e.IdDocumento);
         entity.ToTable("doc_cowork_documentos");
+        entity.Property(e => e.IdSistema).HasColumnName("id_sistema").IsRequired();
         entity.Property(e => e.Uuid).HasColumnName("uuid").HasMaxLength(100).IsRequired();
         entity.Property(e => e.EntidadTipo).HasColumnName("entidadTipo").HasMaxLength(50).IsRequired();
         entity.Property(e => e.EntidadUuid).HasColumnName("entidadUuid").HasMaxLength(100).IsRequired();
@@ -29,6 +30,7 @@ public class DocCoworkUpdateConfiguration : IEntityTypeConfiguration<DocCoworkUp
     {
         entity.HasKey(e => e.IdUpdate);
         entity.ToTable("doc_cowork_updates");
+        entity.Property(e => e.IdSistema).HasColumnName("id_sistema").IsRequired();
         entity.Property(e => e.DocumentoUuid).HasColumnName("documentoUuid").HasMaxLength(100).IsRequired();
         entity.Property(e => e.UpdateData).HasColumnName("updateData").IsRequired();
         entity.Property(e => e.CreadoEn).HasColumnName("creadoEn");
@@ -41,6 +43,7 @@ public class DocCoworkSesionConfiguration : IEntityTypeConfiguration<DocCoworkSe
     {
         entity.HasKey(e => e.IdSesion);
         entity.ToTable("doc_cowork_sesiones");
+        entity.Property(e => e.IdSistema).HasColumnName("id_sistema").IsRequired();
         entity.Property(e => e.DocumentoUuid).HasColumnName("documentoUuid").HasMaxLength(100).IsRequired();
         entity.Property(e => e.UsuarioUuid).HasColumnName("usuarioUuid").HasMaxLength(36).IsRequired();
         entity.Property(e => e.NombreUsuario).HasColumnName("nombreUsuario").HasMaxLength(255).IsRequired();
@@ -59,6 +62,7 @@ public class DocCollaborationCommentConfiguration : IEntityTypeConfiguration<Doc
     {
         entity.HasKey(e => e.IdComentario).HasName("PRIMARY");
         entity.ToTable("doc_collaboration_comments");
+        entity.Property(e => e.IdSistema).HasColumnName("id_sistema").IsRequired();
         entity.HasIndex(e => e.DocumentoUuid);
     }
 }

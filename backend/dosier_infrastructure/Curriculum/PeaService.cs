@@ -1662,12 +1662,30 @@ namespace dosier_infrastructure.Curriculum
                     .DistinctBy(u => u.IdUsuario)
                     .ToList();
 
-                // 4. Resolver autoridades académicas institucionales (Vicerrectorado y Coordinación Académica)
-                var autoridadesAcad = (await _context.Users.AsNoTracking()
-                    .Where(u => u.Activo && u.UserRoles.Any(ur =>
-                        (ur.Role.CodigoRol.ToLower() == "dosier_vicerrector" || ur.Role.CodigoRol.ToLower() == "dosier_coord_acad") &&
-                        (ur.EsActivo ?? true)))
-                    .ToListAsync(cancellationToken))
+                // 4. Resolver autoridades académicas institucionales (Vicerrectorado y Coordinación Académica) para el período del PEA
+                var acadSigafis = autoridadesPeriodo
+                    .Where(a => string.Equals(a.CargoCurricular, "VICERRECTOR", StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(a.CargoCurricular, "COORD_ACADEMICO", StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(a.CargoCurricular, "COORD_ACAD", StringComparison.OrdinalIgnoreCase))
+                    .Select(a => a.IdSigafi)
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                var autoridadesAcadCandidatos = await _context.Users.AsNoTracking()
+                    .Where(u => u.Activo && (
+                        (acadSigafis.Count > 0 && acadSigafis.Contains(u.IdSigafi)) ||
+                        u.UserRoles.Any(ur =>
+                            (ur.Role.CodigoRol.ToLower() == "dosier_vicerrector" || ur.Role.CodigoRol.ToLower() == "dosier_coord_acad") &&
+                            (ur.EsActivo ?? true))
+                    ))
+                    .ToListAsync(cancellationToken);
+
+                var autoridadesAcadPeriodo = autoridadesAcadCandidatos
+                    .Where(u => !string.IsNullOrWhiteSpace(u.IdSigafi) && acadSigafis.Contains(u.IdSigafi))
+                    .ToList();
+
+                var autoridadesAcad = (autoridadesAcadPeriodo.Any() ? autoridadesAcadPeriodo : autoridadesAcadCandidatos)
                     .DistinctBy(u => u.IdUsuario)
                     .ToList();
 

@@ -1,4 +1,5 @@
 using System;
+using dosier_domain.Common.MultiSystem;
 using dosier_infrastructure.data.models;
 using dosier_domain.Identity.Entities;
 
@@ -8,10 +9,13 @@ namespace dosier_infrastructure.data.models;
 /// <summary>
 /// [SISTEMA] Notificaciones dinámicas con soporte para flujos de trabajo (workflow)
 /// </summary>
-public partial class DocNotificacion
+public partial class DocNotificacion : ISystemScopedEntity
 {
     public int IdNotificacion { get; set; }
+    public int IdSistema { get; set; } = SistemaIds.Dosier;
     public Guid Uuid { get; set; } = Guid.NewGuid();
+    public string? EntidadTipo { get; set; }
+    public string? EntidadId { get; set; }
     public int Destinatario { get; set; } // idUsuario
     public string TipoDestinatario { get; set; } = "Usuario"; // Usuario, Profesor, Alumno
     
