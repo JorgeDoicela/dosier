@@ -1,13 +1,23 @@
 -- =============================================================================
---  SISTEMA DOSIER - MÓDULO DE DOCUMENTACIÓN Y GESTIÓN ACADÉMICA
---  Base de Datos: sigafi_es | Motor: MySQL 8.0+ / MariaDB 10.5+
---  Diseñado para el despliegue del módulo de DOCUMENTACIÓN.
--- ====================================================================================
+--  PLATAFORMA COMPARTIDA MULTI-SISTEMA ('doc_*') — DOSIER (9) Y DIITRA (10)
+--  Base de Datos: sigafi_es | Motor: MySQL 5.7+ / 8.0+ / MariaDB 10.5+
+--  Contrato maestro de tablas transversales (id_sistema -> rbac_sistema.idSistema)
+--  y firma única institucional (doc_user_signature_profiles).
+--  PRERREQUISITO: Debe ejecutarse antes de 'diitra/scripts/base_datos/esquema_base_diitra.sql'.
+-- =============================================================================
 
 USE sigafi_es;
 
 SET FOREIGN_KEY_CHECKS = 0;
 SET SQL_SAFE_UPDATES = 0;
+
+-- Garantizar registro idempotente de 'dosier' en rbac_sistema antes de FKs y semillas
+INSERT INTO rbac_sistema (codigo, detalle, url, icono)
+SELECT 'dosier', 'Gestión Curricular y Acreditación ISTPET', '/', 'description'
+FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM rbac_sistema WHERE LOWER(codigo) = 'dosier');
+
+SET @id_sistema_dosier := COALESCE((SELECT idSistema FROM rbac_sistema WHERE LOWER(codigo) = 'dosier' LIMIT 1), 9);
 
 -- =============================================================================
 -- LIMPIEZA PREVIA (Tablas y Triggers del módulo 'doc_')
@@ -57,6 +67,7 @@ DROP TABLE IF EXISTS
 
 CREATE TABLE doc_audit_admin (
     idAudit            INT AUTO_INCREMENT PRIMARY KEY,
+    id_sistema         INT(11) NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema (9=dosier, 10=diitra)',
     idUsuarioAdmin     INT NULL,
     idUsuarioAfectado  INT NULL,
     accion             VARCHAR(100) NOT NULL,
@@ -67,6 +78,8 @@ CREATE TABLE doc_audit_admin (
     valoresAnteriores  TEXT, -- Snapshot JSON del estado previo
     valoresNuevos      TEXT, -- Snapshot JSON del estado posterior
     fecha              TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_doc_audit_admin_sistema_fecha (id_sistema, fecha),
+    CONSTRAINT fk_doc_audit_admin_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema),
     FOREIGN KEY (idUsuarioAdmin) REFERENCES usuarios(idUsuario) ON DELETE SET NULL,
     FOREIGN KEY (idUsuarioAfectado) REFERENCES usuarios(idUsuario) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -77,13 +90,14 @@ CREATE TABLE doc_audit_admin (
 
 CREATE TABLE doc_notificaciones (
     idNotificacion   INT          AUTO_INCREMENT PRIMARY KEY,
-    uuid             VARCHAR(36)     NOT NULL,
-    idExpediente     INT          NULL         COMMENT 'Vínculo opcional al expediente curricular (PEA)',
-    idPea            INT          NULL         COMMENT 'Vínculo opcional al PEA notificado',
+    id_sistema       INT(11)      NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema (9=dosier, 10=diitra)',
+    uuid             VARCHAR(36)  NOT NULL,
+    entidad_tipo     VARCHAR(50)  NULL         COMMENT 'Tipo de entidad origen (PROYECTO, EXPEDIENTE, PEA, CONVOCATORIA)',
+    entidad_id       VARCHAR(64)  NULL         COMMENT 'ID o UUID de la entidad origen',
     destinatario     INT(11)      NOT NULL,
-    tipoDestinatario ENUM('Usuario','Profesor','Alumno') DEFAULT 'Usuario',
-    categoria        VARCHAR(50)  DEFAULT 'SISTEMA',
-    prioridad        VARCHAR(20)  DEFAULT 'NORMAL',
+    tipoDestinatario ENUM('Usuario','Profesor','Alumno') NOT NULL DEFAULT 'Usuario',
+    categoria        VARCHAR(50)  NOT NULL DEFAULT 'SISTEMA',
+    prioridad        VARCHAR(20)  NOT NULL DEFAULT 'NORMAL',
     titulo           VARCHAR(255) NOT NULL,
     mensaje          TEXT,
     urlAccion        VARCHAR(255) NULL,
@@ -92,8 +106,9 @@ CREATE TABLE doc_notificaciones (
     fechaLectura     TIMESTAMP    NULL,
     version          INT          DEFAULT 1,
     UNIQUE KEY uq_notif_uuid (uuid),
-    INDEX idx_notif_exp (idExpediente),
-    INDEX idx_notif_pea (idPea),
+    KEY idx_doc_notif_sistema_dest (id_sistema, destinatario, leido, fechaEnvio),
+    KEY idx_doc_notif_entidad (id_sistema, entidad_tipo, entidad_id),
+    CONSTRAINT fk_doc_notif_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema),
     FOREIGN KEY (destinatario) REFERENCES usuarios(idUsuario) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='[SISTEMA] Notificaciones con prioridad y redirección (Deep Linking)';
 
@@ -123,6 +138,7 @@ CREATE TABLE doc_usuarios_metadata (
 
 CREATE TABLE doc_lopdp_auditoria_datos (
     idAuditoriaDatos     INT          AUTO_INCREMENT PRIMARY KEY,
+    id_sistema           INT(11)      NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema (9=dosier, 10=diitra)',
     uuid                 VARCHAR(36)  NOT NULL UNIQUE,
     idUsuarioActor       INT(11)      NULL COMMENT 'Usuario que accede al dato (ej. Administrador o Director)',
     idUsuarioAfectado    INT(11)      NOT NULL COMMENT 'El titular de los datos personales expuestos',
@@ -133,6 +149,8 @@ CREATE TABLE doc_lopdp_auditoria_datos (
     ipDireccion          VARCHAR(45)  NULL,
     userAgent            VARCHAR(255) NULL,
     fechaAcceso          TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_doc_lopdp_sistema_fecha (id_sistema, fechaAcceso),
+    CONSTRAINT fk_doc_lopdp_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema),
     FOREIGN KEY (idUsuarioActor) REFERENCES usuarios(idUsuario) ON DELETE SET NULL,
     FOREIGN KEY (idUsuarioAfectado) REFERENCES usuarios(idUsuario) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='[LOPDP] Registro inalterable de acceso a datos sensibles (Auditoría CACES)';
@@ -159,11 +177,14 @@ CREATE TABLE doc_password_recovery_tokens (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='[SISTEMA] Token pool: tokens de recuperación y seguridad de contraseña';
 
 
--- CONFIGURACIÓN GENERAL (Llave-Valor)
+-- CONFIGURACIÓN GENERAL (Llave-Valor multi-sistema)
 CREATE TABLE doc_config_general (
-    Clave       VARCHAR(100) NOT NULL PRIMARY KEY,
-    Valor       LONGTEXT NOT NULL,
-    Descripcion VARCHAR(255) NULL
+    id_sistema  INT(11)      NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema (9=dosier, 10=diitra)',
+    Clave       VARCHAR(100) NOT NULL,
+    Valor       LONGTEXT     NOT NULL,
+    Descripcion VARCHAR(255) NULL,
+    PRIMARY KEY (id_sistema, Clave),
+    CONSTRAINT fk_doc_config_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='[SISTEMA] Configuración general llave-valor';
 
 
@@ -181,15 +202,14 @@ SET FOREIGN_KEY_CHECKS = 1;
 SET FOREIGN_KEY_CHECKS = 0;
 SET SQL_SAFE_UPDATES = 0;
 
-TRUNCATE TABLE doc_config_general;
+DELETE FROM doc_config_general WHERE id_sistema = @id_sistema_dosier;
 
-SET SQL_SAFE_UPDATES = 1;
 SET FOREIGN_KEY_CHECKS = 1;
 
--- Configuración General Semilla
-INSERT INTO doc_config_general (Clave, Valor, Descripcion) VALUES
-('DocumentMaintenance.RetentionDays', '1825',              'Cantidad de días de retención legal para evidencias físicas de documentos curriculares y PEA del CACES (por defecto 5 años / 1825 días).'),
-('Theme.GlobalConfigJson', '{"colors":{"primary":"#222c57","secondary":"#c4a857","text":"#1a1a1a","tableHeaderBg":"#222c57","tableHeaderColor":"#ffffff","accent":"#9ad3de"},"typography":{"fontFamily":"\'Calibri\', \'Open Sans\', Arial, sans-serif","baseSize":"10pt","lineHeight":"1.4"},"layout":{"marginTop":"3cm","marginBottom":"2cm","marginLeft":"2cm","marginRight":"2cm","landscapeMarginTop":"1.8cm","landscapeMarginLeft":"1.2cm"},"brand":{"showCoverPage":true,"logoScale":"100%"}}', 'Diseño y branding global institucional (colores, márgenes, tipografía).');
+-- Configuración General Semilla (DOSIER — id_sistema = @id_sistema_dosier)
+INSERT INTO doc_config_general (id_sistema, Clave, Valor, Descripcion) VALUES
+(@id_sistema_dosier, 'DocumentMaintenance.RetentionDays', '1825',              'Cantidad de días de retención legal para evidencias físicas de documentos curriculares y PEA del CACES (por defecto 5 años / 1825 días).'),
+(@id_sistema_dosier, 'Theme.GlobalConfigJson', '{"colors":{"primary":"#222c57","secondary":"#c4a857","text":"#1a1a1a","tableHeaderBg":"#222c57","tableHeaderColor":"#ffffff","accent":"#9ad3de"},"typography":{"fontFamily":"\'Calibri\', \'Open Sans\', Arial, sans-serif","baseSize":"10pt","lineHeight":"1.4"},"layout":{"marginTop":"3cm","marginBottom":"2cm","marginLeft":"2cm","marginRight":"2cm","landscapeMarginTop":"1.8cm","landscapeMarginLeft":"1.2cm"},"brand":{"showCoverPage":true,"logoScale":"100%"}}', 'Diseño y branding global institucional (colores, márgenes, tipografía).');
 
 -- #############################################################################
 -- SECCIÓN: DOSIER Document Engine — Plantillas y Auditoría Documental
@@ -197,7 +217,8 @@ INSERT INTO doc_config_general (Clave, Valor, Descripcion) VALUES
 
 CREATE TABLE doc_document_templates (
     id                      INT           AUTO_INCREMENT PRIMARY KEY,
-    code                    VARCHAR(100)  NOT NULL UNIQUE COMMENT 'Código único (ej: PEA_OFICIAL)',
+    id_sistema              INT(11)       NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema (9=dosier, 10=diitra)',
+    code                    VARCHAR(100)  NOT NULL COMMENT 'Código único por sistema (ej: PEA_OFICIAL, PROTOCOLO_INVESTIGACION)',
     name                    VARCHAR(255)  NOT NULL,
     description             TEXT,
     html_content            LONGTEXT      NOT NULL,
@@ -205,26 +226,32 @@ CREATE TABLE doc_document_templates (
     collaborative_fields_json TEXT          NULL COMMENT 'JSON con los campos que usan CoWork (ej: ["antecedentes", "justificacion"])',
     theme_config_json       LONGTEXT      NULL COMMENT 'JSON que define los Design Tokens de tematización (colores, márgenes, tipografías)',
     version                 INT           NOT NULL DEFAULT 1,
+    regulatory_code         VARCHAR(100)  NULL COMMENT 'Código normativo oficial CACES/ISTPET',
     category                INT           NOT NULL COMMENT 'Enum DocumentCategory',
     requires_lopdp          TINYINT(1)    NOT NULL DEFAULT 1,
     supports_blind_mode     TINYINT(1)    NOT NULL DEFAULT 0,
     requires_traceability   TINYINT(1)    NOT NULL DEFAULT 1,
     requires_signature      TINYINT(1)    NOT NULL DEFAULT 0,
-    signature_type          VARCHAR(50)   NOT NULL DEFAULT 'DOSIER' COMMENT 'DOSIER, ECUADOR_P12, HIBRIDO',
+    signature_type          VARCHAR(50)   NOT NULL DEFAULT 'DOSIER' COMMENT 'DOSIER, DIITRA, ECUADOR_P12, HIBRIDO',
     filename_pattern        VARCHAR(255)  NULL DEFAULT '{code}_{carrera}_{asignatura}_{periodo}' COMMENT 'Patrón de nomenclatura para el nombre de archivo y título del PDF',
     is_active               TINYINT(1)    NOT NULL DEFAULT 1,
     created_at              TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at              TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    updated_by              VARCHAR(100)
+    updated_by              VARCHAR(100),
+    UNIQUE KEY uq_doc_tpl_sistema_code (id_sistema, code),
+    KEY idx_doc_tpl_regulatory_code (regulatory_code),
+    CONSTRAINT fk_doc_tpl_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE doc_documentos_instancias (
     id                      INT           AUTO_INCREMENT PRIMARY KEY,
+    id_sistema              INT(11)       NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema (9=dosier, 10=diitra)',
     uuid                    VARCHAR(36)   NOT NULL UNIQUE COMMENT 'UUID público de la instancia',
     template_code           VARCHAR(100)  NOT NULL,
     template_version        INT           NOT NULL,
-    entity_uuid             VARCHAR(36)   NOT NULL        COMMENT 'UUID de la entidad a la que pertenece (PEA, Expediente, etc)',
-    entity_type             VARCHAR(50)   NOT NULL DEFAULT 'PEA' COMMENT 'Tipo de entidad (PEA, Expediente, etc)',
+    regulatory_code         VARCHAR(100)  NULL            COMMENT 'Snapshot inmutable del código normativo',
+    entity_uuid             VARCHAR(36)   NOT NULL        COMMENT 'UUID de la entidad a la que pertenece (PEA, Expediente, Proyecto, etc)',
+    entity_type             VARCHAR(50)   NOT NULL DEFAULT 'PEA' COMMENT 'Tipo de entidad (PEA, Expediente, Proyecto, etc)',
     titulo_instancia        VARCHAR(255)  NULL            COMMENT 'Título descriptivo para el usuario',
     estado                  INT           NOT NULL DEFAULT 1 COMMENT '1=Borrador, 2=EnRevision, 3=Finalizado, 4=Firmado',
     created_at              TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -239,14 +266,18 @@ CREATE TABLE doc_documentos_instancias (
     purged_at               TIMESTAMP     NULL            COMMENT 'Fecha y hora de la depuración del archivo físico',
     purged_by               VARCHAR(100)  NULL            COMMENT 'Usuario o Job que ejecutó la depuración del archivo',
     INDEX idx_entity (entity_uuid),
-    CONSTRAINT fk_doc_instancia_template FOREIGN KEY (template_code) REFERENCES doc_document_templates(code)
+    KEY idx_doc_inst_sistema_entity (id_sistema, entity_uuid),
+    KEY idx_doc_inst_regulatory_code (regulatory_code),
+    KEY fk_doc_instancia_template (id_sistema, template_code),
+    CONSTRAINT fk_doc_instancia_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema),
+    CONSTRAINT fk_doc_instancia_template FOREIGN KEY (id_sistema, template_code) REFERENCES doc_document_templates(id_sistema, code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE doc_user_signature_profiles (
     idPerfil                INT           AUTO_INCREMENT PRIMARY KEY,
     uuid                    VARCHAR(36)   NOT NULL UNIQUE,
     idUsuario               INT(11)       NOT NULL UNIQUE,
-    firma_imagen_b64        VARCHAR(512)  NULL     COMMENT 'Ruta al archivo PNG de la firma en almacenamiento o Base64',
+    firma_imagen_b64        MEDIUMTEXT    NULL     COMMENT 'Data URI PNG en Base64 del trazo de firma (compartido DIITRA/DOSIER)',
     iniciales               VARCHAR(10)   NULL,
     cargo                   VARCHAR(200)  NULL     COMMENT 'Cargo institucional para estampar',
     departamento            VARCHAR(200)  NULL     COMMENT 'Departamento o área del firmante',
@@ -259,27 +290,31 @@ CREATE TABLE doc_user_signature_profiles (
 
 CREATE TABLE doc_documentos_firmas (
     idFirma                 INT           AUTO_INCREMENT PRIMARY KEY,
+    id_sistema              INT(11)       NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema (9=dosier, 10=diitra)',
     uuid                    VARCHAR(36)   NOT NULL UNIQUE COMMENT 'UUID público del registro de firma',
     documento_uuid          VARCHAR(36)   NOT NULL,
     firmante_id             VARCHAR(100)  NOT NULL COMMENT 'ID o Email del firmante (ej. c.c. o correo)',
     firmante_rol            VARCHAR(50)   NOT NULL COMMENT 'Rol del firmante en el documento (ej. Director, Autor)',
     fecha_firma             TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    tipo_firma              ENUM('FirmaEC', 'DOSIER') NOT NULL DEFAULT 'DOSIER' COMMENT 'Tipo de firma aplicada',
+    tipo_firma              VARCHAR(30)   NOT NULL DEFAULT 'INSTITUCIONAL' COMMENT 'Tipo de firma aplicada (FirmaEC, DIITRA, DOSIER, INSTITUCIONAL)',
     firma_code              VARCHAR(50)   NULL UNIQUE COMMENT 'Código legible para verificación (ej: DFRM-2026-A1B2C3)',
     hmac_hash               VARCHAR(128)  NULL COMMENT 'Prueba criptográfica de autenticidad HMAC-SHA256',
     doc_hash                VARCHAR(64)   NULL COMMENT 'SHA-256 del PDF en el momento exacto de la firma',
     ip_address              VARCHAR(45)   NULL COMMENT 'IP de auditoría forense',
     user_agent              TEXT          NULL COMMENT 'Navegador de auditoría forense',
-    firma_metadata          TEXT          NULL COMMENT 'Datos extraídos del certificado PAdES .p12 o JSON de la firma DOSIER',
+    firma_metadata          TEXT          NULL COMMENT 'Datos extraídos del certificado PAdES .p12 o JSON de la firma institucional',
     archivo_pdf_firmado     VARCHAR(512)  NULL COMMENT 'Ruta relativa al documento final firmado, o NULL si es firma digital sobre hash de datos curriculares',
     es_valida               TINYINT(1)    NOT NULL DEFAULT 1,
     revocada_en             TIMESTAMP     NULL,
     motivo_revocacion       TEXT          NULL,
-    INDEX idx_doc_firma (documento_uuid)
+    INDEX idx_doc_firma (documento_uuid),
+    KEY idx_doc_firma_sistema_doc (id_sistema, documento_uuid),
+    CONSTRAINT fk_doc_firma_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Motor Transversal de Firmas Digitales (Ley 67 Ecuador — Proyectos, PEA, Sílabos)';
 
 CREATE TABLE doc_document_audit (
     id                      INT           AUTO_INCREMENT PRIMARY KEY,
+    id_sistema              INT(11)       NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema (9=dosier, 10=diitra)',
     traceability_code       VARCHAR(100)  NOT NULL UNIQUE,
     template_code           VARCHAR(100)  NOT NULL,
     template_version        INT           NOT NULL,
@@ -292,7 +327,9 @@ CREATE TABLE doc_document_audit (
     file_hash               VARCHAR(100)  NULL COMMENT 'Hash SHA-256 para verificación de integridad',
     data_snapshot_json      LONGTEXT      NULL COMMENT 'Snapshot forense de los datos inyectados (Resiliencia CACES 2026)',
     INDEX idx_entity (entity_uuid),
-    INDEX idx_trace (traceability_code)
+    KEY idx_doc_audit_sistema_entity (id_sistema, entity_uuid),
+    INDEX idx_trace (traceability_code),
+    CONSTRAINT fk_doc_audit_doc_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- =============================================================================
@@ -308,6 +345,7 @@ CREATE TABLE doc_document_audit (
 
 CREATE TABLE doc_cowork_documentos (
     idDocumento       INT           AUTO_INCREMENT PRIMARY KEY,
+    id_sistema        INT(11)       NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema (9=dosier, 10=diitra)',
     uuid              VARCHAR(100)  NOT NULL UNIQUE COMMENT 'UUID público del documento (puede incluir sufijo de sección: {uuid}_{CAMPO})',
     entidadTipo       VARCHAR(50)   NOT NULL DEFAULT 'PEA',
     entidadUuid       VARCHAR(100)  NOT NULL        COMMENT 'UUID de la entidad a la que pertenece este documento',
@@ -318,15 +356,17 @@ CREATE TABLE doc_cowork_documentos (
     version           INT           NOT NULL DEFAULT 0 COMMENT 'Contador de actualizaciones para detectar conflictos',
     creadoEn          TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     actualizadoEn     TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uk_entidad_campo (entidadUuid, campoNombre)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='DOSIER CoWork — Estado persistente de documentos colaborativos Yjs';
+    UNIQUE KEY uk_entidad_campo (id_sistema, entidadUuid, campoNombre),
+    CONSTRAINT fk_doc_cowork_doc_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='CoWork Institucional — Estado persistente de documentos colaborativos Yjs';
 
 -- Registro de sesiones: quién se conectó a qué documento y cuándo.
 -- Cumple con LOPDP: trazabilidad de acceso a documentos con propiedad intelectual.
 CREATE TABLE doc_cowork_sesiones (
     idSesion          INT           AUTO_INCREMENT PRIMARY KEY,
+    id_sistema        INT(11)       NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema (9=dosier, 10=diitra)',
     documentoUuid     VARCHAR(100)  NOT NULL        COMMENT 'UUID del documento en doc_cowork_documentos',
-    usuarioUuid       VARCHAR(36)   NOT NULL        COMMENT 'UUID del usuario (de doc_usuarios_metadata)',
+    usuarioUuid       VARCHAR(36)   NOT NULL        COMMENT 'UUID del usuario',
     nombreUsuario     VARCHAR(255)  NOT NULL        COMMENT 'Nombre completo del colaborador (snapshot para auditoría)',
     rolUsuario        VARCHAR(100)  NOT NULL        COMMENT 'Rol en el momento de la sesión (Investigador, Director, etc.)',
     signalrConId      VARCHAR(255)  NULL            COMMENT 'ID de conexión SignalR (para debug)',
@@ -335,17 +375,22 @@ CREATE TABLE doc_cowork_sesiones (
     conectadoEn       TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     desconectadoEn    TIMESTAMP     NULL            COMMENT 'NULL si la sesión sigue activa',
     INDEX idx_documento (documentoUuid),
-    INDEX idx_usuario   (usuarioUuid)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='DOSIER CoWork — Auditoría LOPDP de acceso a documentos colaborativos';
+    INDEX idx_usuario   (usuarioUuid),
+    KEY idx_doc_cowork_ses_sistema_doc (id_sistema, documentoUuid),
+    CONSTRAINT fk_doc_cowork_ses_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='CoWork Institucional — Auditoría LOPDP de acceso a documentos colaborativos';
 
 -- Registro de deltas binarios (Estrategia Append-Only para integridad)
 CREATE TABLE doc_cowork_updates (
     idUpdate          INT           AUTO_INCREMENT PRIMARY KEY,
+    id_sistema        INT(11)       NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema (9=dosier, 10=diitra)',
     documentoUuid     VARCHAR(100)  NOT NULL,
     updateData        LONGBLOB      NOT NULL COMMENT 'Delta binario generado por Yjs',
     creadoEn          TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_doc_upd (documentoUuid)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='DOSIER CoWork — Historial de cambios para sincronización en tiempo real';
+    INDEX idx_doc_upd (documentoUuid),
+    KEY idx_doc_cowork_upd_sistema_doc (id_sistema, documentoUuid),
+    CONSTRAINT fk_doc_cowork_upd_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='CoWork Institucional — Historial de cambios para sincronización en tiempo real';
 -- ═══════════════════════════════════════════════════════════════════
 -- DOSIER CoWork — Coordinación Team Pulse & Colaboración
 -- ═══════════════════════════════════════════════════════════════════
@@ -353,18 +398,22 @@ CREATE TABLE doc_cowork_updates (
 -- Metadatos de Secciones (Estado y Progreso)
 CREATE TABLE doc_documentos_secciones_metadata (
     idMetadata          INT           AUTO_INCREMENT PRIMARY KEY,
+    id_sistema          INT(11)       NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema (9=dosier, 10=diitra)',
     instanceUuid        VARCHAR(100)  NOT NULL COMMENT 'UUID de la instancia del documento',
     sectionName         VARCHAR(100)  NOT NULL COMMENT 'Nombre de la sección (ej: resumen, metodologia)',
     status              VARCHAR(50)   NOT NULL DEFAULT 'Borrador' COMMENT 'Borrador, Revisión, Aprobado',
     lastUserUuid        VARCHAR(36)   NULL,
     lastUserName        VARCHAR(255)  NULL,
     actualizadoEn       TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE INDEX idx_instance_section (instanceUuid, sectionName)
+    UNIQUE INDEX idx_instance_section (instanceUuid, sectionName),
+    KEY idx_doc_sec_meta_sistema_inst (id_sistema, instanceUuid),
+    CONSTRAINT fk_doc_sec_meta_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Gestión de estados por sección para coordinación Team Pulse';
 
 -- Comentarios Colaborativos (Hilos de Discusión)
 CREATE TABLE doc_collaboration_comments (
     idComment           INT           AUTO_INCREMENT PRIMARY KEY,
+    id_sistema          INT(11)       NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema (9=dosier, 10=diitra)',
     instanceUuid        VARCHAR(100)  NOT NULL,
     userUuid            VARCHAR(36)   NOT NULL,
     userName            VARCHAR(255)  NOT NULL,
@@ -373,6 +422,8 @@ CREATE TABLE doc_collaboration_comments (
     lecturas            JSON          NULL COMMENT 'Registro de confirmaciones de lectura en tiempo real (visto)',
     creadoEn            TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_instance (instanceUuid),
+    KEY idx_doc_collab_sistema_inst (id_sistema, instanceUuid),
+    CONSTRAINT fk_doc_collab_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema),
     CONSTRAINT fk_doc_comment_parent FOREIGN KEY (parentId) REFERENCES doc_collaboration_comments(idComment) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Hilos de discusión real-time dentro de los documentos';
 
@@ -382,19 +433,23 @@ CREATE TABLE doc_collaboration_comments (
 
 CREATE TABLE doc_email_templates (
     idEmailTemplate INT           AUTO_INCREMENT PRIMARY KEY,
+    id_sistema      INT(11)       NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema (9=dosier, 10=diitra)',
     uuid            VARCHAR(36)   NOT NULL UNIQUE,
-    codigo          VARCHAR(100)  NOT NULL UNIQUE COMMENT 'Código único del template',
+    codigo          VARCHAR(100)  NOT NULL COMMENT 'Código único del template por sistema',
     nombre          VARCHAR(255)  NOT NULL,
     descripcion     TEXT          NULL,
     asunto          VARCHAR(255)  NOT NULL,
     cuerpoHtml      LONGTEXT      NOT NULL,
     activo          TINYINT(1)    NOT NULL DEFAULT 1,
     fechaCreado     TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    fechaActualizado TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    fechaActualizado TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_doc_email_tpl_sistema_codigo (id_sistema, codigo),
+    CONSTRAINT fk_doc_email_tpl_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE doc_email_historial (
     idEmailHistorial INT          AUTO_INCREMENT PRIMARY KEY,
+    id_sistema       INT(11)      NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema (9=dosier, 10=diitra)',
     uuid             VARCHAR(36)  NOT NULL UNIQUE,
     destinatario     VARCHAR(255) NOT NULL COMMENT 'Correo electrónico destino',
     idUsuarioDestinatario INT(11) NULL COMMENT 'Vínculo al usuario en la tabla usuarios si aplica',
@@ -405,6 +460,8 @@ CREATE TABLE doc_email_historial (
     fechaEnvio       TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     adjuntosJson     JSON         NULL COMMENT 'JSON array con metadatos de archivos adjuntos',
     metadataJson     JSON         NULL COMMENT 'JSON con metadatos del sistema (proyecto_uuid, etc)',
+    KEY idx_doc_email_hist_sistema_estado (id_sistema, estado, fechaEnvio),
+    CONSTRAINT fk_doc_email_hist_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema),
     FOREIGN KEY (idUsuarioDestinatario) REFERENCES usuarios(idUsuario) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -418,8 +475,9 @@ SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
 -- SEMILLAS: MOTOR DE CORREOS INSTITUCIONAL (DOSIER — GESTIÓN CURRICULAR)
 -- =============================================================================
 
-INSERT IGNORE INTO doc_email_templates (uuid, codigo, nombre, descripcion, asunto, cuerpoHtml, activo) VALUES
+INSERT IGNORE INTO doc_email_templates (id_sistema, uuid, codigo, nombre, descripcion, asunto, cuerpoHtml, activo) VALUES
 (
+    @id_sistema_dosier,
     UUID(),
     'COMUNICADO_CURRICULAR',
     'Comunicado Curricular General',
@@ -432,6 +490,7 @@ INSERT IGNORE INTO doc_email_templates (uuid, codigo, nombre, descripcion, asunt
     1
 ),
 (
+    @id_sistema_dosier,
     UUID(),
     'PEA_RECORDATORIO_ELABORACION',
     'Recordatorio de Elaboración / Entrega de PEA',
@@ -443,6 +502,7 @@ INSERT IGNORE INTO doc_email_templates (uuid, codigo, nombre, descripcion, asunt
     1
 ),
 (
+    @id_sistema_dosier,
     UUID(),
     'PEA_OBSERVACIONES_SUBSANACION',
     'Observaciones Curriculares en PEA',
@@ -455,6 +515,7 @@ INSERT IGNORE INTO doc_email_templates (uuid, codigo, nombre, descripcion, asunt
     1
 ),
 (
+    @id_sistema_dosier,
     UUID(),
     'PEA_SOLICITUD_AVAL',
     'Solicitud de Revisión y Aval Curricular',
@@ -466,6 +527,7 @@ INSERT IGNORE INTO doc_email_templates (uuid, codigo, nombre, descripcion, asunt
     1
 ),
 (
+    @id_sistema_dosier,
     UUID(),
     'PEA_APROBACION_OFICIAL',
     'Aprobación y Legalización Oficial de PEA',
@@ -477,6 +539,7 @@ INSERT IGNORE INTO doc_email_templates (uuid, codigo, nombre, descripcion, asunt
     1
 ),
 (
+    @id_sistema_dosier,
     UUID(),
     'PERIODO_APERTURA_DISTRIBUTIVO',
     'Apertura de Período Académico y Elaboración de PEAs',
@@ -488,6 +551,7 @@ INSERT IGNORE INTO doc_email_templates (uuid, codigo, nombre, descripcion, asunt
     1
 ),
 (
+    @id_sistema_dosier,
     UUID(),
     'CALENDARIO_ALERTA_EVENTO',
     'Alerta de Hito Normativo y Calendario Curricular',
@@ -518,6 +582,7 @@ INSERT IGNORE INTO doc_email_templates (uuid, codigo, nombre, descripcion, asunt
 
 CREATE TABLE doc_calendario_eventos_normativos (
     idEvento          INT           AUTO_INCREMENT PRIMARY KEY,
+    id_sistema        INT(11)       NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema (9=dosier, 10=diitra)',
     uuid              VARCHAR(36)   NOT NULL UNIQUE,
     titulo            VARCHAR(255)  NOT NULL  COMMENT 'Nombre visible del evento (ej: Plazo subida SIIES)',
     descripcion       TEXT          NULL      COMMENT 'Detalle informativo para el usuario',
@@ -550,6 +615,8 @@ CREATE TABLE doc_calendario_eventos_normativos (
     creadoPor         INT(11)       NULL,
     fechaRegistro     TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     fechaModificacion TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_doc_cal_norm_sistema_fechas (id_sistema, fechaInicio, fechaFin),
+    CONSTRAINT fk_doc_cal_norm_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema),
     FOREIGN KEY (creadoPor) REFERENCES usuarios(idUsuario) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   COMMENT 'Hitos normativos y académicos editables por el Admin sin redespliegue';
@@ -561,12 +628,14 @@ CREATE TABLE doc_calendario_eventos_normativos (
 -- El job verifica esta tabla antes de enviar para no duplicar correos.
 CREATE TABLE doc_calendario_alertas_enviadas (
     idAlerta          INT           AUTO_INCREMENT PRIMARY KEY,
+    id_sistema        INT(11)       NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema (9=dosier, 10=diitra)',
     -- Referencia al evento origen (normativo o dinámico)
     idEventoCalendario VARCHAR(50)  NOT NULL COMMENT 'ID compuesto del evento (ej: NORM-3, INF-12, PROY-FIN-5)',
     idUsuario         INT(11)       NOT NULL COMMENT 'Usuario al que se envió la alerta',
     fechaEvento       DATE          NOT NULL COMMENT 'Fecha del evento para el que se alertó',
     fechaEnvio        TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY uk_alerta (idEventoCalendario, idUsuario, fechaEvento),
+    UNIQUE KEY uk_alerta (id_sistema, idEventoCalendario, idUsuario, fechaEvento),
+    CONSTRAINT fk_doc_cal_alerta_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema),
     FOREIGN KEY (idUsuario) REFERENCES usuarios(idUsuario) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   COMMENT 'Trazabilidad del cron de alertas — evita correos duplicados';
@@ -580,11 +649,14 @@ SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
 -- Actualizar desde /calendario cuando el CACES publique cambios.
 -- =============================================================================
 
+DELETE FROM doc_calendario_eventos_normativos WHERE id_sistema = @id_sistema_dosier;
+
 INSERT INTO doc_calendario_eventos_normativos
-    (uuid, titulo, descripcion, tipoEvento, fechaInicio, fechaFin, esTodoElDia,
+    (id_sistema, uuid, titulo, descripcion, tipoEvento, fechaInicio, fechaFin, esTodoElDia,
      rolesVisibles, moduloOrigen, urlAccion, colorHex, alertaDias, activo)
 VALUES
 (
+    @id_sistema_dosier,
     UUID(),
     'Ventana de Autoevaluación Institucional CACES',
     'Período en que el ISTPET consolida los PEA aprobados y evidencias curriculares para el proceso de acreditación CACES.',
@@ -592,6 +664,7 @@ VALUES
     NULL, 'PEA', '/dashboard', '#1E3A8A', 14, 1
 ),
 (
+    @id_sistema_dosier,
     UUID(),
     'Evaluación Externa CACES — Visita de Pares',
     'Período de verificación de pares evaluadores del CACES. Todos los PEA deben contar con firmas digitales y código QR vigentes en DOSIER.',
@@ -611,6 +684,7 @@ CREATE INDEX idx_cal_nota_bandeja ON doc_calendario_eventos_normativos(creadoPor
 
 CREATE TABLE doc_feedback_reportes (
     idFeedback            INT(11) NOT NULL AUTO_INCREMENT,
+    id_sistema            INT(11) NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema (9=dosier, 10=diitra)',
     uuid                  VARCHAR(36) NOT NULL,
     idUsuario             INT(11) DEFAULT NULL,
     cedula                VARCHAR(20) DEFAULT NULL,
@@ -630,8 +704,11 @@ CREATE TABLE doc_feedback_reportes (
     UNIQUE KEY uq_doc_feedback_uuid (uuid),
     KEY idx_doc_feedback_usuario (idUsuario),
     KEY idx_doc_feedback_tipo (tipo),
-    KEY idx_doc_feedback_estado (estado)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='[SISTEMA] Buzón de Incidencias, Reportes y Sugerencias';
+    KEY idx_doc_feedback_estado (estado),
+    KEY idx_doc_feedback_sistema_estado (id_sistema, estado),
+    CONSTRAINT fk_doc_feedback_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema),
+    CONSTRAINT fk_doc_feedback_usuario FOREIGN KEY (idUsuario) REFERENCES usuarios(idUsuario) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='[SISTEMA] Buzón de Incidencias, Reportes y Sugerencias';
 
 CREATE TRIGGER trg_doc_feedback_uuid
 BEFORE INSERT ON doc_feedback_reportes FOR EACH ROW
@@ -639,7 +716,8 @@ SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
 
 
 
--- Reactivación final de integridad referencial
+-- Reactivación final de integridad referencial y modo seguro
+SET SQL_SAFE_UPDATES = 1;
 SET FOREIGN_KEY_CHECKS = 1;
 
 

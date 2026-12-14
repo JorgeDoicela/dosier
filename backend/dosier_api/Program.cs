@@ -398,6 +398,8 @@ using (var scope = app.Services.CreateScope())
         {
             if (await dbContext.Database.CanConnectAsync())
             {
+                var resolvedId = await dbContext.ResolveSystemIdFromDatabaseAsync();
+                logger.LogInformation("DOSIER MultiSystem: id_sistema resuelto desde rbac_sistema = {IdSistema}", resolvedId);
                 await DocumentTemplateSeeder.SeedTemplatesAsync(dbContext, env, logger);
                 break;
             }
