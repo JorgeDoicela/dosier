@@ -20,6 +20,7 @@ namespace dosier_domain.Curriculum.Entities
         public string? Paralelo { get; set; }
         public string? FuenteMalla { get; set; }
         public string? SnapshotCurricularJson { get; set; }
+        public string? ContenidoEstructuradoJson { get; set; }
         public string? IdDocenteElaborador { get; set; }
 
         // Colaboración Colegiada (Workflow entre Docentes)
@@ -64,13 +65,21 @@ namespace dosier_domain.Curriculum.Entities
 
         // Navegación
         public virtual DocExpedienteCurricular? Expediente { get; set; }
-        public virtual ICollection<DocPeaUnidad> Unidades { get; set; } = new List<DocPeaUnidad>();
-        public virtual ICollection<DocPeaResultadoAprendizaje> ResultadosAprendizaje { get; set; } = new List<DocPeaResultadoAprendizaje>();
-        public virtual ICollection<DocPeaActividadPractica> ActividadesPracticas { get; set; } = new List<DocPeaActividadPractica>();
-        public virtual ICollection<DocPeaBibliografia> Bibliografias { get; set; } = new List<DocPeaBibliografia>();
         public virtual ICollection<DocPeaObservacion> Observaciones { get; set; } = new List<DocPeaObservacion>();
         public virtual ICollection<DocPeaTrazabilidad> Trazabilidades { get; set; } = new List<DocPeaTrazabilidad>();
-        public virtual ICollection<DocPeaPrerequisito> Prerrequisitos { get; set; } = new List<DocPeaPrerequisito>();
-        public virtual ICollection<DocPeaEvaluacion> Evaluaciones { get; set; } = new List<DocPeaEvaluacion>();
+
+        public PeaContenidoEstructurado ObtenerContenidoEstructurado()
+        {
+            var contenido = PeaContenidoEstructurado.DesdeJson(ContenidoEstructuradoJson);
+            contenido.NormalizarIdentificadores(IdPea);
+            return contenido;
+        }
+
+        public void EstablecerContenidoEstructurado(PeaContenidoEstructurado contenido)
+        {
+            var target = contenido ?? new PeaContenidoEstructurado();
+            target.NormalizarIdentificadores(IdPea);
+            ContenidoEstructuradoJson = target.AJson();
+        }
     }
 }

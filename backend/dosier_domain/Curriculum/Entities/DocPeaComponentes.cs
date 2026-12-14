@@ -13,9 +13,6 @@ namespace dosier_domain.Curriculum.Entities
         public string Descripcion { get; set; } = string.Empty;
         public string NivelDesarrollo { get; set; } = "Medio"; // Inicial, Medio, Alto
         public int Orden { get; set; } = 1;
-
-        public virtual DocPea? Pea { get; set; }
-        public virtual DocPerfilEgresoResultado? PerfilResultado { get; set; }
     }
 
     public class DocPeaActividadPractica
@@ -30,9 +27,6 @@ namespace dosier_domain.Curriculum.Entities
         public string? Caracterizacion { get; set; }
         public decimal DuracionHoras { get; set; } = 2m;
         public int Orden { get; set; } = 1;
-
-        public virtual DocPea? Pea { get; set; }
-        public virtual DocPeaUnidad? Unidad { get; set; }
     }
 
     public class DocPeaBibliografia
@@ -49,8 +43,6 @@ namespace dosier_domain.Curriculum.Entities
         public string? UrlRecurso { get; set; }
         public string CitaCompletaApa { get; set; } = string.Empty;
         public int Orden { get; set; } = 1;
-
-        public virtual DocPea? Pea { get; set; }
     }
 
     public class DocPeaPrerequisito
@@ -63,8 +55,6 @@ namespace dosier_domain.Curriculum.Entities
         public string NombreAsignatura { get; set; } = string.Empty;
         public string? Observacion { get; set; }
         public int Orden { get; set; } = 1;
-
-        public virtual DocPea? Pea { get; set; }
     }
 
     public class DocPeaEvaluacion
@@ -76,7 +66,5 @@ namespace dosier_domain.Curriculum.Entities
         public string TipoEvaluacion { get; set; } = string.Empty;
         public decimal CalificacionMaxima { get; set; } = 10.0m;
         public int Orden { get; set; } = 1;
-
-        public virtual DocPea? Pea { get; set; }
     }
 }

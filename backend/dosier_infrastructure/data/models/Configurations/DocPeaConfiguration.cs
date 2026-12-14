@@ -26,6 +26,7 @@ namespace dosier_infrastructure.data.models.Configurations
             builder.Property(e => e.Paralelo).HasColumnName("paralelo").HasMaxLength(20);
             builder.Property(e => e.FuenteMalla).HasColumnName("fuenteMalla").HasMaxLength(40);
             builder.Property(e => e.SnapshotCurricularJson).HasColumnName("snapshotCurricularJson").HasColumnType("json");
+            builder.Property(e => e.ContenidoEstructuradoJson).HasColumnName("contenidoEstructuradoJson").HasColumnType("json");
             builder.Property(e => e.IdDocenteElaborador).HasColumnName("idDocenteElaborador").HasMaxLength(20);
             builder.Property(e => e.IdDocenteColaborador).HasColumnName("idDocenteColaborador").HasMaxLength(20);
             builder.Property(e => e.NombreDocenteColaborador).HasColumnName("nombreDocenteColaborador").HasMaxLength(255);
@@ -68,26 +69,6 @@ namespace dosier_infrastructure.data.models.Configurations
                    .HasForeignKey(e => e.IdExpediente)
                    .OnDelete(DeleteBehavior.SetNull);
 
-            builder.HasMany(e => e.Unidades)
-                   .WithOne(u => u.Pea)
-                   .HasForeignKey(u => u.IdPea)
-                   .OnDelete(DeleteBehavior.Cascade);
-
-            builder.HasMany(e => e.ResultadosAprendizaje)
-                   .WithOne(r => r.Pea)
-                   .HasForeignKey(r => r.IdPea)
-                   .OnDelete(DeleteBehavior.Cascade);
-
-            builder.HasMany(e => e.ActividadesPracticas)
-                   .WithOne(p => p.Pea)
-                   .HasForeignKey(p => p.IdPea)
-                   .OnDelete(DeleteBehavior.Cascade);
-
-            builder.HasMany(e => e.Bibliografias)
-                   .WithOne(b => b.Pea)
-                   .HasForeignKey(b => b.IdPea)
-                   .OnDelete(DeleteBehavior.Cascade);
-
             builder.HasMany(e => e.Observaciones)
                    .WithOne(o => o.Pea)
                    .HasForeignKey(o => o.IdPea)
@@ -97,129 +78,6 @@ namespace dosier_infrastructure.data.models.Configurations
                    .WithOne(t => t.Pea)
                    .HasForeignKey(t => t.IdPea)
                    .OnDelete(DeleteBehavior.Cascade);
-
-            builder.HasMany(e => e.Prerrequisitos)
-                   .WithOne(p => p.Pea)
-                   .HasForeignKey(p => p.IdPea)
-                   .OnDelete(DeleteBehavior.Cascade);
-
-            builder.HasMany(e => e.Evaluaciones)
-                   .WithOne(ev => ev.Pea)
-                   .HasForeignKey(ev => ev.IdPea)
-                   .OnDelete(DeleteBehavior.Cascade);
-        }
-    }
-
-    public class DocPeaUnidadConfiguration : IEntityTypeConfiguration<DocPeaUnidad>
-    {
-        public void Configure(EntityTypeBuilder<DocPeaUnidad> builder)
-        {
-            builder.ToTable("doc_pea_unidades");
-            builder.HasKey(e => e.IdUnidad);
-            builder.Property(e => e.IdUnidad).HasColumnName("idUnidad");
-            builder.Property(e => e.Uuid).HasColumnName("uuid").IsRequired().HasMaxLength(36);
-            builder.Property(e => e.IdPea).HasColumnName("idPea");
-            builder.Property(e => e.NumeroUnidad).HasColumnName("numeroUnidad");
-            builder.Property(e => e.NombreUnidad).HasColumnName("nombreUnidad").IsRequired().HasMaxLength(255);
-            builder.Property(e => e.TotalHorasUnidad).HasPrecision(6, 2).HasColumnName("totalHorasUnidad");
-            builder.Property(e => e.HorasDocencia).HasPrecision(6, 2).HasColumnName("horasDocencia");
-            builder.Property(e => e.HorasPracticoExp).HasPrecision(6, 2).HasColumnName("horasPracticoExp");
-            builder.Property(e => e.HorasAutonomo).HasPrecision(6, 2).HasColumnName("horasAutonomo");
-            builder.Property(e => e.Orden).HasColumnName("orden");
-
-            builder.HasMany(e => e.Temas)
-                   .WithOne(t => t.Unidad)
-                   .HasForeignKey(t => t.IdUnidad)
-                   .OnDelete(DeleteBehavior.Cascade);
-        }
-    }
-
-    public class DocPeaTemaConfiguration : IEntityTypeConfiguration<DocPeaTema>
-    {
-        public void Configure(EntityTypeBuilder<DocPeaTema> builder)
-        {
-            builder.ToTable("doc_pea_temas");
-            builder.HasKey(e => e.IdTema);
-            builder.Property(e => e.IdTema).HasColumnName("idTema");
-            builder.Property(e => e.Uuid).HasColumnName("uuid").IsRequired().HasMaxLength(36);
-            builder.Property(e => e.IdUnidad).HasColumnName("idUnidad");
-            builder.Property(e => e.NumeroTema).HasColumnName("numeroTema");
-            builder.Property(e => e.TituloTema).HasColumnName("tituloTema").IsRequired().HasMaxLength(255);
-            builder.Property(e => e.DescripcionSubtemas).HasColumnName("descripcionSubtemas").HasColumnType("text");
-            builder.Property(e => e.Orden).HasColumnName("orden");
-
-            builder.HasOne(e => e.Unidad)
-                   .WithMany(u => u.Temas)
-                   .HasForeignKey(e => e.IdUnidad)
-                   .OnDelete(DeleteBehavior.Cascade);
-        }
-    }
-
-    public class DocPeaResultadoAprendizajeConfiguration : IEntityTypeConfiguration<DocPeaResultadoAprendizaje>
-    {
-        public void Configure(EntityTypeBuilder<DocPeaResultadoAprendizaje> builder)
-        {
-            builder.ToTable("doc_pea_resultados_aprendizaje");
-            builder.HasKey(e => e.IdRda);
-            builder.Property(e => e.IdRda).HasColumnName("idRda");
-            builder.Property(e => e.Uuid).HasColumnName("uuid").IsRequired().HasMaxLength(36);
-            builder.Property(e => e.IdPea).HasColumnName("idPea");
-            builder.Property(e => e.IdResultadoPerfil).HasColumnName("idResultadoPerfil");
-            builder.Property(e => e.TipoRda).HasColumnName("tipoRda");
-            builder.Property(e => e.CodigoRda).HasColumnName("codigoRda").HasMaxLength(20);
-            builder.Property(e => e.Descripcion).HasColumnName("descripcion").HasColumnType("text");
-            builder.Property(e => e.NivelDesarrollo).HasColumnName("nivelDesarrollo");
-            builder.Property(e => e.Orden).HasColumnName("orden");
-
-            builder.HasOne(e => e.PerfilResultado)
-                   .WithMany()
-                   .HasForeignKey(e => e.IdResultadoPerfil)
-                   .OnDelete(DeleteBehavior.SetNull);
-        }
-    }
-
-    public class DocPeaActividadPracticaConfiguration : IEntityTypeConfiguration<DocPeaActividadPractica>
-    {
-        public void Configure(EntityTypeBuilder<DocPeaActividadPractica> builder)
-        {
-            builder.ToTable("doc_pea_actividades_practicas");
-            builder.HasKey(e => e.IdPractica);
-            builder.Property(e => e.IdPractica).HasColumnName("idPractica");
-            builder.Property(e => e.Uuid).HasColumnName("uuid").IsRequired().HasMaxLength(36);
-            builder.Property(e => e.IdPea).HasColumnName("idPea");
-            builder.Property(e => e.IdUnidad).HasColumnName("idUnidad");
-            builder.Property(e => e.UnidadesReferencia).HasColumnName("unidadesReferencia").HasMaxLength(50);
-            builder.Property(e => e.NumeroPractica).HasColumnName("numeroPractica");
-            builder.Property(e => e.NombrePractica).HasColumnName("nombrePractica").IsRequired().HasColumnType("text");
-            builder.Property(e => e.Caracterizacion).HasColumnName("caracterizacion").HasColumnType("text");
-            builder.Property(e => e.DuracionHoras).HasPrecision(6, 2).HasColumnName("duracionHoras");
-            builder.Property(e => e.Orden).HasColumnName("orden");
-
-            builder.HasOne(e => e.Unidad)
-                   .WithMany(u => u.ActividadesPracticas)
-                   .HasForeignKey(e => e.IdUnidad)
-                   .OnDelete(DeleteBehavior.SetNull);
-        }
-    }
-
-    public class DocPeaBibliografiaConfiguration : IEntityTypeConfiguration<DocPeaBibliografia>
-    {
-        public void Configure(EntityTypeBuilder<DocPeaBibliografia> builder)
-        {
-            builder.ToTable("doc_pea_bibliografia");
-            builder.HasKey(e => e.IdBiblio);
-            builder.Property(e => e.IdBiblio).HasColumnName("idBiblio");
-            builder.Property(e => e.Uuid).HasColumnName("uuid").IsRequired().HasMaxLength(36);
-            builder.Property(e => e.IdPea).HasColumnName("idPea");
-            builder.Property(e => e.TipoBibliografia).HasColumnName("tipoBibliografia");
-            builder.Property(e => e.Autor).HasColumnName("autor").HasMaxLength(255);
-            builder.Property(e => e.Anio).HasColumnName("anio");
-            builder.Property(e => e.TituloLibro).HasColumnName("tituloLibro").IsRequired().HasMaxLength(500);
-            builder.Property(e => e.EditorialCiudad).HasColumnName("editorialCiudad").HasMaxLength(255);
-            builder.Property(e => e.Isbn).HasColumnName("isbn").HasMaxLength(50);
-            builder.Property(e => e.UrlRecurso).HasColumnName("urlRecurso").HasMaxLength(512);
-            builder.Property(e => e.CitaCompletaApa).HasColumnName("citaCompletaApa").HasColumnType("text");
-            builder.Property(e => e.Orden).HasColumnName("orden");
         }
     }
 
@@ -258,39 +116,6 @@ namespace dosier_infrastructure.data.models.Configurations
             builder.Property(e => e.Motivo).HasColumnName("motivo");
             builder.Property(e => e.HashIntegridadSha256).HasColumnName("hashIntegridadSha256").HasMaxLength(64);
             builder.Property(e => e.FechaTransicion).HasColumnName("fechaTransicion");
-        }
-    }
-
-    public class DocPeaPrerequisitoConfiguration : IEntityTypeConfiguration<DocPeaPrerequisito>
-    {
-        public void Configure(EntityTypeBuilder<DocPeaPrerequisito> builder)
-        {
-            builder.ToTable("doc_pea_prerrequisitos");
-            builder.HasKey(e => e.IdPrerequisito);
-            builder.Property(e => e.IdPrerequisito).HasColumnName("idPrerequisito");
-            builder.Property(e => e.Uuid).HasColumnName("uuid").IsRequired().HasMaxLength(36);
-            builder.Property(e => e.IdPea).HasColumnName("idPea");
-            builder.Property(e => e.IdAsignaturaOrigen).HasColumnName("idAsignaturaOrigen");
-            builder.Property(e => e.CodigoAsignatura).HasColumnName("codigoAsignatura").HasMaxLength(50);
-            builder.Property(e => e.NombreAsignatura).HasColumnName("nombreAsignatura").IsRequired().HasMaxLength(255);
-            builder.Property(e => e.Observacion).HasColumnName("observacion");
-            builder.Property(e => e.Orden).HasColumnName("orden");
-        }
-    }
-
-    public class DocPeaEvaluacionConfiguration : IEntityTypeConfiguration<DocPeaEvaluacion>
-    {
-        public void Configure(EntityTypeBuilder<DocPeaEvaluacion> builder)
-        {
-            builder.ToTable("doc_pea_evaluaciones");
-            builder.HasKey(e => e.IdEvaluacion);
-            builder.Property(e => e.IdEvaluacion).HasColumnName("idEvaluacion");
-            builder.Property(e => e.Uuid).HasColumnName("uuid").IsRequired().HasMaxLength(36);
-            builder.Property(e => e.IdPea).HasColumnName("idPea");
-            builder.Property(e => e.Denominacion).HasColumnName("denominacion").IsRequired().HasMaxLength(100);
-            builder.Property(e => e.TipoEvaluacion).HasColumnName("tipoEvaluacion").IsRequired();
-            builder.Property(e => e.CalificacionMaxima).HasColumnName("calificacionMaxima").HasColumnType("decimal(4,1)");
-            builder.Property(e => e.Orden).HasColumnName("orden");
         }
     }
 }

@@ -374,7 +374,6 @@ namespace dosier_infrastructure.Curriculum
         {
             var pea = await _context.DocPeas
                 .AsNoTracking()
-                .Include(p => p.Unidades).ThenInclude(u => u.Temas)
                 .FirstOrDefaultAsync(p => p.Uuid == uuidOrEntityUuid && p.Activo, ct);
 
             if (pea == null)
@@ -387,7 +386,6 @@ namespace dosier_infrastructure.Curriculum
                 {
                     pea = await _context.DocPeas
                         .AsNoTracking()
-                        .Include(p => p.Unidades).ThenInclude(u => u.Temas)
                         .FirstOrDefaultAsync(p => p.Uuid == docInstance.EntityUuid && p.Activo, ct);
                 }
             }

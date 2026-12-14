@@ -302,12 +302,6 @@ namespace dosier_infrastructure.Curriculum
         {
             var pea = await _context.DocPeas
                 .AsNoTracking()
-                .Include(p => p.Unidades).ThenInclude(u => u.Temas)
-                .Include(p => p.ActividadesPracticas)
-                .Include(p => p.Evaluaciones)
-                .Include(p => p.Bibliografias)
-                .Include(p => p.ResultadosAprendizaje)
-                .Include(p => p.Prerrequisitos)
                 .FirstOrDefaultAsync(p => p.Uuid == uuidOrEntityUuid && p.Activo, ct);
 
             if (pea == null)
@@ -320,12 +314,6 @@ namespace dosier_infrastructure.Curriculum
                 {
                     pea = await _context.DocPeas
                         .AsNoTracking()
-                        .Include(p => p.Unidades).ThenInclude(u => u.Temas)
-                        .Include(p => p.ActividadesPracticas)
-                        .Include(p => p.Evaluaciones)
-                        .Include(p => p.Bibliografias)
-                        .Include(p => p.ResultadosAprendizaje)
-                        .Include(p => p.Prerrequisitos)
                         .FirstOrDefaultAsync(p => p.Uuid == docInstance.EntityUuid && p.Activo, ct);
                 }
             }
@@ -443,12 +431,14 @@ namespace dosier_infrastructure.Curriculum
                 .Select(m => m.Descripcion)
                 .FirstOrDefaultAsync(ct);
 
-            string rdaCarreraDb = string.Join("\n\n", pea.ResultadosAprendizaje
+            var peaContenido = pea.ObtenerContenidoEstructurado();
+
+            string rdaCarreraDb = string.Join("\n\n", peaContenido.ResultadosAprendizaje
                 .Where(r => string.Equals(r.TipoRda, "Carrera", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(r.Descripcion))
                 .OrderBy(r => r.Orden)
                 .Select(r => r.Descripcion!.Trim()));
 
-            string rdaAsigDb = string.Join("\n", pea.ResultadosAprendizaje
+            string rdaAsigDb = string.Join("\n", peaContenido.ResultadosAprendizaje
                 .Where(r => !string.Equals(r.TipoRda, "Carrera", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(r.Descripcion))
                 .OrderBy(r => r.Orden)
                 .Select(r => r.Descripcion!.Trim())
@@ -475,12 +465,12 @@ namespace dosier_infrastructure.Curriculum
                 ExistingResultadosAprendizaje = rdaAsigDb,
                 ExistingMetodologia = pea.MetodologiaEnsenanza,
                 ExistingRecursos = pea.RecursosDidacticos,
-                ExistingPrerequisites = pea.Prerrequisitos.Select(p => new PeaDraftPrerrequisitoDto
+                ExistingPrerequisites = peaContenido.Prerrequisitos.Select(p => new PeaDraftPrerrequisitoDto
                 {
                     Asignatura = p.NombreAsignatura ?? string.Empty,
                     Observacion = p.Observacion ?? string.Empty
                 }).ToList(),
-                ExistingUnits = pea.Unidades.OrderBy(u => u.Orden).Select(u => new PeaDraftUnidadDto
+                ExistingUnits = peaContenido.Unidades.OrderBy(u => u.Orden).Select(u => new PeaDraftUnidadDto
                 {
                     Num = u.NumeroUnidad,
                     Titulo = u.NombreUnidad,
@@ -489,20 +479,20 @@ namespace dosier_infrastructure.Curriculum
                     HorasAPE = u.HorasPracticoExp,
                     HorasTA = u.HorasAutonomo
                 }).ToList(),
-                ExistingPractices = pea.ActividadesPracticas.OrderBy(p => p.Orden).Select(p => new PeaDraftActividadPracticaDto
+                ExistingPractices = peaContenido.ActividadesPracticas.OrderBy(p => p.Orden).Select(p => new PeaDraftActividadPracticaDto
                 {
                     Unidad = p.NumeroPractica,
                     Nombre = p.NombrePractica ?? string.Empty,
                     Caracterizacion = p.Caracterizacion ?? string.Empty,
                     Horas = p.DuracionHoras
                 }).ToList(),
-                ExistingEvaluations = pea.Evaluaciones.Select(e => new PeaDraftEvaluacionDto
+                ExistingEvaluations = peaContenido.Evaluaciones.Select(e => new PeaDraftEvaluacionDto
                 {
                     Nota = e.Denominacion ?? string.Empty,
                     Tipo = e.TipoEvaluacion ?? string.Empty,
                     Calificacion = e.CalificacionMaxima
                 }).ToList(),
-                ExistingBibliographies = pea.Bibliografias.OrderBy(b => b.Orden).Select(b => new PeaDraftBibliografiaDto
+                ExistingBibliographies = peaContenido.Bibliografias.OrderBy(b => b.Orden).Select(b => new PeaDraftBibliografiaDto
                 {
                     TipoBibliografia = b.TipoBibliografia ?? "Basica",
                     Autor = b.Autor ?? string.Empty,

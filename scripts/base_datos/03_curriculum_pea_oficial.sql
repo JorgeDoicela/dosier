@@ -55,6 +55,7 @@ CREATE TABLE doc_pea (
     paralelo                VARCHAR(20)     NULL,
     fuenteMalla             VARCHAR(40)     NULL,
     snapshotCurricularJson  JSON            NULL COMMENT 'Snapshot inmutable de asignación, prerrequisitos y créditos',
+    contenidoEstructuradoJson JSON          NULL COMMENT 'Contenido estructurado consolidado (unidades, temas, RDAs, prácticas, bibliografía, prerrequisitos y evaluaciones)',
     idDocenteElaborador     VARCHAR(20)     NULL,
     idDocenteColaborador    VARCHAR(20)     NULL COMMENT 'Cédula/ID SIGAFI del docente colaborador autorizado',
     nombreDocenteColaborador VARCHAR(255)   NULL COMMENT 'Nombre completo del docente colaborador',
@@ -109,152 +110,6 @@ CREATE TABLE doc_pea (
 CREATE TRIGGER trg_doc_pea_uuid BEFORE INSERT ON doc_pea FOR EACH ROW
 SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
 
--- -----------------------------------------------------------------------------
--- Sección c) Prerrequisitos de la asignatura
--- -----------------------------------------------------------------------------
-CREATE TABLE doc_pea_prerrequisitos (
-    idPrerequisito      INT             AUTO_INCREMENT PRIMARY KEY,
-    uuid                VARCHAR(36)     NOT NULL UNIQUE,
-    idPea               INT             NOT NULL,
-    idAsignaturaOrigen  INT(11)         NULL COMMENT 'Vínculo a asignaturas SIGAFI si aplica',
-    codigoAsignatura    VARCHAR(50)     NULL COMMENT 'Código snapshot de la asignatura',
-    nombreAsignatura    VARCHAR(255)    NOT NULL COMMENT 'Nombre de la asignatura prerrequisito',
-    observacion         TEXT            NULL COMMENT 'Condición u observación pedagógica',
-    orden               INT             NOT NULL DEFAULT 1,
-    INDEX idx_prerreq_pea (idPea),
-    FOREIGN KEY (idPea) REFERENCES doc_pea(idPea) ON DELETE CASCADE,
-    FOREIGN KEY (idAsignaturaOrigen) REFERENCES asignaturas(idAsignatura) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  COMMENT='Prerrequisitos de la asignatura — Sección c) del PEA oficial ISTPET';
-
-CREATE TRIGGER trg_doc_pea_prerrequisitos_uuid BEFORE INSERT ON doc_pea_prerrequisitos FOR EACH ROW
-SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
-
--- -----------------------------------------------------------------------------
--- Sección f) Contenidos de enseñanza: Unidades de estudio
--- -----------------------------------------------------------------------------
-CREATE TABLE doc_pea_unidades (
-    idUnidad                INT             AUTO_INCREMENT PRIMARY KEY,
-    uuid                    VARCHAR(36)     NOT NULL UNIQUE,
-    idPea                   INT             NOT NULL,
-    numeroUnidad            INT             NOT NULL,
-    nombreUnidad            VARCHAR(255)    NOT NULL,
-    totalHorasUnidad        DECIMAL(6,2)    NOT NULL DEFAULT 0.00,
-    horasDocencia           DECIMAL(6,2)    NOT NULL DEFAULT 0.00,
-    horasPracticoExp        DECIMAL(6,2)    NOT NULL DEFAULT 0.00,
-    horasAutonomo           DECIMAL(6,2)    NOT NULL DEFAULT 0.00,
-    orden                   INT             NOT NULL DEFAULT 1,
-    INDEX idx_unidad_pea (idPea),
-    FOREIGN KEY (idPea) REFERENCES doc_pea(idPea) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TRIGGER trg_doc_pea_unidades_uuid BEFORE INSERT ON doc_pea_unidades FOR EACH ROW
-SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
-
--- -----------------------------------------------------------------------------
--- Sección f) Contenidos de enseñanza: Temas y subtemas por unidad
--- -----------------------------------------------------------------------------
-CREATE TABLE doc_pea_temas (
-    idTema                  INT             AUTO_INCREMENT PRIMARY KEY,
-    uuid                    VARCHAR(36)     NOT NULL UNIQUE,
-    idUnidad                INT             NOT NULL,
-    numeroTema              INT             NOT NULL,
-    tituloTema              VARCHAR(255)    NOT NULL,
-    descripcionSubtemas     TEXT            NULL,
-    orden                   INT             NOT NULL DEFAULT 1,
-    INDEX idx_tema_unidad (idUnidad),
-    FOREIGN KEY (idUnidad) REFERENCES doc_pea_unidades(idUnidad) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TRIGGER trg_doc_pea_temas_uuid BEFORE INSERT ON doc_pea_temas FOR EACH ROW
-SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
-
--- -----------------------------------------------------------------------------
--- Secciones d y e) Resultados de aprendizaje (Carrera y Asignatura)
--- -----------------------------------------------------------------------------
-CREATE TABLE doc_pea_resultados_aprendizaje (
-    idRda                   INT             AUTO_INCREMENT PRIMARY KEY,
-    uuid                    VARCHAR(36)     NOT NULL UNIQUE,
-    idPea                   INT             NOT NULL,
-    idResultadoPerfil       INT             NULL COMMENT 'FK al RDA oficial del Perfil de Egreso (solo para tipoRda=Carrera)',
-    tipoRda                 ENUM('Carrera', 'Asignatura') NOT NULL DEFAULT 'Asignatura',
-    codigoRda               VARCHAR(20)     NULL,
-    descripcion             TEXT            NOT NULL,
-    nivelDesarrollo         ENUM('Inicial', 'Medio', 'Alto') NOT NULL DEFAULT 'Medio',
-    orden                   INT             NOT NULL DEFAULT 1,
-    INDEX idx_rda_pea (idPea),
-    INDEX idx_rda_perfil (idResultadoPerfil),
-    FOREIGN KEY (idPea) REFERENCES doc_pea(idPea) ON DELETE CASCADE,
-    FOREIGN KEY (idResultadoPerfil) REFERENCES doc_perfil_egreso_resultados(idResultadoPerfil) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TRIGGER trg_doc_pea_rda_uuid BEFORE INSERT ON doc_pea_resultados_aprendizaje FOR EACH ROW
-SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
-
--- -----------------------------------------------------------------------------
--- Sección h) Actividades prácticas
--- -----------------------------------------------------------------------------
-CREATE TABLE doc_pea_actividades_practicas (
-    idPractica              INT             AUTO_INCREMENT PRIMARY KEY,
-    uuid                    VARCHAR(36)     NOT NULL UNIQUE,
-    idPea                   INT             NOT NULL,
-    idUnidad                INT             NULL,
-    unidadesReferencia      VARCHAR(50)     NULL COMMENT 'Unidad o grupo de unidades aplicadas (ej. Unidad 1, 1, 2, 1, 2, 3)',
-    numeroPractica          INT             NOT NULL,
-    nombrePractica          TEXT            NOT NULL,
-    caracterizacion         TEXT            NULL,
-    duracionHoras           DECIMAL(6,2)    NOT NULL DEFAULT 2.00,
-    orden                   INT             NOT NULL DEFAULT 1,
-    INDEX idx_practica_pea (idPea),
-    FOREIGN KEY (idPea) REFERENCES doc_pea(idPea) ON DELETE CASCADE,
-    FOREIGN KEY (idUnidad) REFERENCES doc_pea_unidades(idUnidad) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TRIGGER trg_doc_pea_practicas_uuid BEFORE INSERT ON doc_pea_actividades_practicas FOR EACH ROW
-SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
-
--- -----------------------------------------------------------------------------
--- Sección i) Evaluación del aprendizaje oficial (Componentes estándar ISTPET)
--- -----------------------------------------------------------------------------
-CREATE TABLE doc_pea_evaluaciones (
-    idEvaluacion        INT             AUTO_INCREMENT PRIMARY KEY,
-    uuid                VARCHAR(36)     NOT NULL UNIQUE,
-    idPea               INT             NOT NULL,
-    denominacion        VARCHAR(100)    NOT NULL COMMENT 'Nota parcial 1, Nota parcial 2, Evaluación final',
-    tipoEvaluacion      TEXT            NOT NULL COMMENT 'Descripción y componentes formativos / sumativos evaluados',
-    calificacionMaxima  DECIMAL(4,1)    NOT NULL DEFAULT 10.0 COMMENT 'Calificación máxima sobre 10.0',
-    orden               INT             NOT NULL DEFAULT 1,
-    INDEX idx_eval_pea (idPea),
-    FOREIGN KEY (idPea) REFERENCES doc_pea(idPea) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  COMMENT='Evaluación del aprendizaje estructurada — Sección i) del PEA oficial ISTPET';
-
-CREATE TRIGGER trg_doc_pea_evaluaciones_uuid BEFORE INSERT ON doc_pea_evaluaciones FOR EACH ROW
-SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
-
--- -----------------------------------------------------------------------------
--- Sección j) Bibliografía (Básica, Consulta, Virtual)
--- -----------------------------------------------------------------------------
-CREATE TABLE doc_pea_bibliografia (
-    idBiblio                INT             AUTO_INCREMENT PRIMARY KEY,
-    uuid                    VARCHAR(36)     NOT NULL UNIQUE,
-    idPea                   INT             NOT NULL,
-    tipoBibliografia        ENUM('Basica', 'Consulta', 'Virtual') NOT NULL DEFAULT 'Basica',
-    autor                   VARCHAR(255)    NULL,
-    anio                    INT             NULL,
-    tituloLibro             VARCHAR(500)    NOT NULL,
-    editorialCiudad         VARCHAR(255)    NULL,
-    isbn                    VARCHAR(50)     NULL,
-    urlRecurso              VARCHAR(512)    NULL,
-    citaCompletaApa         TEXT            NOT NULL,
-    orden                   INT             NOT NULL DEFAULT 1,
-    INDEX idx_biblio_pea (idPea),
-    FOREIGN KEY (idPea) REFERENCES doc_pea(idPea) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TRIGGER trg_doc_pea_biblio_uuid BEFORE INSERT ON doc_pea_bibliografia FOR EACH ROW
-SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
-
 -- =============================================================================
 -- WORKFLOW INSTITUCIONAL: OBSERVACIONES Y TRAZABILIDAD DEL PEA
 -- =============================================================================
@@ -304,7 +159,10 @@ SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
 -- =============================================================================
 -- SEEDER DE PLANTILLA INSTITUCIONAL OFICIAL DEL PEA (MOTOR DOCUMENTAL DOSIER)
 -- =============================================================================
+SET @id_sistema_dosier := (SELECT idSistema FROM rbac_sistema WHERE LOWER(codigo) = 'dosier' LIMIT 1);
+
 INSERT INTO doc_document_templates (
+    id_sistema,
     code,
     name,
     description,
@@ -320,6 +178,7 @@ INSERT INTO doc_document_templates (
     collaborative_fields_json,
     is_active
 ) VALUES (
+    @id_sistema_dosier,
     'PEA_OFICIAL',
     'Programa de Estudio de la Asignatura (PEA)',
     'Formato institucional oficial del Programa de Estudio de la Asignatura (PEA) para carreras del ISTPET. Estructura curricular oficial secciones A a K según el Modelo Educativo institucional.',
@@ -346,10 +205,11 @@ INSERT INTO doc_document_templates (
 
 -- 2. FORMATO PLAN ANALÍTICO 2026
 INSERT INTO doc_document_templates (
-    code, name, description, html_content, category, version,
+    id_sistema, code, name, description, html_content, category, version,
     requires_lopdp, supports_blind_mode, requires_traceability, requires_signature,
     signature_type, filename_pattern, collaborative_fields_json, is_active
 ) VALUES (
+    @id_sistema_dosier,
     'PLAN_ANALITICO',
     '2. Formato Plan Analítico 2026',
     'Formato institucional oficial del Plan Analítico de la Asignatura 2026 para carreras del ISTPET.',
@@ -371,10 +231,11 @@ INSERT INTO doc_document_templates (
 
 -- 3. FORMATO SEGUIMIENTO DE TUTORÍAS ACADÉMICAS 2026
 INSERT INTO doc_document_templates (
-    code, name, description, html_content, category, version,
+    id_sistema, code, name, description, html_content, category, version,
     requires_lopdp, supports_blind_mode, requires_traceability, requires_signature,
     signature_type, filename_pattern, collaborative_fields_json, is_active
 ) VALUES (
+    @id_sistema_dosier,
     'SEGUIMIENTO_TUTORIAS',
     '3. Formato Seguimiento de Tutorías Académicas 2026',
     'Formato institucional oficial para el registro, acompañamiento y seguimiento de tutorías académicas del ISTPET.',
@@ -396,10 +257,11 @@ INSERT INTO doc_document_templates (
 
 -- 4. FORMATO INFORME DE ACOMPAÑAMIENTO ACADÉMICO DE CARRERA 26-26
 INSERT INTO doc_document_templates (
-    code, name, description, html_content, category, version,
+    id_sistema, code, name, description, html_content, category, version,
     requires_lopdp, supports_blind_mode, requires_traceability, requires_signature,
     signature_type, filename_pattern, collaborative_fields_json, is_active
 ) VALUES (
+    @id_sistema_dosier,
     'INFORME_ACOMPANAMIENTO_CARRERA',
     '6. Informe de Acompañamiento Académico de Carrera 26-26',
     'Formato institucional oficial para el informe de acompañamiento académico de carrera de la Unidad Académica del ISTPET.',
@@ -420,3 +282,4 @@ INSERT INTO doc_document_templates (
     is_active = 1;
 
 SET FOREIGN_KEY_CHECKS = 1;
+SET SQL_SAFE_UPDATES = 1;
