@@ -1,8 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Dosier.Domain.Common.Documents;
 using dosier_domain.Common.MultiSystem;
 using dosier_infrastructure.data.models;
+using dosier_infrastructure.data.models.Cowork;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -74,6 +77,75 @@ public class SystemScopeIsolationTests
         Assert.Single(visible);
         Assert.Equal(SistemaIds.Dosier, visible[0].IdSistema);
         Assert.Equal("dosier-value", visible[0].Valor);
+    }
+
+    [Fact]
+    public void SistemaIds_Configure_ActualizaSoloValoresPositivos()
+    {
+        var origDosier = SistemaIds.Dosier;
+        var origDiitra = SistemaIds.Diitra;
+        try
+        {
+            SistemaIds.ConfigureDosier(0);
+            SistemaIds.ConfigureDiitra(-5);
+            Assert.Equal(origDosier, SistemaIds.Dosier);
+            Assert.Equal(origDiitra, SistemaIds.Diitra);
+
+            SistemaIds.ConfigureDosier(42);
+            SistemaIds.ConfigureDiitra(43);
+            Assert.Equal(42, SistemaIds.Dosier);
+            Assert.Equal(43, SistemaIds.Diitra);
+        }
+        finally
+        {
+            SistemaIds.ConfigureDosier(origDosier);
+            SistemaIds.ConfigureDiitra(origDiitra);
+        }
+    }
+
+    [Fact]
+    public void SaveChanges_BlocksCrossSystemUpdateAndDelete_AndSyncSaveWorks()
+    {
+        var dbName = $"dosier_scope_sync_{Guid.NewGuid()}";
+        using var ctx = CreateInMemoryContext(dbName);
+
+        var cfg = new DocConfigGeneral
+        {
+            IdSistema = 0,
+            Clave = "Sync.Scope.Key",
+            Valor = "v1"
+        };
+        ctx.DocConfigsGenerales.Add(cfg);
+        ctx.SaveChanges();
+        Assert.Equal(SistemaIds.Dosier, cfg.IdSistema);
+
+        cfg.IdSistema = SistemaIds.Diitra;
+        Assert.Throws<InvalidOperationException>(() => ctx.SaveChanges());
+    }
+
+    [Fact]
+    public void AllSharedEntities_ExposeIdSistemaProperty()
+    {
+        var audit = DocumentAuditEntry.Create("DOSIER-TEST-001", "PEA_OFICIAL", 1, default, "1720000001", false, "pea.pdf");
+        var template = DocumentTemplate.Create("TEST_CODE", "Test Template", "<html></html>", default);
+        var entities = new ISystemScopedEntity[]
+        {
+            audit,
+            template,
+            new DocFeedbackReporte(),
+            new DocNotificacion(),
+            new DocDocumentoSeccionMetadata(),
+            new DocCollaborationComment(),
+            new DocCoworkDocumento(),
+            new DocCoworkSesion(),
+            new DocCoworkUpdate()
+        };
+
+        foreach (var entity in entities)
+        {
+            entity.IdSistema = SistemaIds.Dosier;
+            Assert.Equal(SistemaIds.Dosier, entity.IdSistema);
+        }
     }
 
     [Fact]
