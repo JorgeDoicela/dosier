@@ -560,12 +560,6 @@ namespace Dosier.Infrastructure.Common.Documents
                         if (targetUuids.Count > 0)
                         {
                             pea = await _db.DocPeas
-                                .Include(p => p.Unidades).ThenInclude(u => u.Temas)
-                                .Include(p => p.ResultadosAprendizaje)
-                                .Include(p => p.ActividadesPracticas)
-                                .Include(p => p.Bibliografias)
-                                .Include(p => p.Prerrequisitos)
-                                .Include(p => p.Evaluaciones)
                                 .FirstOrDefaultAsync(p => targetUuids.Contains(p.Uuid) && p.Activo, cancellationToken);
 
                             if (pea == null)
@@ -574,12 +568,6 @@ namespace Dosier.Infrastructure.Common.Documents
                                 if (inst != null && !string.IsNullOrEmpty(inst.EntityUuid))
                                 {
                                     pea = await _db.DocPeas
-                                        .Include(p => p.Unidades).ThenInclude(u => u.Temas)
-                                        .Include(p => p.ResultadosAprendizaje)
-                                        .Include(p => p.ActividadesPracticas)
-                                        .Include(p => p.Bibliografias)
-                                        .Include(p => p.Prerrequisitos)
-                                        .Include(p => p.Evaluaciones)
                                         .FirstOrDefaultAsync(p => p.Uuid == inst.EntityUuid && p.Activo, cancellationToken);
                                 }
                             }
@@ -587,6 +575,7 @@ namespace Dosier.Infrastructure.Common.Documents
 
                         if (pea != null)
                         {
+                            var peaContenido = pea.ObtenerContenidoEstructurado();
                             var carrera = await _db.Carreras.AsNoTracking().FirstOrDefaultAsync(c => c.IdCarrera == pea.IdCarrera, cancellationToken);
                             var asignatura = await _db.Asignaturas.AsNoTracking().FirstOrDefaultAsync(a => a.IdAsignatura == pea.IdAsignatura, cancellationToken);
                             var docente = !string.IsNullOrEmpty(pea.IdDocenteElaborador)
@@ -672,7 +661,7 @@ namespace Dosier.Infrastructure.Common.Documents
                             if (NeedsField("EvaluacionAprendizaje")) Put("EvaluacionAprendizaje", pea.EvaluacionAprendizaje);
 
                             // d) Resultado de Aprendizaje de Carrera (Perfil de Egreso)
-                            var rdaCarreraEntity = pea.ResultadosAprendizaje
+                            var rdaCarreraEntity = peaContenido.ResultadosAprendizaje
                                 .FirstOrDefault(r => string.Equals(r.TipoRda, "Carrera", StringComparison.OrdinalIgnoreCase) || r.CodigoRda == "RDA-EGRESO");
 
                             if (NeedsField("RdaCarrera") && rdaCarreraEntity != null && !string.IsNullOrWhiteSpace(rdaCarreraEntity.Descripcion))
@@ -770,9 +759,9 @@ namespace Dosier.Infrastructure.Common.Documents
                                 }
                             }
 
-                            if (rdaAsigNeedsEnrich && pea.ResultadosAprendizaje.Any())
+                            if (rdaAsigNeedsEnrich && peaContenido.ResultadosAprendizaje.Count > 0)
                             {
-                                var formatted = FormatSubjectRdas(pea.ResultadosAprendizaje);
+                                var formatted = FormatSubjectRdas(peaContenido.ResultadosAprendizaje);
                                 if (!string.IsNullOrWhiteSpace(formatted))
                                 {
                                     Put("ResultadosAprendizaje", formatted);
@@ -781,9 +770,9 @@ namespace Dosier.Infrastructure.Common.Documents
                                 }
                             }
 
-                            if (NeedsList("Unidades") && pea.Unidades.Any())
+                            if (NeedsList("Unidades") && peaContenido.Unidades.Count > 0)
                             {
-                                dataDict["Unidades"] = pea.Unidades.OrderBy(u => u.Orden).Select(u => new
+                                dataDict["Unidades"] = peaContenido.Unidades.OrderBy(u => u.Orden).Select(u => new
                                 {
                                     NumeroUnidad = u.NumeroUnidad,
                                     NombreUnidad = u.NombreUnidad,
@@ -800,9 +789,9 @@ namespace Dosier.Infrastructure.Common.Documents
                                 }).ToList();
                             }
 
-                            if (NeedsList("ActividadesPracticas") && pea.ActividadesPracticas.Any())
+                            if (NeedsList("ActividadesPracticas") && peaContenido.ActividadesPracticas.Count > 0)
                             {
-                                dataDict["ActividadesPracticas"] = pea.ActividadesPracticas.OrderBy(p => p.Orden).Select(p => new
+                                dataDict["ActividadesPracticas"] = peaContenido.ActividadesPracticas.OrderBy(p => p.Orden).Select(p => new
                                 {
                                     Unidad = !string.IsNullOrWhiteSpace(p.UnidadesReferencia) ? p.UnidadesReferencia : $"Unidad {p.NumeroPractica}",
                                     UnidadesReferencia = p.UnidadesReferencia,
@@ -813,9 +802,9 @@ namespace Dosier.Infrastructure.Common.Documents
                                 }).ToList();
                             }
 
-                            if (NeedsList("Bibliografias") && pea.Bibliografias.Any())
+                            if (NeedsList("Bibliografias") && peaContenido.Bibliografias.Count > 0)
                             {
-                                dataDict["Bibliografias"] = pea.Bibliografias.OrderBy(b => b.Orden).Select(b => new
+                                dataDict["Bibliografias"] = peaContenido.Bibliografias.OrderBy(b => b.Orden).Select(b => new
                                 {
                                     TipoBibliografia = b.TipoBibliografia,
                                     Autor = b.Autor,
@@ -826,18 +815,18 @@ namespace Dosier.Infrastructure.Common.Documents
                                 }).ToList();
                             }
 
-                            if (NeedsList("Prerrequisitos") && pea.Prerrequisitos.Any())
+                            if (NeedsList("Prerrequisitos") && peaContenido.Prerrequisitos.Count > 0)
                             {
-                                dataDict["Prerrequisitos"] = pea.Prerrequisitos.OrderBy(p => p.Orden).Select(p => new
+                                dataDict["Prerrequisitos"] = peaContenido.Prerrequisitos.OrderBy(p => p.Orden).Select(p => new
                                 {
                                     NombreAsignatura = p.NombreAsignatura,
                                     Observacion = p.Observacion
                                 }).ToList();
                             }
 
-                            if (NeedsList("Evaluaciones") && pea.Evaluaciones.Any())
+                            if (NeedsList("Evaluaciones") && peaContenido.Evaluaciones.Count > 0)
                             {
-                                dataDict["Evaluaciones"] = pea.Evaluaciones.OrderBy(e => e.Orden).Select(e => new
+                                dataDict["Evaluaciones"] = peaContenido.Evaluaciones.OrderBy(e => e.Orden).Select(e => new
                                 {
                                     Denominacion = e.Denominacion,
                                     TipoEvaluacion = e.TipoEvaluacion,

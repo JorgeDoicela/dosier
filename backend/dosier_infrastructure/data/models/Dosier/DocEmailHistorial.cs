@@ -1,11 +1,13 @@
 using System;
+using dosier_domain.Common.MultiSystem;
 using dosier_domain.Identity.Entities;
 
 namespace dosier_infrastructure.data.models
 {
-    public partial class DocEmailHistorial
+    public partial class DocEmailHistorial : ISystemScopedEntity
     {
         public int IdEmailHistorial { get; set; }
+        public int IdSistema { get; set; } = SistemaIds.Dosier;
         public string Uuid { get; set; } = null!;
         public string Destinatario { get; set; } = null!;
         public int? IdUsuarioDestinatario { get; set; }

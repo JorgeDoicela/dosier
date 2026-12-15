@@ -16,9 +16,7 @@ namespace dosier_domain.Curriculum.Entities
         public decimal HorasAutonomo { get; set; }
         public int Orden { get; set; } = 1;
 
-        public virtual DocPea? Pea { get; set; }
-        public virtual ICollection<DocPeaTema> Temas { get; set; } = new List<DocPeaTema>();
-        public virtual ICollection<DocPeaActividadPractica> ActividadesPracticas { get; set; } = new List<DocPeaActividadPractica>();
+        public List<DocPeaTema> Temas { get; set; } = new();
     }
 
     public class DocPeaTema
@@ -30,7 +28,5 @@ namespace dosier_domain.Curriculum.Entities
         public string TituloTema { get; set; } = string.Empty;
         public string? DescripcionSubtemas { get; set; }
         public int Orden { get; set; } = 1;
-
-        public virtual DocPeaUnidad? Unidad { get; set; }
     }
 }

@@ -132,14 +132,8 @@ namespace dosier_infrastructure.Curriculum
                 ?? throw new KeyNotFoundException("No se encontró una asignación académica válida para crear el PEA.");
 
             var existing = await _context.DocPeas
-                .Include(p => p.Unidades).ThenInclude(u => u.Temas)
-                .Include(p => p.ResultadosAprendizaje)
-                .Include(p => p.ActividadesPracticas)
-                .Include(p => p.Bibliografias)
                 .Include(p => p.Observaciones)
                 .Include(p => p.Trazabilidades)
-                .Include(p => p.Prerrequisitos)
-                .Include(p => p.Evaluaciones)
                 .FirstOrDefaultAsync(p => p.IdAsignacion == idAsignacion && p.Activo);
 
             if (existing != null)
@@ -306,14 +300,8 @@ namespace dosier_infrastructure.Curriculum
             var pea = await _context.DocPeas
                 .AsNoTracking()
                 .AsSplitQuery()
-                .Include(p => p.Unidades).ThenInclude(u => u.Temas)
-                .Include(p => p.ResultadosAprendizaje)
-                .Include(p => p.ActividadesPracticas)
-                .Include(p => p.Bibliografias)
                 .Include(p => p.Observaciones)
                 .Include(p => p.Trazabilidades)
-                .Include(p => p.Prerrequisitos)
-                .Include(p => p.Evaluaciones)
                 .FirstOrDefaultAsync(p => p.IdPea == idPea && p.Activo);
 
             if (pea == null) return null;
@@ -347,14 +335,8 @@ namespace dosier_infrastructure.Curriculum
             var pea = await _context.DocPeas
                 .AsNoTracking()
                 .AsSplitQuery()
-                .Include(p => p.Unidades).ThenInclude(u => u.Temas)
-                .Include(p => p.ResultadosAprendizaje)
-                .Include(p => p.ActividadesPracticas)
-                .Include(p => p.Bibliografias)
                 .Include(p => p.Observaciones)
                 .Include(p => p.Trazabilidades)
-                .Include(p => p.Prerrequisitos)
-                .Include(p => p.Evaluaciones)
                 .FirstOrDefaultAsync(p => p.Uuid == uuid && p.Activo);
 
             if (pea == null) return null;
@@ -399,14 +381,8 @@ namespace dosier_infrastructure.Curriculum
             var pea = await _context.DocPeas
                 .AsNoTracking()
                 .AsSplitQuery()
-                .Include(p => p.Unidades).ThenInclude(u => u.Temas)
-                .Include(p => p.ResultadosAprendizaje)
-                .Include(p => p.ActividadesPracticas)
-                .Include(p => p.Bibliografias)
                 .Include(p => p.Observaciones)
                 .Include(p => p.Trazabilidades)
-                .Include(p => p.Prerrequisitos)
-                .Include(p => p.Evaluaciones)
                 .FirstOrDefaultAsync(p => p.IdAsignatura == idAsignatura && p.IdPeriodo == idPeriodo && p.Activo);
 
             if (pea == null) return null;
@@ -420,14 +396,8 @@ namespace dosier_infrastructure.Curriculum
             if (dto.IdPea > 0)
             {
                 entity = await _context.DocPeas
-                    .Include(p => p.Unidades).ThenInclude(u => u.Temas)
-                    .Include(p => p.ResultadosAprendizaje)
-                    .Include(p => p.ActividadesPracticas)
-                    .Include(p => p.Bibliografias)
                     .Include(p => p.Observaciones)
                     .Include(p => p.Trazabilidades)
-                    .Include(p => p.Prerrequisitos)
-                    .Include(p => p.Evaluaciones)
                     .FirstOrDefaultAsync(p => p.IdPea == dto.IdPea && p.Activo)
                     ?? throw new KeyNotFoundException($"No se encontró el PEA con id {dto.IdPea}");
 
@@ -463,13 +433,6 @@ namespace dosier_infrastructure.Curriculum
                     entity.FechaElaborado = dto.FechaElaborado.Value;
                 }
                 entity.FechaModificacion = DateTime.UtcNow;
-
-                _context.DocPeaUnidades.RemoveRange(entity.Unidades);
-                _context.DocPeaResultadosAprendizaje.RemoveRange(entity.ResultadosAprendizaje);
-                _context.DocPeaActividadesPracticas.RemoveRange(entity.ActividadesPracticas);
-                _context.DocPeaBibliografias.RemoveRange(entity.Bibliografias);
-                _context.DocPeaPrerrequisitos.RemoveRange(entity.Prerrequisitos);
-                _context.DocPeaEvaluaciones.RemoveRange(entity.Evaluaciones);
             }
             else
             {
@@ -502,89 +465,100 @@ namespace dosier_infrastructure.Curriculum
                 _context.DocPeas.Add(entity);
             }
 
-            // Unidades y Temas
-            entity.Unidades = dto.Unidades.Select(u => new DocPeaUnidad
+            var contenidoEstructurado = new PeaContenidoEstructurado
             {
-                Uuid = Guid.NewGuid().ToString(),
-                NumeroUnidad = u.NumeroUnidad,
-                NombreUnidad = u.NombreUnidad,
-                TotalHorasUnidad = u.TotalHorasUnidad,
-                HorasDocencia = u.HorasDocencia,
-                HorasPracticoExp = u.HorasPracticoExp,
-                HorasAutonomo = u.HorasAutonomo,
-                Orden = u.Orden,
-                Temas = u.Temas.Select(t => new DocPeaTema
+                // Unidades y Temas
+                Unidades = dto.Unidades.Select(u => new DocPeaUnidad
                 {
                     Uuid = Guid.NewGuid().ToString(),
-                    NumeroTema = t.NumeroTema,
-                    TituloTema = t.TituloTema,
-                    DescripcionSubtemas = t.DescripcionSubtemas,
-                    Orden = t.Orden
+                    IdPea = entity.IdPea,
+                    NumeroUnidad = u.NumeroUnidad,
+                    NombreUnidad = u.NombreUnidad,
+                    TotalHorasUnidad = u.TotalHorasUnidad,
+                    HorasDocencia = u.HorasDocencia,
+                    HorasPracticoExp = u.HorasPracticoExp,
+                    HorasAutonomo = u.HorasAutonomo,
+                    Orden = u.Orden,
+                    Temas = u.Temas.Select(t => new DocPeaTema
+                    {
+                        Uuid = Guid.NewGuid().ToString(),
+                        NumeroTema = t.NumeroTema,
+                        TituloTema = t.TituloTema,
+                        DescripcionSubtemas = t.DescripcionSubtemas,
+                        Orden = t.Orden
+                    }).ToList()
+                }).ToList(),
+
+                // RDAs
+                ResultadosAprendizaje = dto.ResultadosAprendizaje.Select(r => new DocPeaResultadoAprendizaje
+                {
+                    Uuid = Guid.NewGuid().ToString(),
+                    IdPea = entity.IdPea,
+                    IdResultadoPerfil = r.IdResultadoPerfil,
+                    TipoRda = r.TipoRda,
+                    CodigoRda = r.CodigoRda,
+                    Descripcion = r.Descripcion,
+                    NivelDesarrollo = r.NivelDesarrollo,
+                    Orden = r.Orden
+                }).ToList(),
+
+                // Prácticas
+                ActividadesPracticas = dto.ActividadesPracticas.Select(p => new DocPeaActividadPractica
+                {
+                    Uuid = Guid.NewGuid().ToString(),
+                    IdPea = entity.IdPea,
+                    IdUnidad = p.IdUnidad,
+                    UnidadesReferencia = string.IsNullOrWhiteSpace(p.UnidadesReferencia)
+                        ? null
+                        : (p.UnidadesReferencia.Trim().Length > 50 ? p.UnidadesReferencia.Trim().Substring(0, 50) : p.UnidadesReferencia.Trim()),
+                    NumeroPractica = p.NumeroPractica,
+                    NombrePractica = p.NombrePractica,
+                    Caracterizacion = p.Caracterizacion,
+                    DuracionHoras = p.DuracionHoras,
+                    Orden = p.Orden
+                }).ToList(),
+
+                // Bibliografía
+                Bibliografias = dto.Bibliografias.Select(b => new DocPeaBibliografia
+                {
+                    Uuid = Guid.NewGuid().ToString(),
+                    IdPea = entity.IdPea,
+                    TipoBibliografia = b.TipoBibliografia,
+                    Autor = b.Autor,
+                    Anio = b.Anio,
+                    TituloLibro = b.TituloLibro,
+                    EditorialCiudad = b.EditorialCiudad,
+                    Isbn = b.Isbn,
+                    UrlRecurso = b.UrlRecurso,
+                    CitaCompletaApa = b.CitaCompletaApa,
+                    Orden = b.Orden
+                }).ToList(),
+
+                // Prerrequisitos oficiales (Sección c)
+                Prerrequisitos = dto.Prerrequisitos.Select(pr => new DocPeaPrerequisito
+                {
+                    Uuid = Guid.NewGuid().ToString(),
+                    IdPea = entity.IdPea,
+                    IdAsignaturaOrigen = pr.IdAsignaturaOrigen,
+                    CodigoAsignatura = pr.CodigoAsignatura,
+                    NombreAsignatura = pr.NombreAsignatura,
+                    Observacion = pr.Observacion,
+                    Orden = pr.Orden
+                }).ToList(),
+
+                // Evaluaciones estructuradas oficiales (Sección i)
+                Evaluaciones = dto.Evaluaciones.Select(ev => new DocPeaEvaluacion
+                {
+                    Uuid = Guid.NewGuid().ToString(),
+                    IdPea = entity.IdPea,
+                    Denominacion = ev.Denominacion,
+                    TipoEvaluacion = ev.TipoEvaluacion,
+                    CalificacionMaxima = ev.CalificacionMaxima,
+                    Orden = ev.Orden
                 }).ToList()
-            }).ToList();
+            };
 
-            // RDAs
-            entity.ResultadosAprendizaje = dto.ResultadosAprendizaje.Select(r => new DocPeaResultadoAprendizaje
-            {
-                Uuid = Guid.NewGuid().ToString(),
-                IdResultadoPerfil = r.IdResultadoPerfil,
-                TipoRda = r.TipoRda,
-                CodigoRda = r.CodigoRda,
-                Descripcion = r.Descripcion,
-                NivelDesarrollo = r.NivelDesarrollo,
-                Orden = r.Orden
-            }).ToList();
-
-            // Prácticas
-            entity.ActividadesPracticas = dto.ActividadesPracticas.Select(p => new DocPeaActividadPractica
-            {
-                Uuid = Guid.NewGuid().ToString(),
-                IdUnidad = p.IdUnidad,
-                UnidadesReferencia = string.IsNullOrWhiteSpace(p.UnidadesReferencia)
-                    ? null
-                    : (p.UnidadesReferencia.Trim().Length > 50 ? p.UnidadesReferencia.Trim().Substring(0, 50) : p.UnidadesReferencia.Trim()),
-                NumeroPractica = p.NumeroPractica,
-                NombrePractica = p.NombrePractica,
-                Caracterizacion = p.Caracterizacion,
-                DuracionHoras = p.DuracionHoras,
-                Orden = p.Orden
-            }).ToList();
-
-            // Bibliografía
-            entity.Bibliografias = dto.Bibliografias.Select(b => new DocPeaBibliografia
-            {
-                Uuid = Guid.NewGuid().ToString(),
-                TipoBibliografia = b.TipoBibliografia,
-                Autor = b.Autor,
-                Anio = b.Anio,
-                TituloLibro = b.TituloLibro,
-                EditorialCiudad = b.EditorialCiudad,
-                Isbn = b.Isbn,
-                UrlRecurso = b.UrlRecurso,
-                CitaCompletaApa = b.CitaCompletaApa,
-                Orden = b.Orden
-            }).ToList();
-
-            // Prerrequisitos oficiales (Sección c)
-            entity.Prerrequisitos = dto.Prerrequisitos.Select(pr => new DocPeaPrerequisito
-            {
-                Uuid = Guid.NewGuid().ToString(),
-                IdAsignaturaOrigen = pr.IdAsignaturaOrigen,
-                CodigoAsignatura = pr.CodigoAsignatura,
-                NombreAsignatura = pr.NombreAsignatura,
-                Observacion = pr.Observacion,
-                Orden = pr.Orden
-            }).ToList();
-
-            // Evaluaciones estructuradas oficiales (Sección i)
-            entity.Evaluaciones = dto.Evaluaciones.Select(ev => new DocPeaEvaluacion
-            {
-                Uuid = Guid.NewGuid().ToString(),
-                Denominacion = ev.Denominacion,
-                TipoEvaluacion = ev.TipoEvaluacion,
-                CalificacionMaxima = ev.CalificacionMaxima,
-                Orden = ev.Orden
-            }).ToList();
+            entity.EstablecerContenidoEstructurado(contenidoEstructurado);
 
             await _context.SaveChangesAsync();
             return await MapToDtoAsync(entity);
@@ -593,12 +567,6 @@ namespace dosier_infrastructure.Curriculum
         public async Task<bool> CambiarEstadoAsync(int idPea, string nuevoEstado, string? firmaDocente, string? idUsuario, string? motivo = null)
         {
             var entity = await _context.DocPeas
-                .Include(p => p.Unidades).ThenInclude(u => u.Temas)
-                .Include(p => p.ResultadosAprendizaje)
-                .Include(p => p.ActividadesPracticas)
-                .Include(p => p.Bibliografias)
-                .Include(p => p.Prerrequisitos)
-                .Include(p => p.Evaluaciones)
                 .FirstOrDefaultAsync(p => p.IdPea == idPea && p.Activo);
 
             if (entity == null) return false;
@@ -837,14 +805,8 @@ namespace dosier_infrastructure.Curriculum
         public async Task<PeaFirmaResultadoDto> FirmarPeaAsync(int idPea, int idUsuario, FirmarPeaDto dto, string ipAddress, string userAgent)
         {
             var pea = await _context.DocPeas
-                .Include(p => p.Unidades).ThenInclude(u => u.Temas)
-                .Include(p => p.ResultadosAprendizaje)
-                .Include(p => p.ActividadesPracticas)
-                .Include(p => p.Bibliografias)
                 .Include(p => p.Observaciones)
                 .Include(p => p.Trazabilidades)
-                .Include(p => p.Prerrequisitos)
-                .Include(p => p.Evaluaciones)
                 .FirstOrDefaultAsync(p => p.IdPea == idPea && p.Activo)
                 ?? throw new KeyNotFoundException($"No se encontró el PEA con id {idPea}");
 
@@ -980,12 +942,6 @@ namespace dosier_infrastructure.Curriculum
                 if (instanciaDocente != null && !string.IsNullOrWhiteSpace(instanciaDocente.DataSnapshotJson))
                 {
                     await SincronizarMetadataAsync(pea.Uuid, instanciaDocente.DataSnapshotJson);
-                    await _context.Entry(pea).Collection(p => p.Unidades).Query().Include(u => u.Temas).LoadAsync();
-                    await _context.Entry(pea).Collection(p => p.ResultadosAprendizaje).LoadAsync();
-                    await _context.Entry(pea).Collection(p => p.ActividadesPracticas).LoadAsync();
-                    await _context.Entry(pea).Collection(p => p.Bibliografias).LoadAsync();
-                    await _context.Entry(pea).Collection(p => p.Prerrequisitos).LoadAsync();
-                    await _context.Entry(pea).Collection(p => p.Evaluaciones).LoadAsync();
                 }
             }
             else if (rol.Equals("Coordinador", StringComparison.OrdinalIgnoreCase) ||
@@ -1662,12 +1618,30 @@ namespace dosier_infrastructure.Curriculum
                     .DistinctBy(u => u.IdUsuario)
                     .ToList();
 
-                // 4. Resolver autoridades académicas institucionales (Vicerrectorado y Coordinación Académica)
-                var autoridadesAcad = (await _context.Users.AsNoTracking()
-                    .Where(u => u.Activo && u.UserRoles.Any(ur =>
-                        (ur.Role.CodigoRol.ToLower() == "dosier_vicerrector" || ur.Role.CodigoRol.ToLower() == "dosier_coord_acad") &&
-                        (ur.EsActivo ?? true)))
-                    .ToListAsync(cancellationToken))
+                // 4. Resolver autoridades académicas institucionales (Vicerrectorado y Coordinación Académica) para el período del PEA
+                var acadSigafis = autoridadesPeriodo
+                    .Where(a => string.Equals(a.CargoCurricular, "VICERRECTOR", StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(a.CargoCurricular, "COORD_ACADEMICO", StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(a.CargoCurricular, "COORD_ACAD", StringComparison.OrdinalIgnoreCase))
+                    .Select(a => a.IdSigafi)
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                var autoridadesAcadCandidatos = await _context.Users.AsNoTracking()
+                    .Where(u => u.Activo && (
+                        (acadSigafis.Count > 0 && acadSigafis.Contains(u.IdSigafi)) ||
+                        u.UserRoles.Any(ur =>
+                            (ur.Role.CodigoRol.ToLower() == "dosier_vicerrector" || ur.Role.CodigoRol.ToLower() == "dosier_coord_acad") &&
+                            (ur.EsActivo ?? true))
+                    ))
+                    .ToListAsync(cancellationToken);
+
+                var autoridadesAcadPeriodo = autoridadesAcadCandidatos
+                    .Where(u => !string.IsNullOrWhiteSpace(u.IdSigafi) && acadSigafis.Contains(u.IdSigafi))
+                    .ToList();
+
+                var autoridadesAcad = (autoridadesAcadPeriodo.Count > 0 ? autoridadesAcadPeriodo : autoridadesAcadCandidatos)
                     .DistinctBy(u => u.IdUsuario)
                     .ToList();
 
@@ -1917,6 +1891,7 @@ namespace dosier_infrastructure.Curriculum
 
         private static string CalcularHashSha256(DocPea pea)
         {
+            var contenidoHash = pea.ObtenerContenidoEstructurado();
             var payload = new
             {
                 pea.IdPea,
@@ -1933,7 +1908,7 @@ namespace dosier_infrastructure.Curriculum
                 pea.RecursosDidacticos,
                 pea.EvaluacionAprendizaje,
                 // CONTENIDO REAL — orden determinístico por Orden
-                Unidades = (pea.Unidades ?? Enumerable.Empty<DocPeaUnidad>()).OrderBy(u => u.Orden).Select(u => new
+                Unidades = contenidoHash.Unidades.OrderBy(u => u.Orden).Select(u => new
                 {
                     u.NumeroUnidad,
                     u.NombreUnidad,
@@ -1941,39 +1916,39 @@ namespace dosier_infrastructure.Curriculum
                     u.HorasDocencia,
                     u.HorasPracticoExp,
                     u.HorasAutonomo,
-                    Temas = (u.Temas ?? Enumerable.Empty<DocPeaTema>()).OrderBy(t => t.Orden).Select(t => new
+                    Temas = (u.Temas ?? new List<DocPeaTema>()).OrderBy(t => t.Orden).Select(t => new
                     {
                         t.NumeroTema,
                         t.TituloTema,
                         t.DescripcionSubtemas
                     })
                 }),
-                Rdas = (pea.ResultadosAprendizaje ?? Enumerable.Empty<DocPeaResultadoAprendizaje>()).OrderBy(r => r.Orden).Select(r => new
+                Rdas = contenidoHash.ResultadosAprendizaje.OrderBy(r => r.Orden).Select(r => new
                 {
                     r.TipoRda,
                     r.CodigoRda,
                     r.Descripcion,
                     r.NivelDesarrollo
                 }),
-                Bibliografias = (pea.Bibliografias ?? Enumerable.Empty<DocPeaBibliografia>()).OrderBy(b => b.Orden).Select(b => new
+                Bibliografias = contenidoHash.Bibliografias.OrderBy(b => b.Orden).Select(b => new
                 {
                     b.TipoBibliografia,
                     b.CitaCompletaApa
                 }),
-                Practicas = (pea.ActividadesPracticas ?? Enumerable.Empty<DocPeaActividadPractica>()).OrderBy(p => p.Orden).Select(p => new
+                Practicas = contenidoHash.ActividadesPracticas.OrderBy(p => p.Orden).Select(p => new
                 {
                     p.NumeroPractica,
                     p.NombrePractica,
                     p.Caracterizacion,
                     p.DuracionHoras
                 }),
-                Prerrequisitos = (pea.Prerrequisitos ?? Enumerable.Empty<DocPeaPrerequisito>()).OrderBy(pr => pr.Orden).Select(pr => new
+                Prerrequisitos = contenidoHash.Prerrequisitos.OrderBy(pr => pr.Orden).Select(pr => new
                 {
                     pr.CodigoAsignatura,
                     pr.NombreAsignatura,
                     pr.Observacion
                 }),
-                Evaluaciones = (pea.Evaluaciones ?? Enumerable.Empty<DocPeaEvaluacion>()).OrderBy(ev => ev.Orden).Select(ev => new
+                Evaluaciones = contenidoHash.Evaluaciones.OrderBy(ev => ev.Orden).Select(ev => new
                 {
                     ev.Denominacion,
                     ev.TipoEvaluacion,
@@ -2104,6 +2079,8 @@ namespace dosier_infrastructure.Curriculum
                 }
             }
 
+            var contenido = pea.ObtenerContenidoEstructurado();
+
             return new PeaDto
             {
                 IdPea = pea.IdPea,
@@ -2161,7 +2138,7 @@ namespace dosier_infrastructure.Curriculum
                 NombreCoordinadorCarrera = coordCarrera?.NombreCompleto,
                 NombreCoordinadorAcademico = coordAcad?.NombreCompleto,
                 NombreVicerrector = vicerrector?.NombreCompleto,
-                Unidades = pea.Unidades.OrderBy(u => u.Orden).Select(u => new PeaUnidadDto
+                Unidades = contenido.Unidades.OrderBy(u => u.Orden).Select(u => new PeaUnidadDto
                 {
                     IdUnidad = u.IdUnidad,
                     Uuid = u.Uuid,
@@ -2184,7 +2161,7 @@ namespace dosier_infrastructure.Curriculum
                         Orden = t.Orden
                     }).ToList()
                 }).ToList(),
-                ResultadosAprendizaje = pea.ResultadosAprendizaje.OrderBy(r => r.Orden).Select(r => new PeaResultadoAprendizajeDto
+                ResultadosAprendizaje = contenido.ResultadosAprendizaje.OrderBy(r => r.Orden).Select(r => new PeaResultadoAprendizajeDto
                 {
                     IdRda = r.IdRda,
                     Uuid = r.Uuid,
@@ -2196,7 +2173,7 @@ namespace dosier_infrastructure.Curriculum
                     NivelDesarrollo = r.NivelDesarrollo,
                     Orden = r.Orden
                 }).ToList(),
-                ActividadesPracticas = pea.ActividadesPracticas.OrderBy(p => p.Orden).Select(p => new PeaActividadPracticaDto
+                ActividadesPracticas = contenido.ActividadesPracticas.OrderBy(p => p.Orden).Select(p => new PeaActividadPracticaDto
                 {
                     IdPractica = p.IdPractica,
                     Uuid = p.Uuid,
@@ -2209,7 +2186,7 @@ namespace dosier_infrastructure.Curriculum
                     DuracionHoras = p.DuracionHoras,
                     Orden = p.Orden
                 }).ToList(),
-                Bibliografias = pea.Bibliografias.OrderBy(b => b.Orden).Select(b => new PeaBibliografiaDto
+                Bibliografias = contenido.Bibliografias.OrderBy(b => b.Orden).Select(b => new PeaBibliografiaDto
                 {
                     IdBiblio = b.IdBiblio,
                     Uuid = b.Uuid,
@@ -2252,7 +2229,7 @@ namespace dosier_infrastructure.Curriculum
                     HashIntegridadSha256 = t.HashIntegridadSha256,
                     FechaTransicion = t.FechaTransicion
                 }).ToList(),
-                Prerrequisitos = pea.Prerrequisitos.OrderBy(pr => pr.Orden).Select(pr => new PeaPrerrequisitoDto
+                Prerrequisitos = contenido.Prerrequisitos.OrderBy(pr => pr.Orden).Select(pr => new PeaPrerrequisitoDto
                 {
                     IdPrerequisito = pr.IdPrerequisito,
                     Uuid = pr.Uuid,
@@ -2263,7 +2240,7 @@ namespace dosier_infrastructure.Curriculum
                     Observacion = pr.Observacion,
                     Orden = pr.Orden
                 }).ToList(),
-                Evaluaciones = pea.Evaluaciones.OrderBy(ev => ev.Orden).Select(ev => new PeaEvaluacionDto
+                Evaluaciones = contenido.Evaluaciones.OrderBy(ev => ev.Orden).Select(ev => new PeaEvaluacionDto
                 {
                     IdEvaluacion = ev.IdEvaluacion,
                     Uuid = ev.Uuid,
@@ -2349,12 +2326,6 @@ namespace dosier_infrastructure.Curriculum
             if (string.IsNullOrWhiteSpace(peaUuid) || string.IsNullOrWhiteSpace(snapshotJson)) return false;
 
             var entity = await _context.DocPeas
-                .Include(p => p.Unidades).ThenInclude(u => u.Temas)
-                .Include(p => p.ResultadosAprendizaje)
-                .Include(p => p.ActividadesPracticas)
-                .Include(p => p.Bibliografias)
-                .Include(p => p.Prerrequisitos)
-                .Include(p => p.Evaluaciones)
                 .FirstOrDefaultAsync(p => p.Uuid == peaUuid && p.Activo);
 
             if (entity == null) return false;
@@ -2369,6 +2340,7 @@ namespace dosier_infrastructure.Curriculum
             {
                 using var doc = System.Text.Json.JsonDocument.Parse(snapshotJson);
                 var root = doc.RootElement;
+                var contenido = entity.ObtenerContenidoEstructurado();
 
                 // â”€â”€ 1. Metadatos Descriptivos y Textuales â”€â”€
                 if (SafeTryGetProperty(root, new[] { "ObjetivoAsignatura", "objetivo_asignatura", "objetivoAsignatura" }, out var objProp))
@@ -2432,13 +2404,7 @@ namespace dosier_infrastructure.Curriculum
                 // â”€â”€ 3. SincronizaciÃ³n Relacional: Unidades TemÃ¡ticas y Subtemas â”€â”€
                 if (SafeTryGetProperty(root, new[] { "Unidades", "unidades" }, out var unProp) && unProp.ValueKind == System.Text.Json.JsonValueKind.Array)
                 {
-                    var temasAEliminar = entity.Unidades.SelectMany(u => u.Temas).ToList();
-                    if (temasAEliminar.Any())
-                    {
-                        _context.DocPeaTemas.RemoveRange(temasAEliminar);
-                    }
-                    _context.DocPeaUnidades.RemoveRange(entity.Unidades);
-                    entity.Unidades.Clear();
+                    contenido.Unidades.Clear();
 
                     int uIdx = 1;
                     foreach (var uEl in unProp.EnumerateArray())
@@ -2509,6 +2475,7 @@ namespace dosier_infrastructure.Curriculum
 
                         var nuevaUnidad = new DocPeaUnidad
                         {
+                            IdUnidad = uIdx,
                             Uuid = Guid.NewGuid().ToString(),
                             IdPea = entity.IdPea,
                             NumeroUnidad = uIdx,
@@ -2520,7 +2487,7 @@ namespace dosier_infrastructure.Curriculum
                             Orden = uIdx,
                             Temas = temasList
                         };
-                        entity.Unidades.Add(nuevaUnidad);
+                        contenido.Unidades.Add(nuevaUnidad);
                         uIdx++;
                     }
                 }
@@ -2528,8 +2495,7 @@ namespace dosier_infrastructure.Curriculum
                 // â”€â”€ 4. SincronizaciÃ³n Relacional: Prerrequisitos Curriculares â”€â”€
                 if (SafeTryGetProperty(root, new[] { "Prerrequisitos", "prerrequisitos" }, out var prProp) && prProp.ValueKind == System.Text.Json.JsonValueKind.Array)
                 {
-                    _context.DocPeaPrerrequisitos.RemoveRange(entity.Prerrequisitos);
-                    entity.Prerrequisitos.Clear();
+                    contenido.Prerrequisitos.Clear();
 
                     int pIdx = 1;
                     foreach (var prEl in prProp.EnumerateArray())
@@ -2544,7 +2510,7 @@ namespace dosier_infrastructure.Curriculum
 
                         if (!string.IsNullOrWhiteSpace(asig))
                         {
-                            entity.Prerrequisitos.Add(new DocPeaPrerequisito
+                            contenido.Prerrequisitos.Add(new DocPeaPrerequisito
                             {
                                 Uuid = Guid.NewGuid().ToString(),
                                 IdPea = entity.IdPea,
@@ -2559,8 +2525,7 @@ namespace dosier_infrastructure.Curriculum
                 // â”€â”€ 5. SincronizaciÃ³n Relacional: Actividades PrÃ¡cticas y Experimentales (APE) â”€â”€
                 if (SafeTryGetProperty(root, new[] { "ActividadesPracticas", "actividades_practicas", "actividadesPracticas" }, out var apProp) && apProp.ValueKind == System.Text.Json.JsonValueKind.Array)
                 {
-                    _context.DocPeaActividadesPracticas.RemoveRange(entity.ActividadesPracticas);
-                    entity.ActividadesPracticas.Clear();
+                    contenido.ActividadesPracticas.Clear();
 
                     int prIdx = 1;
                     foreach (var prEl in apProp.EnumerateArray())
@@ -2607,7 +2572,7 @@ namespace dosier_infrastructure.Curriculum
                                 var numMatches = System.Text.RegularExpressions.Regex.Matches(normalizedRef, @"\d+");
                                 if (numMatches.Count == 1 && int.TryParse(numMatches[0].Value, out int singleUnitNum))
                                 {
-                                    var matchedUnit = entity.Unidades.FirstOrDefault(u => u.NumeroUnidad == singleUnitNum && u.IdUnidad > 0);
+                                    var matchedUnit = contenido.Unidades.FirstOrDefault(u => u.NumeroUnidad == singleUnitNum && u.IdUnidad > 0);
                                     if (matchedUnit != null)
                                     {
                                         resolvedIdUnidad = matchedUnit.IdUnidad;
@@ -2615,7 +2580,7 @@ namespace dosier_infrastructure.Curriculum
                                 }
                             }
 
-                            entity.ActividadesPracticas.Add(new DocPeaActividadPractica
+                            contenido.ActividadesPracticas.Add(new DocPeaActividadPractica
                             {
                                 Uuid = Guid.NewGuid().ToString(),
                                 IdPea = entity.IdPea,
@@ -2634,8 +2599,7 @@ namespace dosier_infrastructure.Curriculum
                 // â”€â”€ 6. SincronizaciÃ³n Relacional: Matriz Oficial de Evaluaciones â”€â”€
                 if (SafeTryGetProperty(root, new[] { "Evaluaciones", "evaluaciones" }, out var evProp) && evProp.ValueKind == System.Text.Json.JsonValueKind.Array)
                 {
-                    _context.DocPeaEvaluaciones.RemoveRange(entity.Evaluaciones);
-                    entity.Evaluaciones.Clear();
+                    contenido.Evaluaciones.Clear();
 
                     int evIdx = 1;
                     foreach (var evEl in evProp.EnumerateArray())
@@ -2654,7 +2618,7 @@ namespace dosier_infrastructure.Curriculum
 
                         if (!string.IsNullOrWhiteSpace(nota))
                         {
-                            entity.Evaluaciones.Add(new DocPeaEvaluacion
+                            contenido.Evaluaciones.Add(new DocPeaEvaluacion
                             {
                                 Uuid = Guid.NewGuid().ToString(),
                                 IdPea = entity.IdPea,
@@ -2668,8 +2632,7 @@ namespace dosier_infrastructure.Curriculum
                 }
 
                 // â”€â”€ 7. SincronizaciÃ³n Relacional: Resultados de Aprendizaje (RDAs Carrera y Asignatura) â”€â”€
-                _context.DocPeaResultadosAprendizaje.RemoveRange(entity.ResultadosAprendizaje);
-                entity.ResultadosAprendizaje.Clear();
+                contenido.ResultadosAprendizaje.Clear();
 
                 // 7.1 RDA de Carrera (Perfil de Egreso)
                 if (SafeTryGetProperty(root, new[] { "RdaCarrera", "rda_carrera", "rdacarrera", "RDA_Carrera" }, out var rdaCarreraProp))
@@ -2677,7 +2640,7 @@ namespace dosier_infrastructure.Curriculum
                     string rdaCarreraVal = SafeParseString(rdaCarreraProp);
                     if (!string.IsNullOrWhiteSpace(rdaCarreraVal))
                     {
-                        entity.ResultadosAprendizaje.Add(new DocPeaResultadoAprendizaje
+                        contenido.ResultadosAprendizaje.Add(new DocPeaResultadoAprendizaje
                         {
                             Uuid = Guid.NewGuid().ToString(),
                             IdPea = entity.IdPea,
@@ -2708,7 +2671,7 @@ namespace dosier_infrastructure.Curriculum
 
                                 if (!string.IsNullOrWhiteSpace(cleanDesc))
                                 {
-                                    entity.ResultadosAprendizaje.Add(new DocPeaResultadoAprendizaje
+                                    contenido.ResultadosAprendizaje.Add(new DocPeaResultadoAprendizaje
                                     {
                                         Uuid = Guid.NewGuid().ToString(),
                                         IdPea = entity.IdPea,
@@ -2741,7 +2704,7 @@ namespace dosier_infrastructure.Curriculum
 
                                 if (!string.IsNullOrWhiteSpace(cleanDesc))
                                 {
-                                    entity.ResultadosAprendizaje.Add(new DocPeaResultadoAprendizaje
+                                    contenido.ResultadosAprendizaje.Add(new DocPeaResultadoAprendizaje
                                     {
                                         Uuid = Guid.NewGuid().ToString(),
                                         IdPea = entity.IdPea,
@@ -2769,7 +2732,7 @@ namespace dosier_infrastructure.Curriculum
 
                             if (!string.IsNullOrWhiteSpace(cleanDesc))
                             {
-                                entity.ResultadosAprendizaje.Add(new DocPeaResultadoAprendizaje
+                                contenido.ResultadosAprendizaje.Add(new DocPeaResultadoAprendizaje
                                 {
                                     Uuid = Guid.NewGuid().ToString(),
                                     IdPea = entity.IdPea,
@@ -2785,8 +2748,7 @@ namespace dosier_infrastructure.Curriculum
                 }
 
                 // â”€â”€ 8. SincronizaciÃ³n Relacional: BibliografÃ­a BÃ¡sica y Complementaria â”€â”€
-                _context.DocPeaBibliografias.RemoveRange(entity.Bibliografias);
-                entity.Bibliografias.Clear();
+                contenido.Bibliografias.Clear();
 
                 bool hasArrayBiblio = SafeTryGetProperty(root, new[] { "Bibliografias", "bibliografias" }, out var bProp) &&
                                       bProp.ValueKind == System.Text.Json.JsonValueKind.Array &&
@@ -2820,7 +2782,7 @@ namespace dosier_infrastructure.Curriculum
                         string finalTitulo = !string.IsNullOrWhiteSpace(titulo) ? titulo : (!string.IsNullOrWhiteSpace(cita) ? cita : "Bibliografía Institucional");
                         string finalCita = !string.IsNullOrWhiteSpace(cita) ? cita : $"{autor} {finalTitulo}".Trim();
 
-                        entity.Bibliografias.Add(new DocPeaBibliografia
+                        contenido.Bibliografias.Add(new DocPeaBibliografia
                         {
                             Uuid = Guid.NewGuid().ToString(),
                             IdPea = entity.IdPea,
@@ -2846,7 +2808,7 @@ namespace dosier_infrastructure.Curriculum
                         {
                             if (!string.IsNullOrWhiteSpace(line))
                             {
-                                entity.Bibliografias.Add(new DocPeaBibliografia
+                                contenido.Bibliografias.Add(new DocPeaBibliografia
                                 {
                                     Uuid = Guid.NewGuid().ToString(),
                                     IdPea = entity.IdPea,
@@ -2869,7 +2831,7 @@ namespace dosier_infrastructure.Curriculum
                         {
                             if (!string.IsNullOrWhiteSpace(line))
                             {
-                                entity.Bibliografias.Add(new DocPeaBibliografia
+                                contenido.Bibliografias.Add(new DocPeaBibliografia
                                 {
                                     Uuid = Guid.NewGuid().ToString(),
                                     IdPea = entity.IdPea,
@@ -2883,6 +2845,7 @@ namespace dosier_infrastructure.Curriculum
                     }
                 }
 
+                entity.EstablecerContenidoEstructurado(contenido);
                 entity.FechaModificacion = System.DateTime.UtcNow;
                 await _context.SaveChangesAsync();
                 return true;

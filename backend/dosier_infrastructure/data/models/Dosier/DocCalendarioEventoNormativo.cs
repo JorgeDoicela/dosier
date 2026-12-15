@@ -1,8 +1,11 @@
+using dosier_domain.Common.MultiSystem;
+
 namespace dosier_infrastructure.data.models;
 
-public partial class DocCalendarioEventoNormativo
+public partial class DocCalendarioEventoNormativo : ISystemScopedEntity
 {
     public int IdEvento { get; set; }
+    public int IdSistema { get; set; } = SistemaIds.Dosier;
     public string Uuid { get; set; } = null!;
     public string Titulo { get; set; } = null!;
     public string? Descripcion { get; set; }

@@ -1,5 +1,8 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using dosier_domain.Common.MultiSystem;
 using dosier_domain.Identity.Entities;
+using dosier_infrastructure.data.Interceptors;
 using dosier_infrastructure.data.models.Cowork;
 
 namespace dosier_infrastructure.data.models;
@@ -62,17 +65,10 @@ public partial class DosierContext : DbContext
     public virtual DbSet<dosier_domain.Curriculum.Entities.DocAutoridadCurricular> DocAutoridadesCurriculares { get; set; }
 
     // --- DOSIER Curricular (Los 4 Documentos Oficiales ISTPET) ---
-    // 1. PEA (Programa de Estudio de la Asignatura)
+    // 1. PEA (Programa de Estudio de la Asignatura; contenido estructurado consolidado en doc_pea.contenidoEstructuradoJson)
     public virtual DbSet<dosier_domain.Curriculum.Entities.DocPea>                  DocPeas                   { get; set; }
-    public virtual DbSet<dosier_domain.Curriculum.Entities.DocPeaUnidad>            DocPeaUnidades            { get; set; }
-    public virtual DbSet<dosier_domain.Curriculum.Entities.DocPeaTema>              DocPeaTemas               { get; set; }
-    public virtual DbSet<dosier_domain.Curriculum.Entities.DocPeaResultadoAprendizaje> DocPeaResultadosAprendizaje { get; set; }
-    public virtual DbSet<dosier_domain.Curriculum.Entities.DocPeaActividadPractica> DocPeaActividadesPracticas { get; set; }
-    public virtual DbSet<dosier_domain.Curriculum.Entities.DocPeaBibliografia>      DocPeaBibliografias       { get; set; }
     public virtual DbSet<dosier_domain.Curriculum.Entities.DocPeaObservacion>       DocPeaObservaciones       { get; set; }
     public virtual DbSet<dosier_domain.Curriculum.Entities.DocPeaTrazabilidad>      DocPeaTrazabilidades      { get; set; }
-    public virtual DbSet<dosier_domain.Curriculum.Entities.DocPeaPrerequisito>       DocPeaPrerrequisitos      { get; set; }
-    public virtual DbSet<dosier_domain.Curriculum.Entities.DocPeaEvaluacion>         DocPeaEvaluaciones        { get; set; }
 
     // ============================================================
     // TABLAS DE SIGAFI (solo lectura recomendada)
@@ -147,10 +143,40 @@ public partial class DosierContext : DbContext
     public virtual DbSet<PdTerminoCondicion>          PdTerminosCondiciones          { get; set; }
     public virtual DbSet<PdAceptacionUsuario>         PdAceptacionesUsuarios         { get; set; }
 
+    private static readonly SystemScopeSaveChangesInterceptor _systemScopeInterceptor =
+        new(() => SistemaIds.Dosier);
+
+    private static int CurrentSistemaId => SistemaIds.Dosier;
+
+    public async Task<int> ResolveSystemIdFromDatabaseAsync(CancellationToken cancellationToken = default)
+    {
+        var conn = Database.GetDbConnection();
+        var shouldClose = conn.State != System.Data.ConnectionState.Open;
+        if (shouldClose) await conn.OpenAsync(cancellationToken);
+        try
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT idSistema FROM rbac_sistema WHERE LOWER(codigo) = 'dosier' LIMIT 1";
+            var scalar = await cmd.ExecuteScalarAsync(cancellationToken);
+            if (scalar is not null && scalar != DBNull.Value)
+            {
+                var resolvedId = Convert.ToInt32(scalar);
+                SistemaIds.ConfigureDosier(resolvedId);
+            }
+        }
+        finally
+        {
+            if (shouldClose && conn.State == System.Data.ConnectionState.Open)
+                await conn.CloseAsync();
+        }
+        return SistemaIds.Dosier;
+    }
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         // La conexión se inyecta desde Program.cs vía AddDbContext<DosierContext>
         // No se configura aquí para evitar credenciales en el código fuente
+        optionsBuilder.AddInterceptors(_systemScopeInterceptor);
         optionsBuilder.ConfigureWarnings(warnings => 
             warnings.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning));
     }
@@ -165,6 +191,28 @@ public partial class DosierContext : DbContext
         OnModelCreatingDosier(modelBuilder);
 
         OnModelCreatingPartial(modelBuilder);
+
+        // Filtro global automático por id_sistema (parametrizado dinámicamente) para entidades compartidas (doc_*)
+        ApplySystemScopeQueryFilters(modelBuilder);
+    }
+
+    private static void ApplySystemScopeQueryFilters(ModelBuilder modelBuilder)
+    {
+        var currentSistemaProp = typeof(DosierContext).GetProperty(
+            nameof(CurrentSistemaId),
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var currentSistemaExpr = Expression.Property(null, currentSistemaProp);
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+        {
+            if (entityType.BaseType is null && typeof(ISystemScopedEntity).IsAssignableFrom(entityType.ClrType))
+            {
+                var parameter = Expression.Parameter(entityType.ClrType, "e");
+                var property = Expression.Property(parameter, nameof(ISystemScopedEntity.IdSistema));
+                var body = Expression.Equal(property, currentSistemaExpr);
+                var lambda = Expression.Lambda(body, parameter);
+                modelBuilder.Entity(entityType.ClrType).HasQueryFilter(lambda);
+            }
+        }
     }
 
     partial void OnModelCreatingSigafi(ModelBuilder modelBuilder);

@@ -419,7 +419,10 @@ namespace dosier_tests.Curriculum
                 HorasPracticoExperimental = 32,
                 HorasAutonomo = 64,
                 Estado = "Borrador",
-                Activo = true,
+                Activo = true
+            };
+            pea1.EstablecerContenidoEstructurado(new PeaContenidoEstructurado
+            {
                 Unidades = new List<DocPeaUnidad>
                 {
                     new DocPeaUnidad
@@ -433,7 +436,7 @@ namespace dosier_tests.Curriculum
                         }
                     }
                 }
-            };
+            });
             context.DocPeas.Add(pea1);
             await context.SaveChangesAsync();
 
@@ -457,7 +460,10 @@ namespace dosier_tests.Curriculum
                 HorasPracticoExperimental = 32,
                 HorasAutonomo = 64,
                 Estado = "Borrador",
-                Activo = true,
+                Activo = true
+            };
+            pea2.EstablecerContenidoEstructurado(new PeaContenidoEstructurado
+            {
                 Unidades = new List<DocPeaUnidad>
                 {
                     new DocPeaUnidad
@@ -471,7 +477,7 @@ namespace dosier_tests.Curriculum
                         }
                     }
                 }
-            };
+            });
             context.DocPeas.Add(pea2);
             await context.SaveChangesAsync();
 
@@ -515,7 +521,10 @@ namespace dosier_tests.Curriculum
                 HorasPracticoExperimental = 32,
                 HorasAutonomo = 64,
                 Estado = "Borrador",
-                Activo = true,
+                Activo = true
+            };
+            pea.EstablecerContenidoEstructurado(new PeaContenidoEstructurado
+            {
                 Prerrequisitos = new List<DocPeaPrerequisito>
                 {
                     new DocPeaPrerequisito
@@ -536,7 +545,7 @@ namespace dosier_tests.Curriculum
                         Orden = 1
                     }
                 }
-            };
+            });
             context.DocPeas.Add(pea);
             await context.SaveChangesAsync();
 

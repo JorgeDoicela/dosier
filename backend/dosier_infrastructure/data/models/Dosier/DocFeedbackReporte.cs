@@ -1,4 +1,5 @@
 using System;
+using dosier_domain.Common.MultiSystem;
 
 namespace dosier_infrastructure.data.models;
 
@@ -6,9 +7,10 @@ namespace dosier_infrastructure.data.models;
 /// [SISTEMA] Reportes de incidencias, errores y sugerencias de los usuarios institucionales
 /// Mapea la tabla doc_feedback_reportes
 /// </summary>
-public partial class DocFeedbackReporte
+public partial class DocFeedbackReporte : ISystemScopedEntity
 {
     public int IdFeedback { get; set; }
+    public int IdSistema { get; set; } = SistemaIds.Dosier;
     public string Uuid { get; set; } = Guid.NewGuid().ToString();
     public int? IdUsuario { get; set; }
     public string? Cedula { get; set; }
