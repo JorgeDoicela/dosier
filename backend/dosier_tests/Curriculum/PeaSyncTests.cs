@@ -13,6 +13,7 @@ using dosier_infrastructure.Signatures;
 using dosier_infrastructure.Signatures.Subservices;
 using dosier_application.Common;
 using dosier_application.Academico;
+using dosier_application.Curriculum.Dtos;
 using dosier_application.Curriculum.Interfaces;
 using dosier_application.Security;
 using dosier_infrastructure.Security;
@@ -174,6 +175,150 @@ namespace dosier_tests.Curriculum
             Assert.Single(contenido.Bibliografias);
             Assert.Equal("Basica", contenido.Bibliografias.First().TipoBibliografia);
             Assert.Equal("Le Guide Culinaire", contenido.Bibliografias.First().TituloLibro);
+        }
+
+        [Fact]
+        public async Task GuardarPeaAsync_DebePersistirYReconstruirContenidoEstructuradoCompleto()
+        {
+            // Arrange
+            using var context = CreateInMemoryContext(Guid.NewGuid().ToString());
+            var service = CreatePeaService(context);
+
+            var dto = new PeaDto
+            {
+                IdExpediente = 1,
+                IdCarrera = 19,
+                IdAsignatura = 101,
+                IdPeriodo = "ABR2026",
+                IdDocenteElaborador = "1720000001",
+                Modalidad = "Presencial",
+                UnidadOrganizacion = "BASICA",
+                SemestreNivel = "PRIMERO",
+                TotalHorasAsignatura = 144,
+                Creditos = 3,
+                HorasContactoDocente = 48,
+                HorasPracticoExperimental = 48,
+                HorasAutonomo = 48,
+                ObjetivoAsignatura = "Dominar los fundamentos de programación estructurada.",
+                MetodologiaEnsenanza = "Aprendizaje basado en problemas",
+                RecursosDidacticos = "Laboratorio de cómputo",
+                EvaluacionAprendizaje = "Evaluación continua sobre 10",
+                Unidades = new List<PeaUnidadDto>
+                {
+                    new()
+                    {
+                        NumeroUnidad = 1,
+                        NombreUnidad = "Fundamentos de Algoritmos",
+                        TotalHorasUnidad = 48,
+                        HorasDocencia = 16,
+                        HorasPracticoExp = 16,
+                        HorasAutonomo = 16,
+                        Orden = 1,
+                        Temas = new List<PeaTemaDto>
+                        {
+                            new()
+                            {
+                                NumeroTema = 1,
+                                TituloTema = "Estructuras de control",
+                                DescripcionSubtemas = "Condicionales y bucles",
+                                Orden = 1
+                            }
+                        }
+                    }
+                },
+                ResultadosAprendizaje = new List<PeaResultadoAprendizajeDto>
+                {
+                    new()
+                    {
+                        IdResultadoPerfil = 1,
+                        TipoRda = "Asignatura",
+                        CodigoRda = "RDA-1",
+                        Descripcion = "Diseña algoritmos estructurados.",
+                        NivelDesarrollo = "Alto",
+                        Orden = 1
+                    }
+                },
+                ActividadesPracticas = new List<PeaActividadPracticaDto>
+                {
+                    new()
+                    {
+                        IdUnidad = 1,
+                        UnidadesReferencia = "Unidad 1 - Referencia sumamente extensa que supera cincuenta caracteres exactos",
+                        NumeroPractica = 1,
+                        NombrePractica = "Laboratorio de algoritmos",
+                        Caracterizacion = "Taller práctico",
+                        DuracionHoras = 8,
+                        Orden = 1
+                    },
+                    new()
+                    {
+                        IdUnidad = 1,
+                        UnidadesReferencia = "   ",
+                        NumeroPractica = 2,
+                        NombrePractica = "Taller de depuración",
+                        Caracterizacion = "Práctica guiada",
+                        DuracionHoras = 4,
+                        Orden = 2
+                    }
+                },
+                Bibliografias = new List<PeaBibliografiaDto>
+                {
+                    new()
+                    {
+                        TipoBibliografia = "Basica",
+                        Autor = "Joyanes Aguilar, Luis",
+                        Anio = 2020,
+                        TituloLibro = "Fundamentos de Programación",
+                        EditorialCiudad = "McGraw-Hill",
+                        Isbn = "978-8448161118",
+                        UrlRecurso = "https://biblioteca.istpet.edu.ec/libro/1",
+                        CitaCompletaApa = "Joyanes Aguilar, L. (2020). Fundamentos de Programación.",
+                        Orden = 1
+                    }
+                },
+                Prerrequisitos = new List<PeaPrerrequisitoDto>
+                {
+                    new()
+                    {
+                        IdAsignaturaOrigen = 50,
+                        CodigoAsignatura = "MAT-101",
+                        NombreAsignatura = "Matemática Discreta",
+                        Observacion = "Aprobada",
+                        Orden = 1
+                    }
+                },
+                Evaluaciones = new List<PeaEvaluacionDto>
+                {
+                    new()
+                    {
+                        Denominacion = "Examen Parcial",
+                        TipoEvaluacion = "Escrita",
+                        CalificacionMaxima = 10m,
+                        Orden = 1
+                    }
+                }
+            };
+
+            // Act - Creación
+            var creado = await service.GuardarPeaAsync(dto, "1720000001");
+
+            // Assert - Creación y serialización JSON estructurada
+            Assert.True(creado.IdPea > 0);
+            Assert.Single(creado.Unidades);
+            Assert.Single(creado.Unidades[0].Temas);
+            Assert.Single(creado.ResultadosAprendizaje);
+            Assert.Equal(2, creado.ActividadesPracticas.Count);
+            Assert.Equal(50, creado.ActividadesPracticas[0].UnidadesReferencia!.Length);
+            Assert.Null(creado.ActividadesPracticas[1].UnidadesReferencia);
+            Assert.Single(creado.Bibliografias);
+            Assert.Single(creado.Prerrequisitos);
+            Assert.Single(creado.Evaluaciones);
+
+            // Act - Actualización existente
+            creado.ObjetivoAsignatura = "Objetivo actualizado para segundo ciclo.";
+            var actualizado = await service.GuardarPeaAsync(creado, "1720000001");
+            Assert.Equal("Objetivo actualizado para segundo ciclo.", actualizado.ObjetivoAsignatura);
+            Assert.Single(actualizado.Unidades);
         }
 
         [Fact]
