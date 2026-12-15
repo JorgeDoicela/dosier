@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '../../components/Common/PageHeader';
 import { GeistSelect } from '../../components/Common/GeistSelect';
+import { ScopeDocumentsPanel } from './components/ScopeDocumentsPanel';
 import { PeriodoSelect } from '../../components/Common/PeriodoSelect';
 import { useNotifications } from '../../api/NotificationsContext';
 import { useAuth } from '../../api/AuthContext';
@@ -79,8 +80,9 @@ export const MisAsignaturasPage: React.FC = () => {
 
     const [searchParams, setSearchParams] = useSearchParams();
     const tabParam = searchParams.get('tab');
-    const [vistaActiva, setVistaActiva] = useState<'mis_asignaturas' | 'aprobados' | 'otros_docentes'>(() => {
+    const [vistaActiva, setVistaActiva] = useState<'mis_asignaturas' | 'aprobados' | 'gestion_docente' | 'otros_docentes'>(() => {
         if (tabParam === 'otros-docentes' || tabParam === 'otros_docentes') return 'otros_docentes';
+        if (tabParam === 'gestion-docente' || tabParam === 'gestion_docente') return 'gestion_docente';
         if (tabParam === 'aprobados') return 'aprobados';
         return 'mis_asignaturas';
     });
@@ -90,6 +92,8 @@ export const MisAsignaturasPage: React.FC = () => {
         const tab = searchParams.get('tab');
         if (tab === 'otros-docentes' || tab === 'otros_docentes') {
             setVistaActiva('otros_docentes');
+        } else if (tab === 'gestion-docente' || tab === 'gestion_docente') {
+            setVistaActiva('gestion_docente');
         } else if (tab === 'aprobados') {
             setVistaActiva('aprobados');
         } else if (tab === 'mis-asignaturas' || tab === 'mis_asignaturas' || !tab) {
@@ -97,7 +101,7 @@ export const MisAsignaturasPage: React.FC = () => {
         }
     }, [searchParams]);
 
-    const handleTabChange = useCallback((nuevaVista: 'mis_asignaturas' | 'aprobados' | 'otros_docentes') => {
+    const handleTabChange = useCallback((nuevaVista: 'mis_asignaturas' | 'aprobados' | 'gestion_docente' | 'otros_docentes') => {
         setVistaActiva(nuevaVista);
         if (nuevaVista !== 'otros_docentes') {
             setFilterDocente('todos');
@@ -105,6 +109,8 @@ export const MisAsignaturasPage: React.FC = () => {
         const newParams = new URLSearchParams(searchParams);
         if (nuevaVista === 'otros_docentes') {
             newParams.set('tab', 'otros-docentes');
+        } else if (nuevaVista === 'gestion_docente') {
+            newParams.set('tab', 'gestion-docente');
         } else if (nuevaVista === 'aprobados') {
             newParams.set('tab', 'aprobados');
         } else {
@@ -692,8 +698,8 @@ export const MisAsignaturasPage: React.FC = () => {
         <div className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
             {/* Cabecera Principal con Selector de Período Oficial y Botón de Alternancia */}
             <PageHeader
-                title="Mis Instrumentos Curriculares - PEA"
-                description="Gestión microcurricular y formulación de Programas de Estudio de la Asignatura según distributivo oficial SIGAFI."
+                title="Portafolio Docente"
+                description="Gestión microcurricular, expediente de asignaturas e instrumentos oficiales del período lectivo."
             >
                 <div className="flex items-center gap-3 w-full sm:w-auto">
                     <div className="w-72 sm:w-80">
@@ -745,6 +751,17 @@ export const MisAsignaturasPage: React.FC = () => {
                     </button>
                     <button
                         type="button"
+                        onClick={() => handleTabChange('gestion_docente')}
+                        className={`py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap flex items-center gap-2 ${
+                            vistaActiva === 'gestion_docente'
+                                ? 'border-[#0070f3] text-[#0070f3] dark:border-blue-400 dark:text-blue-400'
+                                : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+                        }`}
+                    >
+                        <span>Gestión Docente</span>
+                    </button>
+                    <button
+                        type="button"
                         onClick={() => handleTabChange('otros_docentes')}
                         className={`py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap flex items-center gap-2 ${
                             vistaActiva === 'otros_docentes'
@@ -773,6 +790,14 @@ export const MisAsignaturasPage: React.FC = () => {
                 </div>
             )}
 
+            {vistaActiva === 'gestion_docente' ? (
+                <ScopeDocumentsPanel
+                    scopeType="DOCENTE"
+                    idPeriodo={selectedPeriodo}
+                    title="Documentos de Gestión Docente"
+                />
+            ) : (
+            <>
             {/* Barra de Búsqueda y Filtros de Estado */}
             <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 pt-2">
                 <div className="relative flex-1">
@@ -1164,6 +1189,8 @@ export const MisAsignaturasPage: React.FC = () => {
                         })}
                     </div>
                 )
+            )}
+            </>
             )}
             {/* Modal central explicativo de solicitud de colaboración */}
             <SolicitarColaboracionModal

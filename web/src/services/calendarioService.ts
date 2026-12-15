@@ -36,9 +36,6 @@ export interface EventoCalendario {
     nombre_carrera?: string | null;
     nombre_docente?: string | null;
     puede_gestionar?: boolean;
-    // Notas Rápidas — campos extendidos
-    nota_detalle?: string | null;
-    orden_bandeja?: number | null;
 }
 
 export interface EventoPayload {
@@ -59,9 +56,6 @@ export interface EventoPayload {
     es_privado: boolean;
     prioridad: string;
     estado: string;
-    // Notas Rápidas — campos extendidos
-    nota_detalle?: string | null;
-    orden_bandeja?: number | null;
     id_carrera?: number | null;
 }
 
@@ -95,9 +89,6 @@ export const getEventosRango = (desde: string, hasta: string): Promise<EventoCal
     api.get('/calendario/eventos', {
         params: { desde, hasta }
     }).then(r => r.data || []);
-
-export const getStickyNotes = (): Promise<EventoCalendario[]> =>
-    api.get('/calendario/usuario/notas').then(r => r.data || []);
 
 export const createEvento = (payload: EventoPayload): Promise<EventoCalendario> =>
     api.post('/calendario/usuario/eventos', payload).then(r => r.data);
@@ -140,12 +131,6 @@ export const updateNormativo = (uuid: string, payload: {
 
 export const deleteNormativo = (uuid: string): Promise<void> =>
     api.delete(`/calendario/normativos/${uuid}`).then(() => undefined);
-
-export const devolverAInbox = (uuid: string): Promise<void> =>
-    api.patch(`/calendario/usuario/eventos/${uuid}/inbox`).then(() => undefined);
-
-export const reordenarBandeja = (items: { uuid: string; orden: number }[]): Promise<void> =>
-    api.patch('/calendario/usuario/notas/reordenar', items).then(() => undefined);
 
 // ─────────────────────────────────────────────────────────────
 //  Helpers de UI
@@ -200,8 +185,6 @@ export const buildPayload = (fields: {
     alertaDias: number | '';
     recurrenciaAnual: boolean;
     urlAccion?: string | null;
-    notaDetalle?: string | null;
-    ordenBandeja?: number | null;
     rolesVisibles?: string | null;
     idCarrera?: number | null;
 }): EventoPayload => ({
@@ -222,8 +205,6 @@ export const buildPayload = (fields: {
     es_privado: fields.esPrivado,
     prioridad: fields.prioridad,
     estado: fields.estado,
-    nota_detalle: fields.notaDetalle ?? null,
-    orden_bandeja: fields.ordenBandeja ?? null,
     id_carrera: fields.idCarrera ?? null,
 });
 

@@ -733,9 +733,7 @@ public class CalendarioService : ICalendarioService
             EsPrivado = dto.EsPrivado,
             Prioridad = dto.Prioridad,
             Estado = dto.Estado,
-            CreadoPor = idUsuarioAdmin,
-            NotaDetalle = dto.NotaDetalle,
-            OrdenBandeja = dto.OrdenBandeja
+            CreadoPor = idUsuarioAdmin
         };
         _context.Set<DocCalendarioEventoNormativo>().Add(entity);
         await _context.SaveChangesAsync();
@@ -766,8 +764,6 @@ public class CalendarioService : ICalendarioService
         entity.EsPrivado = dto.EsPrivado;
         entity.Prioridad = dto.Prioridad;
         entity.Estado = dto.Estado;
-        entity.NotaDetalle = dto.NotaDetalle;
-        entity.OrdenBandeja = dto.OrdenBandeja;
 
         await _context.SaveChangesAsync();
         return true;
@@ -898,49 +894,6 @@ public class CalendarioService : ICalendarioService
         _logger.LogInformation("[Calendario] Alertas diarias procesadas.");
     }
 
-    public async Task<IEnumerable<EventoNormativoDto>> GetStickyNotesAsync(int idUsuario)
-    {
-        return await _context.Set<DocCalendarioEventoNormativo>()
-            .Where(e => e.CreadoPor == idUsuario && e.FechaInicio == null && e.Activo)
-            .OrderBy(e => e.OrdenBandeja == null ? 1 : 0)
-            .ThenBy(e => e.OrdenBandeja)
-            .ThenByDescending(e => e.FechaRegistro)
-            .Select(e => ToDto(e))
-            .ToListAsync();
-    }
-
-    public async Task<bool> DevolverAInboxAsync(string uuid, int idUsuario)
-    {
-        var entity = await _context.Set<DocCalendarioEventoNormativo>()
-            .FirstOrDefaultAsync(e => e.Uuid == uuid && e.CreadoPor == idUsuario && e.EsPrivado);
-        if (entity == null) return false;
-
-        entity.FechaInicio = null;
-        entity.FechaFin = null;
-        entity.Estado = "Inbox";
-        entity.OrdenBandeja = null;
-
-        await _context.SaveChangesAsync();
-        return true;
-    }
-
-    public async Task ReordenarBandejaAsync(IEnumerable<ReordenarBandejaItem> items, int idUsuario)
-    {
-        var uuids = items.Select(i => i.Uuid).ToList();
-        var entities = await _context.Set<DocCalendarioEventoNormativo>()
-            .Where(e => uuids.Contains(e.Uuid) && e.CreadoPor == idUsuario && e.FechaInicio == null)
-            .ToListAsync();
-
-        foreach (var item in items)
-        {
-            var entity = entities.FirstOrDefault(e => e.Uuid == item.Uuid);
-            if (entity != null)
-                entity.OrdenBandeja = item.Orden;
-        }
-
-        await _context.SaveChangesAsync();
-    }
-
     public async Task<int?> ResolveUserIdBySigafiAsync(string idSigafi)
     {
         var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.IdSigafi == idSigafi);
@@ -963,19 +916,15 @@ public class CalendarioService : ICalendarioService
             : (dto.FechaFin.HasValue && dto.FechaFin.Value < dto.FechaInicio.Value
                 ? dto.FechaInicio
                 : dto.FechaFin);
-        var estado = !dto.FechaInicio.HasValue
-            ? "Inbox"
-            : (string.IsNullOrWhiteSpace(dto.Estado) || string.Equals(dto.Estado, "Inbox", StringComparison.OrdinalIgnoreCase)
-                ? "Pendiente"
-                : dto.Estado);
-        var idCarrera = !dto.FechaInicio.HasValue ? null : dto.IdCarrera;
-        return dto with { FechaFin = fechaFin, Estado = estado, IdCarrera = idCarrera };
+        var estado = string.IsNullOrWhiteSpace(dto.Estado)
+            ? "Pendiente"
+            : dto.Estado;
+        return dto with { FechaFin = fechaFin, Estado = estado };
     }
 
     private static bool CanPublishWithScope(EventoNormativoDto dto, UserCalendarScope scope)
     {
-        // Notas rápidas sin fecha (bandeja Inbox) permitidas como borrador de trabajo
-        if (!dto.FechaInicio.HasValue) return true;
+        if (!dto.FechaInicio.HasValue) return false;
 
         bool isAutoridadSuperior = scope.IsAdmin || scope.IsVicerrector || scope.IsCoordAcad;
         bool canCreateCoordinacion = scope.IsCoordCarrera || isAutoridadSuperior;
@@ -1072,6 +1021,6 @@ public class CalendarioService : ICalendarioService
         e.RolesVisibles, e.ModuloOrigen, e.UrlAccion,
         e.ColorHex, e.AlertaDias, e.Activo,
         e.EsPrivado, e.Prioridad, e.Estado,
-        e.NotaDetalle, e.OrdenBandeja, e.IdCarrera
+        e.IdCarrera
     );
 }

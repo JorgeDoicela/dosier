@@ -164,7 +164,6 @@ Todos los componentes reutilizables implementan estrictamente la regla de **fond
 | **`CommandPalette`** | `CommandPalette.tsx` | Paleta de comandos rápidos (`Ctrl + K` / `Cmd + K`) para navegación inmediata a asignaturas y configuraciones. |
 | **`MemberSearchSelector`** | `MemberSearchSelector.tsx` | Buscador predictivo de co-docentes y revisores institucionales con navegación por teclado. |
 | **`TimedSuccessModal`** | `TimedSuccessModal.tsx` | Modal con temporizador visual opaco para confirmar operaciones exitosas. |
-| **`StickyNotesFloatingButton`** | `StickyNotesFloatingButton.tsx` | Botón flotante para captura rápida de anotaciones docentes de cátedra. |
 | **`ProximosEventosWidget`** | `ProximosEventosWidget.tsx` | Widget de escritorio para visualizar plazos perentorios del cronograma académico. |
 | **`FullscreenLoader`** | `FullscreenLoader.tsx` | Pantalla de carga sobria utilizada como fallback universal de `Suspense`. |
 | **`BentoGrid`** | `BentoGrid.tsx` | Cuadrícula modular para distribución uniforme de indicadores y catálogos. |

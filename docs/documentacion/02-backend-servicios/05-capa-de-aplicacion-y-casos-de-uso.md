@@ -224,5 +224,5 @@ Implementa el marco jurídico de la Ley de Comercio Electrónico y Firmas Digita
 * **`INotificationService` & `INotificationDriver`:** Despacho de alertas a nivel de usuario individual (`NotifyUserAsync`) o roles institucionales (`NotifyByRoleCodesAsync`), integrando WebSockets en tiempo real y soporte para notificaciones WebPush (VAPID).
 * **`IEmailEngineService`:** Motor de correos transaccionales con motor de plantillas HTML, soporte para adjuntos y registro de entrega en bitácora histórica.
 * **`IFeedbackService`:** Mesa de ayuda y seguimiento de incidencias técnicas del sistema (creación, seguimiento y mensajes entre usuario y administradores).
-* **`ICalendarioService`:** Administración del cronograma institucional, tablero Kanban de tareas curriculares, notas rápidas (Inbox) y despachador de alertas preventivas por correo electrónico.
+* **`ICalendarioService`:** Administración del cronograma institucional, tablero Kanban de tareas curriculares y despachador de alertas preventivas por correo electrónico.
 * **`ICatalogsService`, `IReportsService`:** Gestión desacoplada de catálogos generales y consolidación de reportes analíticos para acreditación CACES.

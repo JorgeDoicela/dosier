@@ -263,10 +263,15 @@ foreach (var type in providerTypes)
 builder.Services.AddScoped<IDocumentTemplateRepository, DocumentTemplateRepository>();
 builder.Services.AddScoped<IDocumentAuditRepository, DocumentAuditRepository>();
 builder.Services.AddScoped<Dosier.Application.Common.Documents.IDocumentInstanceService, Dosier.Infrastructure.Common.Documents.DocumentInstanceService>();
+builder.Services.AddScoped<Dosier.Application.Common.Documents.IDocumentAccessPolicy, Dosier.Infrastructure.Common.Documents.DocumentAccessPolicy>();
+builder.Services.AddScoped<Dosier.Application.Common.Documents.IDocumentWorkflowService, Dosier.Infrastructure.Common.Documents.DocumentWorkflowService>();
+builder.Services.AddScoped<Dosier.Application.Common.Documents.IDocumentPortfolioService, Dosier.Infrastructure.Common.Documents.DocumentPortfolioService>();
+builder.Services.AddScoped<Dosier.Application.Common.Documents.IDocumentValidator, Dosier.Infrastructure.Common.Documents.Validators.PeaCacesValidator>();
 builder.Services.AddScoped<Dosier.Application.Common.Documents.IDocumentVerificationService, Dosier.Infrastructure.Common.Documents.DocumentVerificationService>();
 builder.Services.AddScoped<Dosier.Application.Common.Documents.IDocumentTemplateAdminService, Dosier.Infrastructure.Common.Documents.DocumentTemplateAdminService>();
 builder.Services.AddScoped<IDocumentDataOrchestrator, DocumentDataOrchestrator>();
 builder.Services.AddScoped<IDocumentDataProvider, Dosier.Infrastructure.Common.Documents.Providers.PeaDocumentDataProvider>();
+builder.Services.AddScoped<IDocumentDataProvider, Dosier.Infrastructure.Common.Documents.Providers.ExpedienteDocumentDataProvider>();
 builder.Services.AddSingleton<Dosier.Infrastructure.Common.Storage.IFileStorageService, Dosier.Infrastructure.Common.Storage.LocalFileStorageService>();
 // ─────────────────────────────────────────────────────────────────────────────
 

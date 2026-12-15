@@ -22,7 +22,7 @@ El proyecto `backend/dosier_tests/` alberga **80 pruebas automatizadas** organiz
 backend/dosier_tests/
 ├── Academico/       # Frontera institucional y resolución de períodos SIGAFI
 │   └── PeriodoInstitucionalResolverTests.cs
-├── Calendario/      # Planificación académica, alertas y notas rápidas
+├── Calendario/      # Planificación académica y alertas
 │   └── CalendarioServiceTests.cs
 ├── Controllers/     # Controladores REST institucionales
 │   ├── CatalogsControllerTests.cs
@@ -124,7 +124,6 @@ Verifica la transformación semántica de excepciones de dominio en respuestas J
 
 #### `CalendarioServiceTests.cs`
 * Valida el filtrado de eventos según la visibilidad asignada a roles institucionales (`DOSIER_DOCENTE`, `DOSIER_COORD_CARRERA`, `DOSIER_VICERRECTOR`).
-* Comprueba el ordenamiento y persistencia en lote de las notas rápidas no programadas en la bandeja *Inbox* del tablero Kanban.
 * Valida la rutina de cálculo de fechas de alerta para el despacho preventivo de correos electrónicos ante plazos CACES inminentes.
 
 ---

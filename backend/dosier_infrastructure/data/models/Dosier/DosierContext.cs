@@ -42,7 +42,12 @@ public partial class DosierContext : DbContext
 
     // --- DOSIER Document Engine (Persistence & Audit) ---
     public virtual DbSet<Dosier.Domain.Common.Documents.DocumentTemplate> DocumentTemplates { get; set; }
+    public virtual DbSet<Dosier.Domain.Common.Documents.DocDocumentTemplateVersion> DocDocumentTemplateVersions { get; set; }
     public virtual DbSet<Dosier.Domain.Common.Documents.DocumentInstance> DocumentInstances { get; set; }
+    public virtual DbSet<Dosier.Domain.Common.Documents.DocDocumentoObservacion> DocDocumentoObservaciones { get; set; }
+    public virtual DbSet<Dosier.Domain.Common.Documents.DocDocumentoTrazabilidad> DocDocumentoTrazabilidades { get; set; }
+    public virtual DbSet<Dosier.Domain.Common.Documents.DocDocumentoRelacion> DocDocumentoRelaciones { get; set; }
+    public virtual DbSet<Dosier.Domain.Common.Documents.DocDocumentoColaborador> DocDocumentoColaboradores { get; set; }
     public virtual DbSet<Dosier.Domain.Common.Documents.DocumentAuditEntry> DocumentAuditEntries { get; set; }
 
     // --- DOSIER Firma (Módulo de Firma Digital Institucional) ---

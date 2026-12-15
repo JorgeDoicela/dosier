@@ -130,7 +130,6 @@ Todos los componentes reutilizables implementan estrictamente la regla de **fond
 * **`FullscreenLoader.tsx`:** Pantalla de carga sobria utilizada como fallback universal de `Suspense`.
 * **`PageHeader.tsx`:** Cabecera estandarizada para páginas internas con título, descripción y botones de acción principal.
 * **`ProximosEventosWidget.tsx`:** Widget de agenda curricular con fechas límite próximas.
-* **`StickyNotesFloatingButton.tsx`:** Botón flotante para anotaciones personales y recordatorios rápidos del docente.
 * **`TimedSuccessModal.tsx`:** Modal temporal opaco de confirmación con cierre automático tras completar una operación crítica.
 * **`UnderDevelopment.tsx`:** Vista de marcador de posición para módulos en fase de homologación normativa.
 

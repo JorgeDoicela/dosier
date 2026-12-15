@@ -13,6 +13,8 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using System.Buffers.Binary;
+using System.Security.Claims;
+using Dosier.Application.Common.Documents;
 using dosier_application.Curriculum.Interfaces;
 using dosier_infrastructure.data.models;
 using dosier_infrastructure.data.models.Cowork;
@@ -26,15 +28,18 @@ namespace dosier_infrastructure.Collaboration
         private readonly ILogger<CollaborationHub> _logger;
         private readonly DosierContext _db;
         private readonly IAutoridadCurricularResolver? _autoridadResolver;
+        private readonly IDocumentAccessPolicy? _accessPolicy;
 
         public CollaborationHub(
             ILogger<CollaborationHub> logger,
             DosierContext db,
-            IAutoridadCurricularResolver? autoridadResolver = null)
+            IAutoridadCurricularResolver? autoridadResolver = null,
+            IDocumentAccessPolicy? accessPolicy = null)
         {
             _logger = logger;
             _db = db;
             _autoridadResolver = autoridadResolver;
+            _accessPolicy = accessPolicy;
         }
 
         public async Task<HandshakeResponse> JoinDocument(string documentId, string userName, string userUuid, string userRole)
@@ -147,11 +152,35 @@ namespace dosier_infrastructure.Collaboration
                 .AsNoTracking()
                 .FirstOrDefaultAsync(i => i.Uuid == instanceUuid);
 
+            DocumentAccessRole? resolvedAccessRole = null;
+            if (instanceToCheck != null && _accessPolicy != null)
+            {
+                var claimRoles = Context.User?.FindAll(ClaimTypes.Role).Select(c => c.Value)
+                    .Union(Context.User?.FindAll("roles").Select(c => c.Value) ?? Enumerable.Empty<string>())
+                    .Distinct()
+                    .ToList() ?? new List<string>();
+
+                resolvedAccessRole = await _accessPolicy.ResolveAccessRoleAsync(
+                    instanceToCheck.Uuid,
+                    user.IdUsuario,
+                    user.IdSigafi,
+                    claimRoles);
+
+                if (resolvedAccessRole == DocumentAccessRole.SinAcceso)
+                {
+                    _logger.LogWarning("[HUB] Access Denied: User {User} no tiene autorización para la instancia {InstanceUuid} ({Template})",
+                        username, instanceToCheck.Uuid, instanceToCheck.TemplateCode);
+                    throw new HubException("No tienes permisos autorizados para ingresar a la sesión colaborativa de este documento.");
+                }
+            }
+
             string? peaUuid = instanceToCheck?.EntityUuid ?? instanceUuid;
 
-            var pea = await _db.Set<dosier_domain.Curriculum.Entities.DocPea>()
-                .AsNoTracking()
-                .FirstOrDefaultAsync(p => p.Uuid == peaUuid);
+            var pea = resolvedAccessRole == null
+                ? await _db.Set<dosier_domain.Curriculum.Entities.DocPea>()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(p => p.Uuid == peaUuid)
+                : null;
 
             if (pea != null)
             {
@@ -184,21 +213,21 @@ namespace dosier_infrastructure.Collaboration
             }
 
             // 2. Seguridad: Verificar si el documento ya está finalizado/firmado o es Doble Ciego
-            var instance = await _db.DocumentInstances
-                .AsNoTracking()
-                .FirstOrDefaultAsync(i => i.Uuid == instanceUuid);
+            var instance = instanceToCheck;
 
             bool isBlindMode = false;
             bool isReadOnly = instance != null && (int)instance.State >= 3;
             bool isOversightObserver = false;
 
-            if (isCurricularAuthority && pea != null && pea.IdDocenteElaborador != user.IdSigafi)
+            if (resolvedAccessRole == DocumentAccessRole.Revisor ||
+                (isCurricularAuthority && pea != null && pea.IdDocenteElaborador != user.IdSigafi))
             {
                 isOversightObserver = true;
                 userName = $"{userName} (Revisión)";
                 userRole = "Revisor";
             }
-            else if (pea != null && pea.IdDocenteElaborador != user.IdSigafi)
+            else if (resolvedAccessRole == DocumentAccessRole.Colaborador ||
+                     (pea != null && pea.IdDocenteElaborador != user.IdSigafi))
             {
                 userName = $"{userName} (Colaborador)";
                 userRole = "Docente Colaborador";

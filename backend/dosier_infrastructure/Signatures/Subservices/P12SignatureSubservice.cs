@@ -172,10 +172,7 @@ public class P12SignatureSubservice : IP12SignatureSubservice
             // 8. Guardar PDF firmado
             pdfPath = await SaveSignedPdfAsync(signedPdfBytes, documentoUuid, firmaCode);
 
-            // 9. Actualizar DocumentInstance
-            instancia.Finalize(pdfPath, docHash, firmaCode);
-
-            // 10. Registrar en doc_documentos_firmas
+            // 9. Registrar en doc_documentos_firmas antes de evaluar completitud de firmas requeridas
             var snapshotJson = JsonSerializer.Serialize(new
             {
                 nombre = signerName,
@@ -212,9 +209,23 @@ public class P12SignatureSubservice : IP12SignatureSubservice
                 idUsuario, idUsuario, "doc_documentos_firmas", "firma_code", "ESCRITURA",
                 $"Firma digital avanzada (.p12) de documento exitosa. Código: {firmaCode}.", ipAddress, userAgent);
 
-            // Persistir cambios de la instancia y firma antes de evaluar transiciones de workflow en la base de datos
+            // Persistir registro de firma antes de evaluar si se completaron todas las firmas obligatorias de la plantilla
             await _context.SaveChangesAsync();
 
+            var workflowSvc = _serviceProvider.GetService<Dosier.Application.Common.Documents.IDocumentWorkflowService>();
+            bool allSignaturesCompleted = workflowSvc == null
+                || await workflowSvc.HasCompletedAllRequiredSignaturesAsync(instancia.Uuid);
+
+            if (allSignaturesCompleted)
+            {
+                instancia.Finalize(pdfPath, docHash, firmaCode);
+            }
+            else
+            {
+                instancia.SetFinalPdfPath(pdfPath);
+                if (instancia.State == DocumentState.Draft)
+                    instancia.TransitionTo(DocumentState.Review);
+            }
 
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
