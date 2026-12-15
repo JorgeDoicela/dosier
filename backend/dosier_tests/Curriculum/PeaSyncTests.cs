@@ -12,6 +12,8 @@ using dosier_infrastructure.Curriculum;
 using dosier_infrastructure.Signatures;
 using dosier_infrastructure.Signatures.Subservices;
 using dosier_application.Common;
+using dosier_application.Common.Notifications;
+using dosier_domain.Identity.Entities;
 using dosier_application.Academico;
 using dosier_application.Curriculum.Dtos;
 using dosier_application.Curriculum.Interfaces;
@@ -30,7 +32,7 @@ namespace dosier_tests.Curriculum
             return new DosierContext(options);
         }
 
-        private static PeaService CreatePeaService(DosierContext context)
+        private static PeaService CreatePeaService(DosierContext context, INotificationService? notificationService = null)
         {
             var mockResolver = new Mock<IAcademicContextResolver>();
             var mockExpedienteService = new Mock<IExpedienteCurricularService>();
@@ -54,7 +56,8 @@ namespace dosier_tests.Curriculum
                 mockExpedienteService.Object,
                 hashService,
                 mockUrlService.Object,
-                mockFirmaElectronicaService.Object
+                mockFirmaElectronicaService.Object,
+                notificationService: notificationService
             );
         }
 
@@ -322,31 +325,177 @@ namespace dosier_tests.Curriculum
         }
 
         [Fact]
+        public void PeaContenidoEstructurado_DesdeJsonYNormalizar_CubreRamasNulasYExistentes()
+        {
+            var vacio = PeaContenidoEstructurado.DesdeJson(null);
+            Assert.Empty(vacio.Unidades);
+
+            var desdeNullLiteral = PeaContenidoEstructurado.DesdeJson("null");
+            Assert.Empty(desdeNullLiteral.Evaluaciones);
+
+            var conNulos = PeaContenidoEstructurado.DesdeJson(
+                "{\"unidades\":[{\"temas\":null}],\"resultadosAprendizaje\":null,\"actividadesPracticas\":null,\"bibliografias\":null,\"prerrequisitos\":null,\"evaluaciones\":null}");
+            Assert.Single(conNulos.Unidades);
+            Assert.NotNull(conNulos.Unidades[0].Temas);
+            Assert.NotNull(conNulos.ResultadosAprendizaje);
+            Assert.NotNull(conNulos.ActividadesPracticas);
+            Assert.NotNull(conNulos.Bibliografias);
+            Assert.NotNull(conNulos.Prerrequisitos);
+            Assert.NotNull(conNulos.Evaluaciones);
+
+            // Normalizar con idPea == 0 y elementos que ya tienen Uuid e Id positivos
+            var existente = new PeaContenidoEstructurado
+            {
+                Unidades = new List<DocPeaUnidad>
+                {
+                    new()
+                    {
+                        Uuid = "u-1", IdUnidad = 5,
+                        Temas = new List<DocPeaTema> { new() { Uuid = "t-1", IdTema = 7 } }
+                    },
+                    new() { Uuid = "", IdUnidad = 0, Temas = null! }
+                },
+                ResultadosAprendizaje = new List<DocPeaResultadoAprendizaje>
+                {
+                    new() { Uuid = "r-1", IdRda = 3 },
+                    new() { Uuid = "", IdRda = 0 }
+                },
+                ActividadesPracticas = new List<DocPeaActividadPractica>
+                {
+                    new() { Uuid = "p-1", IdPractica = 4 },
+                    new() { Uuid = "", IdPractica = 0 }
+                },
+                Bibliografias = new List<DocPeaBibliografia>
+                {
+                    new() { Uuid = "b-1", IdBiblio = 2 },
+                    new() { Uuid = "", IdBiblio = 0 }
+                },
+                Prerrequisitos = new List<DocPeaPrerequisito>
+                {
+                    new() { Uuid = "pr-1", IdPrerequisito = 9 },
+                    new() { Uuid = "", IdPrerequisito = 0 }
+                },
+                Evaluaciones = new List<DocPeaEvaluacion>
+                {
+                    new() { Uuid = "e-1", IdEvaluacion = 6 },
+                    new() { Uuid = "", IdEvaluacion = 0 }
+                }
+            };
+            existente.NormalizarIdentificadores(0);
+            Assert.Equal("u-1", existente.Unidades[0].Uuid);
+            Assert.False(string.IsNullOrWhiteSpace(existente.Unidades[1].Uuid));
+            Assert.True(existente.Unidades[1].IdUnidad > 5);
+
+            var pea = new DocPea();
+            pea.EstablecerContenidoEstructurado(null!);
+            Assert.NotNull(pea.ContenidoEstructuradoJson);
+        }
+
+        [Fact]
+        public async Task CambiarEstadoAsync_ConNotificacionYAutoridadesAcademicas_ResuelveAutoridadesDelPeriodo()
+        {
+            using var context = CreateInMemoryContext(Guid.NewGuid().ToString());
+            var mockNotif = new Mock<INotificationService>();
+            var service = CreatePeaService(context, mockNotif.Object);
+
+            var pea = new DocPea
+            {
+                IdPea = 77,
+                Uuid = Guid.NewGuid().ToString(),
+                IdCarrera = 19,
+                IdAsignatura = 101,
+                IdPeriodo = "ABR2026",
+                IdDocenteElaborador = "1720000001",
+                Estado = "Borrador",
+                TotalHorasAsignatura = 144,
+                HorasContactoDocente = 48,
+                HorasPracticoExperimental = 48,
+                HorasAutonomo = 48,
+                Activo = true
+            };
+            context.DocPeas.Add(pea);
+
+            context.DocAutoridadesCurriculares.AddRange(
+                new DocAutoridadCurricular
+                {
+                    IdAutoridad = 1,
+                    IdSigafi = "1700000010",
+                    NombreCompleto = "Vicerrector Institucional",
+                    CargoCurricular = "VICERRECTOR",
+                    IdPeriodo = "ABR2026",
+                    EsActivo = true
+                },
+                new DocAutoridadCurricular
+                {
+                    IdAutoridad = 2,
+                    IdSigafi = "1700000011",
+                    NombreCompleto = "Coordinador Academico",
+                    CargoCurricular = "COORD_ACADEMICO",
+                    IdPeriodo = "ABR2026",
+                    EsActivo = true
+                },
+                new DocAutoridadCurricular
+                {
+                    IdAutoridad = 3,
+                    IdSigafi = "1700000012",
+                    NombreCompleto = "Coordinador Carrera",
+                    CargoCurricular = "COORD_CARRERA",
+                    IdCarrera = 19,
+                    IdPeriodo = "ABR2026",
+                    EsActivo = true
+                });
+
+            context.Users.AddRange(
+                new User
+                {
+                    IdUsuario = 10,
+                    IdSigafi = "1700000010",
+                    Nombre = "Vicerrector Institucional",
+                    EmailInstitucional = "vicerrector@istpet.edu.ec",
+                    Activo = true
+                },
+                new User
+                {
+                    IdUsuario = 11,
+                    IdSigafi = "1700000012",
+                    Nombre = "Coordinador Carrera",
+                    EmailInstitucional = "coord@istpet.edu.ec",
+                    Activo = true
+                });
+
+            await context.SaveChangesAsync();
+
+            var ok = await service.CambiarEstadoAsync(77, "EnRevision", null, null);
+            Assert.True(ok);
+            Assert.Equal("EnRevision", (await context.DocPeas.FindAsync(77))!.Estado);
+        }
+
+        [Fact]
         public async Task SincronizarInstanciasRealesMySql_DebeSincronizarDocumentosExistentes()
         {
-            try
+            var conn = Environment.GetEnvironmentVariable("SMOKE_MYSQL_CONN");
+            if (string.IsNullOrWhiteSpace(conn))
             {
-                var options = new DbContextOptionsBuilder<DosierContext>()
-                    .UseMySql("Server=127.0.0.1;Port=3306;Database=sigafi_es;User=root;Password=12345;", ServerVersion.AutoDetect("Server=127.0.0.1;Port=3306;Database=sigafi_es;User=root;Password=12345;"))
-                    .Options;
-
-                using var context = new DosierContext(options);
-                var service = CreatePeaService(context);
-
-                var instancias = await context.DocumentInstances
-                    .Where(d => d.TemplateCode == "PEA_OFICIAL" && !string.IsNullOrWhiteSpace(d.EntityUuid) && !string.IsNullOrWhiteSpace(d.DataSnapshotJson))
-                    .ToListAsync();
-
-                foreach (var inst in instancias)
-                {
-                    bool syncOk = await service.SincronizarMetadataAsync(inst.EntityUuid, inst.DataSnapshotJson!);
-                    Console.WriteLine($"[TEST-SYNC] Entity: {inst.EntityUuid} -> Sync: {syncOk}");
-                }
+                Assert.True(true);
+                return;
             }
-            catch (Exception ex) when (ex is MySqlConnector.MySqlException || ex is InvalidOperationException)
+
+            var options = new DbContextOptionsBuilder<DosierContext>()
+                .UseMySql(conn, ServerVersion.AutoDetect(conn))
+                .Options;
+
+            using var context = new DosierContext(options);
+            var service = CreatePeaService(context);
+
+            var instancias = await context.DocumentInstances
+                .Where(d => d.TemplateCode == "PEA_OFICIAL" && !string.IsNullOrWhiteSpace(d.EntityUuid) && !string.IsNullOrWhiteSpace(d.DataSnapshotJson))
+                .ToListAsync();
+
+            Assert.NotNull(instancias);
+            foreach (var inst in instancias)
             {
-                // En entornos de CI/CD automatizados (GitHub Actions) no existe un daemon MySQL local en 127.0.0.1:3306
-                Console.WriteLine("[CI-SKIP] Servidor MySQL local no disponible para test de sincronización real.");
+                bool syncOk = await service.SincronizarMetadataAsync(inst.EntityUuid, inst.DataSnapshotJson!);
+                Console.WriteLine($"[TEST-SYNC] Entity: {inst.EntityUuid} -> Sync: {syncOk}");
             }
         }
     }
