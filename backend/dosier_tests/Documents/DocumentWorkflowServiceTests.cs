@@ -1,0 +1,216 @@
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+using Dosier.Application.Common.Documents;
+using Dosier.Domain.Common.Documents;
+using Dosier.Infrastructure.Common.Documents;
+using Dosier.Infrastructure.Common.Documents.Validators;
+using dosier_domain.Curriculum.Entities;
+using dosier_domain.Identity.Entities;
+using dosier_infrastructure.data.models;
+
+namespace dosier_tests.Documents;
+
+public class DocumentWorkflowServiceTests
+{
+    private static DosierContext CreateContext(string dbName)
+    {
+        var options = new DbContextOptionsBuilder<DosierContext>()
+            .UseInMemoryDatabase(databaseName: dbName)
+            .Options;
+        return new DosierContext(options);
+    }
+
+    private static DocumentWorkflowService CreateSut(DosierContext db)
+    {
+        var policy = new DocumentAccessPolicy(db);
+        var validators = new IDocumentValidator[] { new PeaCacesValidator(db) };
+        return new DocumentWorkflowService(db, policy, validators);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "MultiDocumentWorkflow")]
+    public async Task SeguimientoTutorias_FlujoDosEtapas_ApruebaEnSegundaEtapaYRegistraTrazabilidad()
+    {
+        await using var db = CreateContext(nameof(SeguimientoTutorias_FlujoDosEtapas_ApruebaEnSegundaEtapaYRegistraTrazabilidad));
+
+        var tpl = DocumentTemplate.Create(
+            code: "SEGUIMIENTO_TUTORIAS",
+            name: "Seguimiento de Tutorías",
+            htmlContent: "<html></html>",
+            category: DocumentCategory.PeaCurricular,
+            requiresSignature: true,
+            scopeType: "DOCENTE",
+            cardinality: "SINGLE",
+            workflowConfigJson: "{\"steps\":[{\"order\":1,\"state\":\"EnRevision\",\"role\":\"dosier_docente\",\"label\":\"Registro Docente\"},{\"order\":2,\"state\":\"Aprobado\",\"role\":\"dosier_coord_carrera\",\"label\":\"Validación Carrera\",\"canObserve\":true,\"finalizes\":true}]}",
+            signaturePolicyJson: "{\"layout\":\"matrix_2\",\"slots\":[{\"order\":1,\"key\":\"ELABORADO\",\"role\":\"dosier_docente\",\"label\":\"Docente\",\"required\":true},{\"order\":2,\"key\":\"APROBADO\",\"role\":\"dosier_coord_carrera\",\"label\":\"Coord\",\"required\":true}]}"
+        );
+        db.DocumentTemplates.Add(tpl);
+
+        var inst = DocumentInstance.Create(
+            templateCode: "SEGUIMIENTO_TUTORIAS",
+            templateVersion: 1,
+            entityUuid: "docente-1-2026A",
+            createdBy: "10",
+            title: "Tutorías 2026-A",
+            entityType: "DOCENTE",
+            scopeType: "DOCENTE",
+            idPeriodo: "2026A",
+            idCarrera: 5,
+            idDocentePropietario: "PROF-10"
+        );
+        db.DocumentInstances.Add(inst);
+        db.DocAutoridadesCurriculares.Add(new DocAutoridadCurricular
+        {
+            IdSigafi = "COORD-20",
+            CargoCurricular = "COORD_CARRERA",
+            IdCarrera = 5,
+            EsActivo = true
+        });
+        await db.SaveChangesAsync();
+
+        var sut = CreateSut(db);
+
+        // 1. Docente envía a revisión
+        var step1 = await sut.TransitionStateAsync(
+            inst.Uuid,
+            new TransitionWorkflowRequest("EnRevision", "Tutorías completas"),
+            idUsuario: 10, idSigafi: "PROF-10", roles: new[] { "dosier_docente" });
+        Assert.True(step1.Success);
+        Assert.Equal("EnRevision", step1.EstadoNuevo);
+        Assert.False(step1.EsAprobado);
+
+        // 2. Coordinador de Carrera aprueba en segunda etapa (flujo de 2 etapas, sin pasar por Coord. Académica ni Vicerrector)
+        var step2 = await sut.TransitionStateAsync(
+            inst.Uuid,
+            new TransitionWorkflowRequest("Aprobado", "Validado"),
+            idUsuario: 20, idSigafi: "COORD-20", roles: new[] { "dosier_coord_carrera" });
+        Assert.True(step2.Success);
+        Assert.Equal("Aprobado", step2.EstadoNuevo);
+        Assert.True(step2.EsAprobado);
+
+        var traz = await sut.GetTrazabilidadAsync(inst.Uuid);
+        Assert.Equal(2, traz.Count);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "MultiDocumentWorkflow")]
+    public async Task PeaOficial_ConDesfaseHorario_RechazaTransicionPorPeaCacesValidator()
+    {
+        await using var db = CreateContext(nameof(PeaOficial_ConDesfaseHorario_RechazaTransicionPorPeaCacesValidator));
+
+        db.DocumentTemplates.Add(DocumentTemplate.Create(
+            code: "PEA_OFICIAL",
+            name: "PEA Oficial",
+            htmlContent: "<html></html>",
+            category: DocumentCategory.PeaCurricular,
+            workflowConfigJson: "{\"steps\":[{\"order\":1,\"state\":\"EnRevision\",\"role\":\"dosier_docente\",\"label\":\"Elaboración\"}]}"
+        ));
+
+        var inst = DocumentInstance.Create(
+            templateCode: "PEA_OFICIAL",
+            templateVersion: 1,
+            entityUuid: "pea-uuid-1",
+            createdBy: "10",
+            dataSnapshotJson: "{\"HorasContactoDocente\":30,\"HorasPracticoExperimental\":20,\"HorasAutonomo\":10,\"TotalHorasAsignatura\":144}",
+            idDocentePropietario: "PROF-10"
+        );
+        db.DocumentInstances.Add(inst);
+        await db.SaveChangesAsync();
+
+        var sut = CreateSut(db);
+        var res = await sut.TransitionStateAsync(
+            inst.Uuid,
+            new TransitionWorkflowRequest("EnRevision"),
+            idUsuario: 10, idSigafi: "PROF-10", roles: new[] { "dosier_docente" });
+
+        Assert.False(res.Success);
+        Assert.NotNull(res.ValidationErrors);
+        Assert.Contains(res.ValidationErrors!, e => e.Contains("RRA Art. 21"));
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "MultiDocumentWorkflow")]
+    public async Task DocumentAccessPolicy_PermiteColaboradorAceptadoYBloqueaDocenteAjeno()
+    {
+        await using var db = CreateContext(nameof(DocumentAccessPolicy_PermiteColaboradorAceptadoYBloqueaDocenteAjeno));
+
+        var inst = DocumentInstance.Create(
+            templateCode: "PLAN_ANALITICO",
+            templateVersion: 1,
+            entityUuid: "exp-1",
+            createdBy: "10",
+            idCarrera: 3,
+            idDocentePropietario: "PROF-10"
+        );
+        db.DocumentInstances.Add(inst);
+        await db.SaveChangesAsync();
+
+        var sut = CreateSut(db);
+        var policy = new DocumentAccessPolicy(db);
+
+        // Docente ajeno sin invitación -> SinAcceso
+        var ajeno = await policy.ResolveAccessRoleAsync(inst.Uuid, 99, "PROF-99", new[] { "dosier_docente" });
+        Assert.Equal(DocumentAccessRole.SinAcceso, ajeno);
+
+        // Propietario invita a PROF-99 y PROF-99 acepta
+        var inv = await sut.InviteColaboradorAsync(
+            inst.Uuid, new InviteColaboradorRequest("PROF-99"), 10, "PROF-10", new[] { "dosier_docente" });
+        Assert.NotNull(inv);
+
+        var accepted = await sut.RespondColaboracionAsync(inst.Uuid, new RespondColaboracionRequest(true), "PROF-99");
+        Assert.True(accepted);
+
+        var colabRole = await policy.ResolveAccessRoleAsync(inst.Uuid, 99, "PROF-99", new[] { "dosier_docente" });
+        Assert.Equal(DocumentAccessRole.Colaborador, colabRole);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "MultiDocumentWorkflow")]
+    public async Task HasCompletedAllRequiredSignatures_SoloRetornaTrueCuandoEstanTodosLosSlots()
+    {
+        await using var db = CreateContext(nameof(HasCompletedAllRequiredSignatures_SoloRetornaTrueCuandoEstanTodosLosSlots));
+
+        db.DocumentTemplates.Add(DocumentTemplate.Create(
+            code: "SEGUIMIENTO_TUTORIAS",
+            name: "Tutorías",
+            htmlContent: "<html></html>",
+            category: DocumentCategory.PeaCurricular,
+            requiresSignature: true,
+            signaturePolicyJson: "{\"layout\":\"matrix_2\",\"slots\":[{\"order\":1,\"key\":\"ELABORADO\",\"role\":\"dosier_docente\",\"label\":\"Docente\",\"required\":true},{\"order\":2,\"key\":\"APROBADO\",\"role\":\"dosier_coord_carrera\",\"label\":\"Coord\",\"required\":true}]}"
+        ));
+
+        var inst = DocumentInstance.Create("SEGUIMIENTO_TUTORIAS", 1, "doc-1", "10");
+        db.DocumentInstances.Add(inst);
+        db.DocDocumentoFirmas.Add(new DocDocumentoFirma
+        {
+            Uuid = Guid.NewGuid().ToString(),
+            DocumentoUuid = inst.Uuid,
+            FirmanteId = "USR-10",
+            FirmanteRol = "ELABORADO",
+            EsValida = true
+        });
+        await db.SaveChangesAsync();
+
+        var sut = CreateSut(db);
+
+        // Con 1 de 2 firmas -> false
+        Assert.False(await sut.HasCompletedAllRequiredSignaturesAsync(inst.Uuid));
+
+        // Al agregar la 2da firma requerida -> true
+        db.DocDocumentoFirmas.Add(new DocDocumentoFirma
+        {
+            Uuid = Guid.NewGuid().ToString(),
+            DocumentoUuid = inst.Uuid,
+            FirmanteId = "USR-20",
+            FirmanteRol = "APROBADO",
+            EsValida = true
+        });
+        await db.SaveChangesAsync();
+
+        Assert.True(await sut.HasCompletedAllRequiredSignaturesAsync(inst.Uuid));
+    }
+}

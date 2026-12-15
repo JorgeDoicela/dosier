@@ -10,7 +10,7 @@ dosier_web/src/pages/
 │                    # DocumentTemplatesPage, EmailEnginePage, AdminFeedbackPage
 ├── Analytics/       # Indicadores y tablero de acreditación CACES
 ├── Auth/            # Flujos secundarios de autenticación (ResetAlertPage)
-├── Calendario/      # Planificador de hitos lectivos, Kanban y notas adhesivas
+├── Calendario/      # Planificador de hitos lectivos y tablero Kanban
 ├── Curriculum/      # Dominio Curricular ISTPET (Mis Asignaturas, Supervisión, DocumentWorkspace,
 │                    # Monitoreo, Revisión y Salas Curriculares de Carrera)
 ├── Dashboard/       # Tableros diferenciados por rol (5 roles curriculares) y modales operativos
@@ -76,14 +76,16 @@ Todos los modales implementan de forma estricta la **regla de fondos 100% sólid
 ### 2.2. Módulo de Dominio Curricular (`src/pages/Curriculum/`)
 
 * **`SupervisionCurricularPage.tsx` (`/documentacion`):**
-  * Vista matriz de supervisión y revisión curricular para directivos (`DOSIER_ADMIN`, `DOSIER_COORD_CARRERA`, `DOSIER_COORD_ACAD`, `DOSIER_VICERRECTOR`).
-  * **Regla de Visibilidad Curricular:** Muestra exclusivamente aquellos PEAs que los docentes han enviado formalmente a revisión (`EnRevision`, `Observado`, `Corregido`, `RevisadoCoord`, `RevisadoAcad`, `Aprobado`). Los borradores no iniciados o no enviados permanecen en el espacio personal del docente (*Mis Instrumentos PEA*).
+  * Vista matriz de supervisión y portafolio curricular para directivos (`DOSIER_ADMIN`, `DOSIER_COORD_CARRERA`, `DOSIER_COORD_ACAD`, `DOSIER_VICERRECTOR`), organizada en un riel plano de tres pestañas: *Programas de Estudio (PEA)* (`PeaSupervisionTray`), *Portafolio Multi-Documento* (`MultiDocumentSupervisionTray`, con matriz agregada CACES por tipo de documento y filtros por plantilla/estado) y *Gestión de Carrera* (`ScopeDocumentsPanel` para informes de ámbito `CARRERA`).
+  * **Regla de Visibilidad Curricular:** En la pestaña de PEA muestra exclusivamente aquellos instrumentos enviados formalmente a revisión (`EnRevision`, `Observado`, `Corregido`, `RevisadoCoord`, `RevisadoAcad`, `Aprobado`). Los borradores no iniciados o no enviados permanecen en el espacio personal del docente (*Portafolio Docente*).
   * **Semántica Visual del Dictamen:** Durante la auditoría, la adición de observaciones técnicas mantiene el estado en `EnRevision`. Para las autoridades en la bandeja se visualiza como "En Revisión Técnica", reservando la etiqueta "Con Observaciones" para cuando se emite el dictamen formal de devolución.
 * **`MisAsignaturasPage.tsx` (`/documentacion/mis-proyectos`):**
-  * Bandeja personalizada para el docente con sus asignaturas oficiales sincronizadas desde SIGAFI.
-  * **Navegación sobre Riel Plano:** Alterna limpiamente entre *Mis Asignaturas* y *PEAs de Otros Docentes* con contadores en tiempo real.
+  * Consola *Portafolio Docente* con las asignaturas oficiales sincronizadas desde SIGAFI.
+  * **Navegación sobre Riel Plano:** Alterna limpiamente entre *Mis Asignaturas*, *Aprobados*, *Gestión Docente* (`ScopeDocumentsPanel` para documentos de ámbito `DOCENTE` como *Seguimiento de Tutorías*) y *PEAs de Otros Docentes*.
   * **Modo de Consulta y Colaboración:** Permite explorar y solicitar co-elaboración en asignaturas de la misma carrera mediante modales opacos (`SolicitarColaboracionModal.tsx`, `CancelarColaboracionModal.tsx`, `ConfirmarRespuestaColaboracionModal.tsx`). La firma digital y el envío a revisión quedan blindados exclusivamente para el docente titular.
   * **Distribución Horaria Asistida CACES:** Botón de balance asistido para cuadre normativo de horas (1/3 docencia, 1/3 prácticas APE y 1/3 trabajo autónomo).
+* **`ExpedienteAsignaturaPage.tsx` (`/documentacion/expediente/:idExpediente`):**
+  * Portafolio unificado por asignatura que agrupa instrumentos únicos 1:1 (*PEA Oficial*, *Plan Analítico* con detección y sincronización de cambios desde el PEA padre) e instrumentos seriados 1:N (*Guías APE*, *Guías de Estudio*, etc.).
 * **`SalaCarreraPage.tsx` (`/salas-curriculares` y `/salas-curriculares/:idCarrera`):**
   * Entorno de armonización curricular colegiada y co-diseño en tiempo real para docentes y coordinadores de carrera.
   * **Componentes Especializados:**
@@ -169,7 +171,6 @@ Accesible en `/analiticas` para roles de dirección y supervisión:
   * Vista Calendario interactiva con `react-big-calendar` para plazos del PEA, eventos de carrera, actividades de Gestión de Coordinación y hitos normativos institucionales.
   * Gobernanza de visibilidad por rol en Calendario y Kanban: los docentes solo crean y visualizan eventos compartidos de **Toda la carrera** (se elimina el alcance personal aislado); los coordinadores de carrera pueden crear eventos de **Toda la carrera** y actividades reservadas de **Gestión de Coordinación** (ocultas a docentes, pero visibles en supervisión para Coordinación Académica, Vicerrectorado y Administración); las autoridades superiores disponen además del alcance **Todo el instituto**.
   * Vista Kanban curricular por columnas (*Pendiente*, *En Progreso*, *Completado*, *Cancelado*) con arrastre controlado por permisos de gestión (`puede_gestionar`) y filtro de alcance para coordinadores y autoridades.
-  * Vista de notas adhesivas rápidas (Inbox) como borrador de trabajo que, al planificarse con fecha, adopta automáticamente el alcance permitido del rol.
 * **`src/pages/Notificaciones/NotificationsPage.tsx` (`/notificaciones`):**
   * Feed documental continuo con divisores finos para revisión de alertas y eventos transaccionales.
 * **`src/pages/Settings/SettingsPage.tsx` (`/configuracion`):**

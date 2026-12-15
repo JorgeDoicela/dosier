@@ -7,14 +7,7 @@ export interface CalendarEventExtended extends BigCalendarEvent {
     resource: Evento;
 }
 
-export type CalendarViewMode = 'calendar' | 'kanban' | 'inbox';
-
-export interface PlanificandoState {
-    note: EventoCalendario;
-    targetEstado: string;
-    anchorPos: { x: number; y: number };
-    initialFecha?: string;
-}
+export type CalendarViewMode = 'calendar' | 'kanban';
 
 export interface KanbanColumn {
     id: string;

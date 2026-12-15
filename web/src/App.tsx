@@ -40,6 +40,7 @@ const DocumentTemplatesPage   = lazy(() => import('./pages/Admin/Templates/Docum
 const AdminFeedbackPage       = lazy(() => import('./pages/Admin/Feedback/AdminFeedbackPage').then(m => ({ default: m.AdminFeedbackPage })));
 const UserFeedbackPage        = lazy(() => import('./pages/Feedback/UserFeedbackPage').then(m => ({ default: m.UserFeedbackPage })));
 const SolicitudesPage         = lazy(() => import('./pages/Solicitudes/SolicitudesPage'));
+const ExpedienteAsignaturaPage = lazy(() => import('./pages/Curriculum/Expediente/ExpedienteAsignaturaPage').then(m => ({ default: m.ExpedienteAsignaturaPage })));
 
 // ─── Fallback de carga ────────────────────────────────────────────────────────
 const PageLoader = () => (
@@ -299,6 +300,7 @@ function App() {
                             {/* Supervision Context (Admin, Coordinadores, Vicerrector) */}
                             <Route path="/documentacion" element={<RoleRoute allowedRoles={['dosier_admin', 'dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector']}><SupervisionCurricularPage /></RoleRoute>} />
                             <Route path="/documentacion/workspace/:templateCode/:projectUuid" element={<ProtectedRoute><DocumentWorkspace /></ProtectedRoute>} />
+                            <Route path="/documentacion/expediente/:idExpediente" element={<ProtectedRoute><ExpedienteAsignaturaPage /></ProtectedRoute>} />
                             <Route path="/documentacion/monitoreo/:projectUuid" element={<RoleRoute allowedRoles={['dosier_admin', 'dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector']}><MonitoreoCurricularPage /></RoleRoute>} />
                             <Route path="/documentacion/revision-tecnica/:projectUuid" element={<RevisionCurricularPage />} />
                             

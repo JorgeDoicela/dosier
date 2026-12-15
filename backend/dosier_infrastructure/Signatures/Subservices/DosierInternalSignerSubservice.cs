@@ -253,10 +253,7 @@ public class DosierInternalSignerSubservice : IDosierInternalSignerSubservice
             // 11. Guardar el PDF firmado físicamente
             pdfPath = await SaveSignedPdfAsync(pdfFirmado, dto.DocumentoUuid, firmaCode);
 
-            // 12. Actualizar la instancia del documento firmado
-            instancia.Finalize(pdfPath: pdfPath, hash: docHash, traceabilityCode: firmaCode);
-
-            // 13. Persistir el registro de firma
+            // 12. Persistir el registro de firma antes de evaluar completitud de firmas requeridas
             var snapshotJson = JsonSerializer.Serialize(new
             {
                 nombre = nombreUsuario,
@@ -304,7 +301,24 @@ public class DosierInternalSignerSubservice : IDosierInternalSignerSubservice
             };
             _context.DocLopdpAuditoriaDatos.Add(successAudit);
 
-            // Persistir cambios de la instancia y firma antes de evaluar transiciones de workflow en la base de datos
+            // Persistir registro de firma antes de evaluar si se completaron todas las firmas obligatorias de la plantilla
+            await _context.SaveChangesAsync();
+
+            var workflowSvc = _serviceProvider.GetService<Dosier.Application.Common.Documents.IDocumentWorkflowService>();
+            bool allSignaturesCompleted = workflowSvc == null
+                || await workflowSvc.HasCompletedAllRequiredSignaturesAsync(instancia.Uuid);
+
+            if (allSignaturesCompleted)
+            {
+                instancia.Finalize(pdfPath: pdfPath, hash: docHash, traceabilityCode: firmaCode);
+            }
+            else
+            {
+                instancia.SetFinalPdfPath(pdfPath);
+                if (instancia.State == DocumentState.Draft)
+                    instancia.TransitionTo(DocumentState.Review);
+            }
+
             await _context.SaveChangesAsync();
 
 

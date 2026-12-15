@@ -16,13 +16,13 @@ El objetivo primordial de esta suite consiste en verificar de forma automatizada
 
 ## 2. Estructura del Proyecto y Métricas de Cobertura
 
-El proyecto `backend/dosier_tests/` alberga **80 pruebas automatizadas** organizadas en 12 clases de prueba distribuidas en 6 áreas temáticas funcionales:
+El proyecto `backend/dosier_tests/` alberga **196 pruebas automatizadas** organizadas en clases xUnit distribuidas por área temática funcional, incluyendo la suite multi-documento en `Documents/`:
 
 ```text
 backend/dosier_tests/
 ├── Academico/       # Frontera institucional y resolución de períodos SIGAFI
 │   └── PeriodoInstitucionalResolverTests.cs
-├── Calendario/      # Planificación académica, alertas y notas rápidas
+├── Calendario/      # Planificación académica y alertas
 │   └── CalendarioServiceTests.cs
 ├── Controllers/     # Controladores REST institucionales
 │   ├── CatalogsControllerTests.cs
@@ -31,6 +31,9 @@ backend/dosier_tests/
 │   ├── PeaFirmaTests.cs
 │   ├── PeaAiAssistantServiceTests.cs
 │   └── PeaSyncTests.cs
+├── Documents/       # Motor multi-documento, workflow declarativo, herencia y cardinalidad
+│   ├── DocumentWorkflowServiceTests.cs
+│   └── DocumentPortfolioServiceTests.cs
 ├── Middleware/      # Pipeline HTTP y transformación de excepciones a JSON
 │   └── ExceptionMiddlewareTests.cs
 └── Security/        # Criptografía, autenticación, RBAC y copias de seguridad
@@ -40,7 +43,7 @@ backend/dosier_tests/
     └── TokenServiceTests.cs
 ```
 
-Adicionalmente, el frontend (`dosier_web`) cuenta con **26 archivos de prueba y 328 pruebas unitarias e integradas (100% aprobadas en CI)** ejecutadas sobre el motor **Vitest**, asegurando una verificación integral de punta a punta en la arquitectura.
+Adicionalmente, el frontend (`web`) cuenta con su suite de pruebas unitarias e integradas en **Vitest** (incluyendo `documentPortfolioService.test.ts`), asegurando verificación de punta a punta en backend y frontend.
 
 ---
 
@@ -124,7 +127,6 @@ Verifica la transformación semántica de excepciones de dominio en respuestas J
 
 #### `CalendarioServiceTests.cs`
 * Valida el filtrado de eventos según la visibilidad asignada a roles institucionales (`DOSIER_DOCENTE`, `DOSIER_COORD_CARRERA`, `DOSIER_VICERRECTOR`).
-* Comprueba el ordenamiento y persistencia en lote de las notas rápidas no programadas en la bandeja *Inbox* del tablero Kanban.
 * Valida la rutina de cálculo de fechas de alerta para el despacho preventivo de correos electrónicos ante plazos CACES inminentes.
 
 ---

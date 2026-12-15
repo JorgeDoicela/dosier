@@ -194,6 +194,22 @@ Orquestación de instancias documentales generadas, snapshots forenses y manteni
 | `GET` | `/maintenance/obsolete-diagnosis` | `DOSIER_ADMIN` | Diagnóstico de documentos generados con plantillas obsoletas y espacio en disco. |
 | `DELETE`| `/maintenance/purge-file/{uuid}` | `DOSIER_ADMIN` | Purga física de un PDF obsoleto preservando la trazabilidad forense. |
 | `POST`| `/maintenance/purge-all-obsolete` | `DOSIER_ADMIN` | Purga masiva de binarios preliminares obsoletos del servidor. |
+| `GET` | `/{uuid}/capabilities` | Autenticado | Retorna capacidades efectivas (editar, observar, firmar, etapa actual) según el workflow declarativo de la plantilla. |
+| `PATCH`| `/{uuid}/workflow` | Autenticado | Ejecuta transiciones de estado agnósticas validando reglas RBAC y validadores `IDocumentValidator` (Strategy). |
+| `GET` | `/{uuid}/observaciones` | Autenticado | Lista observaciones disciplinarias y normativas de la instancia documental. |
+| `POST`| `/{uuid}/observaciones` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Registra una observación por sección sobre cualquier instancia. |
+| `PATCH`| `/{uuid}/observaciones/{obsUuid}/subsanar` | Autenticado | Registra respuesta de subsanación sobre una observación pendiente. |
+| `GET` | `/{uuid}/trazabilidad` | Autenticado | Retorna historial forense inmutable de transiciones de estado y hashes SHA-256. |
+| `GET` | `/{uuid}/colaboradores` | Autenticado | Lista coautores y revisores invitados en `doc_documento_colaboradores`. |
+| `POST`| `/{uuid}/colaboradores` | Autenticado | Invita a un docente colaborador (control de acceso CoWork agnóstico). |
+| `PATCH`| `/{uuid}/colaboradores/responder` | Autenticado | Acepta o rechaza una invitación de co-redacción colaborativa. |
+| `GET` | `/portfolio/templates` | Autenticado | Catálogo de plantillas activas filtrable por `scopeType` (`ASIGNATURA`, `DOCENTE`, `CARRERA`). |
+| `GET` | `/portfolio/expediente/{idExpediente}` | Autenticado | Portafolio documental completo de un expediente de asignatura (instrumentos 1:1 y 1:N + detección de cambios en padre). |
+| `GET` | `/portfolio/scope` | Autenticado | Lista instancias de ámbito `DOCENTE` o `CARRERA` filtradas por período, carrera o docente. |
+| `POST`| `/portfolio` | Autenticado | Crea una nueva instancia respetando cardinalidad (`SINGLE`/`MULTIPLE`) y aplicando herencia declarativa desde el documento padre. |
+| `POST`| `/{uuid}/sync-parent` | Autenticado | Re-sincroniza campos heredados desde la versión vigente del documento padre vinculado en `doc_documento_relaciones`. |
+| `GET` | `/portfolio/tray` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Bandeja unificada multi-documento filtrable por plantilla, período, carrera y estado. |
+| `GET` | `/portfolio/analytics` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Agregación SQL de cumplimiento CACES por tipo de documento y estado de workflow. |
 
 ---
 
@@ -361,12 +377,9 @@ Planificación académica, hitos lectivos y sincronización de calendario instit
 | `PUT` | `/normativos/{uuid}` | `DOSIER_ADMIN, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Modifica una directiva o hito normativo existente. |
 | `DELETE`| `/normativos/{uuid}` | `DOSIER_ADMIN, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Elimina lógicamente una directiva institucional. |
 | `GET` | `/normativos` | Autenticado | Lista las directivas normativas institucionales activas. |
-| `GET` | `/usuario/notas` | Autenticado | Consulta las notas rápidas y tareas pendientes del usuario (Inbox personal). |
 | `POST`| `/usuario/eventos` | Autenticado | Registra un evento de calendario/Kanban validando el alcance jerárquico: `DOSIER_DOCENTE` solo puede publicar eventos de **Toda la carrera** (`es_privado = false`, `id_carrera` asignada); `DOSIER_COORD_CARRERA` y autoridades superiores pueden publicar en **Toda la carrera** y en **Gestión de Coordinación** (`es_privado = true`, oculto a docentes y visible en modo supervisión para `DOSIER_COORD_ACAD`, `DOSIER_VICERRECTOR` y `DOSIER_ADMIN`). |
 | `PUT` | `/usuario/eventos/{uuid}`| Autenticado | Actualiza un evento existente validando permisos de gestión y reglas de alcance. |
 | `DELETE`| `/usuario/eventos/{uuid}`| Autenticado | Elimina un evento existente validando permisos de gestión. |
-| `PATCH`| `/usuario/eventos/{uuid}/inbox` | Autenticado | Devuelve un evento privado de Gestión de Coordinación del propio usuario al estado de nota adhesiva en Inbox. |
-| `PATCH`| `/usuario/notas/reordenar` | Autenticado | Actualiza el ordenamiento secuencial de notas en la bandeja. |
 
 ---
 

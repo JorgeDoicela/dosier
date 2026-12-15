@@ -116,6 +116,23 @@ namespace Dosier.Infrastructure.Common.Documents
         {
             await _documentEngine.UpdateTemplateAsync(code, htmlContent, customCss, collaborativeFieldsJson, themeConfigJson, updatedBy, ct);
 
+            var updatedTemplate = await _db.DocumentTemplates
+                .AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Code == code, ct);
+
+            if (updatedTemplate != null)
+            {
+                bool versionExists = await _db.DocDocumentTemplateVersions
+                    .AsNoTracking()
+                    .AnyAsync(v => v.TemplateCode == updatedTemplate.Code && v.Version == updatedTemplate.Version, ct);
+
+                if (!versionExists)
+                {
+                    _db.DocDocumentTemplateVersions.Add(updatedTemplate.CreateVersionSnapshot(updatedBy));
+                    await _db.SaveChangesAsync(ct);
+                }
+            }
+
             await _hubContext.Clients.All.SendAsync("TemplatePublished", new
             {
                 template_code = code,

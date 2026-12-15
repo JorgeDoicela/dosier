@@ -540,10 +540,7 @@ namespace dosier_infrastructure.Migrations
                         .Annotation("MySql:CharSet", "utf8mb4"),
                     creadoPor = table.Column<int>(type: "int", nullable: true),
                     fechaRegistro = table.Column<DateTime>(type: "datetime", nullable: false, defaultValueSql: "CURRENT_TIMESTAMP"),
-                    fechaModificacion = table.Column<DateTime>(type: "datetime", nullable: false, defaultValueSql: "CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"),
-                    notaDetalle = table.Column<string>(type: "text", nullable: true)
-                        .Annotation("MySql:CharSet", "utf8mb4"),
-                    ordenBandeja = table.Column<int>(type: "int", nullable: true)
+                    fechaModificacion = table.Column<DateTime>(type: "datetime", nullable: false, defaultValueSql: "CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP")
                 },
                 constraints: table =>
                 {

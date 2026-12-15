@@ -32,6 +32,9 @@ namespace Dosier.Domain.Common.Documents
         /// <summary>Número de versión. Se incrementa automáticamente en cada actualización.</summary>
         public int Version { get; private set; } = 1;
 
+        /// <summary>Código normativo oficial CACES/ISTPET.</summary>
+        public string? RegulatoryCode { get; private set; }
+
         /// <summary>Clasificación del documento para el motor de cumplimiento legal.</summary>
         public DocumentCategory Category { get; private set; }
 
@@ -49,6 +52,21 @@ namespace Dosier.Domain.Common.Documents
 
         /// <summary>Tipo de firma requerida para la plantilla (DOSIER, ECUADOR_P12, HIBRIDO).</summary>
         public string SignatureType { get; private set; } = "DOSIER";
+
+        /// <summary>Ámbito documental: ASIGNATURA, DOCENTE, CARRERA, INSTITUCIONAL.</summary>
+        public string ScopeType { get; private set; } = "ASIGNATURA";
+
+        /// <summary>Cardinalidad por ámbito: SINGLE (1:1) o MULTIPLE (1:N).</summary>
+        public string Cardinality { get; private set; } = "SINGLE";
+
+        /// <summary>Definición declarativa JSON de etapas, transiciones y roles del workflow.</summary>
+        public string? WorkflowConfigJson { get; private set; }
+
+        /// <summary>Política declarativa JSON de slots, orden y roles firmantes.</summary>
+        public string? SignaturePolicyJson { get; private set; }
+
+        /// <summary>Reglas declarativas JSON de herencia de datos desde documento padre.</summary>
+        public string? InheritanceConfigJson { get; private set; }
 
         /// <summary>
         /// Patrón configurable de nomenclatura para el nombre de archivo y título del PDF.
@@ -90,7 +108,13 @@ namespace Dosier.Domain.Common.Documents
             bool requiresTraceability = true, bool requiresSignature = false,
             string signatureType = "DOSIER",
             string? collaborativeFields = null, int version = 1,
-            string? themeConfigJson = null)
+            string? themeConfigJson = null,
+            string scopeType = "ASIGNATURA",
+            string cardinality = "SINGLE",
+            string? workflowConfigJson = null,
+            string? signaturePolicyJson = null,
+            string? inheritanceConfigJson = null,
+            string? regulatoryCode = null)
         {
             return new DocumentTemplate
             {
@@ -106,7 +130,13 @@ namespace Dosier.Domain.Common.Documents
                 SignatureType = signatureType,
                 CollaborativeFieldsJson = collaborativeFields,
                 Version = version,
-                ThemeConfigJson = themeConfigJson
+                ThemeConfigJson = themeConfigJson,
+                ScopeType = scopeType,
+                Cardinality = cardinality,
+                WorkflowConfigJson = workflowConfigJson,
+                SignaturePolicyJson = signaturePolicyJson,
+                InheritanceConfigJson = inheritanceConfigJson,
+                RegulatoryCode = regulatoryCode
             };
         }
 
@@ -159,6 +189,39 @@ namespace Dosier.Domain.Common.Documents
             UpdatedBy = updatedBy;
         }
 
+        public void UpdateMultiDocumentPolicy(
+            string scopeType,
+            string cardinality,
+            string? workflowConfigJson,
+            string? signaturePolicyJson,
+            string? inheritanceConfigJson,
+            string updatedBy)
+        {
+            ScopeType = string.IsNullOrWhiteSpace(scopeType) ? "ASIGNATURA" : scopeType.Trim().ToUpperInvariant();
+            Cardinality = string.IsNullOrWhiteSpace(cardinality) ? "SINGLE" : cardinality.Trim().ToUpperInvariant();
+            WorkflowConfigJson = workflowConfigJson;
+            SignaturePolicyJson = signaturePolicyJson;
+            InheritanceConfigJson = inheritanceConfigJson;
+            UpdatedAt = DateTime.UtcNow;
+            UpdatedBy = updatedBy;
+        }
+
+        public DocDocumentTemplateVersion CreateVersionSnapshot(string? createdBy = null) => new()
+        {
+            IdSistema = IdSistema,
+            TemplateId = Id,
+            TemplateCode = Code,
+            Version = Version,
+            HtmlContent = HtmlContent,
+            CustomCss = CustomCss,
+            CollaborativeFieldsJson = CollaborativeFieldsJson,
+            ThemeConfigJson = ThemeConfigJson,
+            WorkflowConfigJson = WorkflowConfigJson,
+            SignaturePolicyJson = SignaturePolicyJson,
+            CreatedBy = createdBy ?? UpdatedBy ?? "SYSTEM",
+            CreatedAt = DateTime.UtcNow
+        };
+
         public void UpdateHtmlContentOnly(string newHtmlContent)
         {
             HtmlContent = newHtmlContent;
@@ -192,6 +255,30 @@ namespace Dosier.Domain.Common.Documents
             if (seed.ThemeConfigJson != null)
             {
                 ThemeConfigJson = seed.ThemeConfigJson;
+            }
+            if (!string.IsNullOrWhiteSpace(seed.ScopeType))
+            {
+                ScopeType = seed.ScopeType;
+            }
+            if (!string.IsNullOrWhiteSpace(seed.Cardinality))
+            {
+                Cardinality = seed.Cardinality;
+            }
+            if (seed.WorkflowConfigJson != null && WorkflowConfigJson == null)
+            {
+                WorkflowConfigJson = seed.WorkflowConfigJson;
+            }
+            if (seed.SignaturePolicyJson != null && SignaturePolicyJson == null)
+            {
+                SignaturePolicyJson = seed.SignaturePolicyJson;
+            }
+            if (seed.InheritanceConfigJson != null && InheritanceConfigJson == null)
+            {
+                InheritanceConfigJson = seed.InheritanceConfigJson;
+            }
+            if (seed.RegulatoryCode != null && RegulatoryCode == null)
+            {
+                RegulatoryCode = seed.RegulatoryCode;
             }
             UpdatedAt = DateTime.UtcNow;
             UpdatedBy = "SYSTEM_SYNC";

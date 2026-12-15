@@ -20,7 +20,6 @@ namespace dosier_tests.Calendario;
 /// Valida la lógica de negocio de eventos del calendario:
 ///  - CRUD de eventos normativos: CreateNormativo, UpdateNormativo, DeleteNormativo (soft-delete)
 ///  - GetNormativos: solo retorna activos
-///  - DevolverAInbox: limpia fecha y cambia estado a "Inbox"
 /// Se usa InMemoryDatabase de EF Core para aislar de MySQL.
 /// </summary>
 public class CalendarioServiceTests
@@ -308,98 +307,6 @@ public class CalendarioServiceTests
         Assert.Contains(result, r => r.Titulo == "Evento Inactivo");
     }
 
-    // ─── DevolverAInboxAsync ──────────────────────────────────────────────────
-
-    [Fact]
-    [Trait("Category", "Unit")]
-    [Trait("Feature", "Calendario")]
-    public async Task DevolverAInboxAsync_NotaEnKanban_CambiaEstadoAInbox()
-    {
-        // Arrange
-        var dbName = nameof(DevolverAInboxAsync_NotaEnKanban_CambiaEstadoAInbox);
-        await using var context = CreateInMemoryContext(dbName);
-
-        context.DocCalendarioEventosNormativos.Add(new DocCalendarioEventoNormativo
-        {
-            Uuid = "nota-kanban-001",
-            Titulo = "Nota en Kanban",
-            TipoEvento = "Personal",
-            FechaInicio = DateOnly.FromDateTime(DateTime.Today.AddDays(5)),
-            EsTodoElDia = true,
-            Activo = true,
-            Prioridad = "Alta",
-            Estado = "En Progreso",
-            EsPrivado = true,
-            RecurrenciaAnual = false,
-            CreadoPor = 1,
-            FechaRegistro = DateTime.UtcNow,
-            FechaModificacion = DateTime.UtcNow
-        });
-        await context.SaveChangesAsync();
-
-        var sut = CreateSut(context);
-
-        // Act
-        var result = await sut.DevolverAInboxAsync("nota-kanban-001", idUsuario: 1);
-
-        // Assert
-        Assert.True(result);
-        var inDb = context.DocCalendarioEventosNormativos.First(e => e.Uuid == "nota-kanban-001");
-        Assert.Equal("Inbox", inDb.Estado);
-    }
-
-    [Fact]
-    [Trait("Category", "Unit")]
-    [Trait("Feature", "Calendario")]
-    public async Task DevolverAInboxAsync_EventoQueNoPerteneceAlUsuario_RetornaFalse()
-    {
-        // Arrange
-        var dbName = nameof(DevolverAInboxAsync_EventoQueNoPerteneceAlUsuario_RetornaFalse);
-        await using var context = CreateInMemoryContext(dbName);
-
-        context.DocCalendarioEventosNormativos.Add(new DocCalendarioEventoNormativo
-        {
-            Uuid = "nota-ajena-001",
-            Titulo = "Nota de Otro Usuario",
-            TipoEvento = "Personal",
-            FechaInicio = DateOnly.FromDateTime(DateTime.Today),
-            EsTodoElDia = true,
-            Activo = true,
-            Prioridad = "Media",
-            Estado = "Pendiente",
-            EsPrivado = true,
-            RecurrenciaAnual = false,
-            CreadoPor = 999, // Usuario dueño: 999
-            FechaRegistro = DateTime.UtcNow,
-            FechaModificacion = DateTime.UtcNow
-        });
-        await context.SaveChangesAsync();
-
-        var sut = CreateSut(context);
-
-        // Act — el usuario 42 NO es el dueño de esta nota
-        var result = await sut.DevolverAInboxAsync("nota-ajena-001", idUsuario: 42);
-
-        // Assert — debe rechazar la operación
-        Assert.False(result);
-    }
-
-    [Fact]
-    [Trait("Category", "Unit")]
-    [Trait("Feature", "Calendario")]
-    public async Task DevolverAInboxAsync_UuidInexistente_RetornaFalse()
-    {
-        // Arrange
-        await using var context = CreateInMemoryContext(nameof(DevolverAInboxAsync_UuidInexistente_RetornaFalse));
-        var sut = CreateSut(context);
-
-        // Act
-        var result = await sut.DevolverAInboxAsync("uuid-fantasma", idUsuario: 1);
-
-        // Assert
-        Assert.False(result);
-    }
-
     // ─── GetEventosAsync — Filtrado por Rol y Privacidad ──────────────────────
 
     [Fact]
@@ -659,12 +566,6 @@ public class CalendarioServiceTests
         var (uuidPriv, forbiddenPriv) = await sut.CreateUsuarioEventoAsync(dtoPrivado, 40, "dosier_docente");
         Assert.True(forbiddenPriv);
         Assert.Null(uuidPriv);
-
-        // Notas rápidas sin fecha (Inbox) siguen permitidas como borrador personal
-        var dtoInbox = dtoPrivado with { Titulo = "Borrador inbox", FechaInicio = null, Estado = "Inbox" };
-        var (uuidInbox, forbiddenInbox) = await sut.CreateUsuarioEventoAsync(dtoInbox, 40, "dosier_docente");
-        Assert.False(forbiddenInbox);
-        Assert.False(string.IsNullOrEmpty(uuidInbox));
     }
 
     [Fact]

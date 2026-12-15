@@ -13,7 +13,6 @@ interface EventoDetailDrawerProps {
     handleEditEventClick: (ev: Evento) => void;
     handleDeleteEvent: (uuid: string) => void;
     handleGoToEventAction: (ev: Evento) => void;
-    handleDevolverAInbox?: (uuid: string) => void;
 }
 
 export const EventoDetailDrawer: React.FC<EventoDetailDrawerProps> = ({
@@ -23,7 +22,6 @@ export const EventoDetailDrawer: React.FC<EventoDetailDrawerProps> = ({
     handleEditEventClick,
     handleDeleteEvent,
     handleGoToEventAction,
-    handleDevolverAInbox,
 }) => {
     const { isAdmin, isVicerrector, isCoordAcad, user } = useAuth();
     if (!selectedEvent) return null;
@@ -40,7 +38,6 @@ export const EventoDetailDrawer: React.FC<EventoDetailDrawerProps> = ({
             : (selectedEvent.puede_gestionar ?? (isOwner || isAutoridadSuperior))
     );
     const canQuickComplete = canManage && (isCoordinacionPrivado || isCarreraEvent) && selectedEvent.estado !== 'Completado';
-    const canReturnToInbox = Boolean(handleDevolverAInbox && isCoordinacionPrivado && isOwner && selectedEvent.estado !== 'Inbox');
 
     const alcanceMeta = selectedEvent.es_privado
         ? { label: 'Gestión de coordinación', dotClass: 'bg-amber-500' }
@@ -247,18 +244,6 @@ export const EventoDetailDrawer: React.FC<EventoDetailDrawerProps> = ({
                             >
                                 Editar evento
                             </button>
-                            {canReturnToInbox && (
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        handleDevolverAInbox?.(selectedEvent.uuid);
-                                        onClose();
-                                    }}
-                                    className="py-2.5 px-3.5 bg-white dark:bg-zinc-950 text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-800 rounded-lg text-xs font-medium transition-colors cursor-pointer"
-                                >
-                                    Devolver a notas
-                                </button>
-                            )}
                             <button
                                 type="button"
                                 onClick={() => handleDeleteEvent(selectedEvent.uuid)}

@@ -43,7 +43,6 @@ interface EventoFormDrawerProps {
     carrerasUsuario: CalendarioCarrera[];
     canPublishInstituto: boolean;
     canCreateCoordinacion: boolean;
-    isEditingInboxNote?: boolean;
 }
 
 export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
@@ -78,7 +77,6 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
     carrerasUsuario,
     canPublishInstituto,
     canCreateCoordinacion,
-    isEditingInboxNote = false,
 }) => {
     const [showOpciones, setShowOpciones] = useState(false);
 
@@ -279,22 +277,13 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                         {/* Fecha Inicio */}
                         <div className="space-y-1">
                             <label className="section-label mb-1.5 block">
-                                Fecha de Inicio {isEditingInboxNote ? '(opcional en notas)' : '*'}
+                                Fecha de Inicio *
                             </label>
                             <input
                                 type="date"
-                                required={!isEditingInboxNote}
+                                required
                                 value={formFechaInicio || ''}
-                                onChange={(e) => {
-                                    const nextDate = e.target.value;
-                                    setFormFechaInicio(nextDate);
-                                    if (nextDate && formEstado === 'Inbox') {
-                                        setFormEstado('Pendiente');
-                                    } else if (!nextDate && isEditingInboxNote) {
-                                        setFormFechaFin('');
-                                        setFormEstado('Inbox');
-                                    }
-                                }}
+                                onChange={(e) => setFormFechaInicio(e.target.value)}
                                 className="input-vercel text-sm"
                             />
                         </div>
@@ -375,19 +364,9 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                                     <label className="section-label mb-1.5 block">Estado</label>
                                     <select
                                         value={formEstado}
-                                        onChange={(e) => {
-                                            const nextEstado = e.target.value;
-                                            setFormEstado(nextEstado);
-                                            if (nextEstado === 'Inbox') {
-                                                setFormFechaInicio('');
-                                                setFormFechaFin('');
-                                            }
-                                        }}
+                                        onChange={(e) => setFormEstado(e.target.value)}
                                         className="input-vercel text-sm"
                                     >
-                                        {isEditingInboxNote && (
-                                            <option value="Inbox">Nota rápida (Sin fecha)</option>
-                                        )}
                                         <option value="Pendiente">Pendiente</option>
                                         <option value="EnProgreso">En Progreso</option>
                                         <option value="Completado">Completado</option>
