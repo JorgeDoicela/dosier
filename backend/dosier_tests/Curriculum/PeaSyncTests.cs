@@ -14,6 +14,10 @@ using dosier_infrastructure.Signatures.Subservices;
 using dosier_application.Common;
 using dosier_application.Common.Notifications;
 using dosier_domain.Identity.Entities;
+using Dosier.Domain.Common.Documents;
+using Dosier.Infrastructure.Common.Documents;
+using Dosier.Infrastructure.Common.Documents.Providers;
+using Dosier.Infrastructure.Common.Storage;
 using dosier_application.Academico;
 using dosier_application.Curriculum.Dtos;
 using dosier_application.Curriculum.Interfaces;
@@ -468,6 +472,94 @@ namespace dosier_tests.Curriculum
             var ok = await service.CambiarEstadoAsync(77, "EnRevision", null, null);
             Assert.True(ok);
             Assert.Equal("EnRevision", (await context.DocPeas.FindAsync(77))!.Estado);
+        }
+
+        [Fact]
+        public async Task DocumentInstanceService_Y_PeaDataProvider_SincronizanDesdeContenidoEstructurado()
+        {
+            using var context = CreateInMemoryContext(Guid.NewGuid().ToString());
+            var peaUuid = Guid.NewGuid().ToString();
+
+            var pea = new DocPea
+            {
+                IdPea = 88,
+                Uuid = peaUuid,
+                IdCarrera = 19,
+                IdAsignatura = 101,
+                IdPeriodo = "ABR2026",
+                IdDocenteElaborador = "1720000001",
+                Modalidad = "Presencial",
+                UnidadOrganizacion = "PROFESIONAL",
+                SemestreNivel = "CUARTO",
+                TotalHorasAsignatura = 144,
+                Creditos = 3,
+                HorasContactoDocente = 48,
+                HorasPracticoExperimental = 48,
+                HorasAutonomo = 48,
+                Estado = "Borrador",
+                Activo = true
+            };
+            pea.EstablecerContenidoEstructurado(new PeaContenidoEstructurado
+            {
+                Unidades = new List<DocPeaUnidad>
+                {
+                    new()
+                    {
+                        NumeroUnidad = 1,
+                        NombreUnidad = "Arquitectura Limpia",
+                        TotalHorasUnidad = 48,
+                        HorasDocencia = 16,
+                        HorasPracticoExp = 16,
+                        HorasAutonomo = 16,
+                        Orden = 1,
+                        Temas = new List<DocPeaTema>
+                        {
+                            new() { NumeroTema = 1, TituloTema = "Capas", DescripcionSubtemas = "Dominio y Aplicacion", Orden = 1 }
+                        }
+                    }
+                },
+                ResultadosAprendizaje = new List<DocPeaResultadoAprendizaje>
+                {
+                    new() { TipoRda = "Carrera", CodigoRda = "RDA-EGRESO", Descripcion = "Disena software escalable.", Orden = 1 },
+                    new() { TipoRda = "Asignatura", CodigoRda = "RDA-1", Descripcion = "Aplica patrones limpios.", Orden = 2 }
+                },
+                ActividadesPracticas = new List<DocPeaActividadPractica>
+                {
+                    new() { NumeroPractica = 1, UnidadesReferencia = "Unidad 1", NombrePractica = "Taller API", Caracterizacion = "Lab", DuracionHoras = 4, Orden = 1 },
+                    new() { NumeroPractica = 2, UnidadesReferencia = "", NombrePractica = "Taller Test", Caracterizacion = "Lab", DuracionHoras = 4, Orden = 2 }
+                },
+                Bibliografias = new List<DocPeaBibliografia>
+                {
+                    new() { TipoBibliografia = "Basica", Autor = "Martin, R.", Anio = 2018, TituloLibro = "Clean Architecture", EditorialCiudad = "Prentice Hall", CitaCompletaApa = "Martin, R. (2018).", Orden = 1 }
+                },
+                Prerrequisitos = new List<DocPeaPrerequisito>
+                {
+                    new() { NombreAsignatura = "POO", Observacion = "Aprobada", Orden = 1 }
+                },
+                Evaluaciones = new List<DocPeaEvaluacion>
+                {
+                    new() { Denominacion = "Examen Final", TipoEvaluacion = "Escrita", CalificacionMaxima = 10m, Orden = 1 }
+                }
+            });
+            context.DocPeas.Add(pea);
+
+            var template = DocumentTemplate.Create("PEA_OFICIAL", "PEA Oficial", "<html><body>PEA</body></html>", default);
+            context.DocumentTemplates.Add(template);
+            await context.SaveChangesAsync();
+
+            var provider = new PeaDocumentDataProvider(context);
+            Assert.True(provider.CanHandle("PEA_OFICIAL"));
+            var dataObj = await provider.GetDocumentDataAsync(peaUuid);
+            Assert.NotNull(dataObj);
+
+            var storageMock = new Mock<IFileStorageService>();
+            var spMock = new Mock<IServiceProvider>();
+            var instanceService = new DocumentInstanceService(context, storageMock.Object, spMock.Object);
+
+            var instance = await instanceService.ResolveAsync("PEA_OFICIAL", peaUuid, "1720000001", "PEA Test", "PEA");
+            Assert.NotNull(instance);
+            Assert.Contains("Arquitectura Limpia", instance.DataSnapshotJson);
+            Assert.Contains("Examen Final", instance.DataSnapshotJson);
         }
 
         [Fact]
