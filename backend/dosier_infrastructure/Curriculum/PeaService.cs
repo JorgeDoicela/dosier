@@ -1641,7 +1641,7 @@ namespace dosier_infrastructure.Curriculum
                     .Where(u => !string.IsNullOrWhiteSpace(u.IdSigafi) && acadSigafis.Contains(u.IdSigafi))
                     .ToList();
 
-                var autoridadesAcad = (autoridadesAcadPeriodo.Any() ? autoridadesAcadPeriodo : autoridadesAcadCandidatos)
+                var autoridadesAcad = (autoridadesAcadPeriodo.Count > 0 ? autoridadesAcadPeriodo : autoridadesAcadCandidatos)
                     .DistinctBy(u => u.IdUsuario)
                     .ToList();
 

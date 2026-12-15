@@ -146,7 +146,7 @@ public partial class DosierContext : DbContext
     private static readonly SystemScopeSaveChangesInterceptor _systemScopeInterceptor =
         new(() => SistemaIds.Dosier);
 
-    private int CurrentSistemaId => SistemaIds.Dosier;
+    private static int CurrentSistemaId => SistemaIds.Dosier;
 
     public async Task<int> ResolveSystemIdFromDatabaseAsync(CancellationToken cancellationToken = default)
     {
@@ -196,9 +196,12 @@ public partial class DosierContext : DbContext
         ApplySystemScopeQueryFilters(modelBuilder);
     }
 
-    private void ApplySystemScopeQueryFilters(ModelBuilder modelBuilder)
+    private static void ApplySystemScopeQueryFilters(ModelBuilder modelBuilder)
     {
-        var currentSistemaExpr = Expression.Property(Expression.Constant(this), nameof(CurrentSistemaId));
+        var currentSistemaProp = typeof(DosierContext).GetProperty(
+            nameof(CurrentSistemaId),
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var currentSistemaExpr = Expression.Property(null, currentSistemaProp);
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {
             if (entityType.BaseType is null && typeof(ISystemScopedEntity).IsAssignableFrom(entityType.ClrType))

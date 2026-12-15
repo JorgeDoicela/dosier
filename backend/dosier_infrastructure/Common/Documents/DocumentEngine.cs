@@ -759,7 +759,7 @@ namespace Dosier.Infrastructure.Common.Documents
                                 }
                             }
 
-                            if (rdaAsigNeedsEnrich && peaContenido.ResultadosAprendizaje.Any())
+                            if (rdaAsigNeedsEnrich && peaContenido.ResultadosAprendizaje.Count > 0)
                             {
                                 var formatted = FormatSubjectRdas(peaContenido.ResultadosAprendizaje);
                                 if (!string.IsNullOrWhiteSpace(formatted))
@@ -770,7 +770,7 @@ namespace Dosier.Infrastructure.Common.Documents
                                 }
                             }
 
-                            if (NeedsList("Unidades") && peaContenido.Unidades.Any())
+                            if (NeedsList("Unidades") && peaContenido.Unidades.Count > 0)
                             {
                                 dataDict["Unidades"] = peaContenido.Unidades.OrderBy(u => u.Orden).Select(u => new
                                 {
@@ -789,7 +789,7 @@ namespace Dosier.Infrastructure.Common.Documents
                                 }).ToList();
                             }
 
-                            if (NeedsList("ActividadesPracticas") && peaContenido.ActividadesPracticas.Any())
+                            if (NeedsList("ActividadesPracticas") && peaContenido.ActividadesPracticas.Count > 0)
                             {
                                 dataDict["ActividadesPracticas"] = peaContenido.ActividadesPracticas.OrderBy(p => p.Orden).Select(p => new
                                 {
@@ -802,7 +802,7 @@ namespace Dosier.Infrastructure.Common.Documents
                                 }).ToList();
                             }
 
-                            if (NeedsList("Bibliografias") && peaContenido.Bibliografias.Any())
+                            if (NeedsList("Bibliografias") && peaContenido.Bibliografias.Count > 0)
                             {
                                 dataDict["Bibliografias"] = peaContenido.Bibliografias.OrderBy(b => b.Orden).Select(b => new
                                 {
@@ -815,7 +815,7 @@ namespace Dosier.Infrastructure.Common.Documents
                                 }).ToList();
                             }
 
-                            if (NeedsList("Prerrequisitos") && peaContenido.Prerrequisitos.Any())
+                            if (NeedsList("Prerrequisitos") && peaContenido.Prerrequisitos.Count > 0)
                             {
                                 dataDict["Prerrequisitos"] = peaContenido.Prerrequisitos.OrderBy(p => p.Orden).Select(p => new
                                 {
@@ -824,7 +824,7 @@ namespace Dosier.Infrastructure.Common.Documents
                                 }).ToList();
                             }
 
-                            if (NeedsList("Evaluaciones") && peaContenido.Evaluaciones.Any())
+                            if (NeedsList("Evaluaciones") && peaContenido.Evaluaciones.Count > 0)
                             {
                                 dataDict["Evaluaciones"] = peaContenido.Evaluaciones.OrderBy(e => e.Orden).Select(e => new
                                 {
