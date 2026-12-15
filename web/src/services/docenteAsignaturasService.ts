@@ -46,11 +46,12 @@ export interface DocenteAsignaturaDto {
     // Prerrequisitos de la asignatura
     prerrequisitos: string[];
 
-    // Estado del PEA oficial de la asignatura
+    // Estado del PEA oficial y expediente curricular de la asignatura
     estado_pea: 'NoIniciado' | 'Borrador' | 'EnRevision' | 'Observado' | 'Corregido' | 'RevisadoCoord' | 'RevisadoAcad' | 'Aprobado' | string;
     id_pea?: number;
     uuid_pea?: string;
     version_pea?: number;
+    id_expediente?: number | null;
     advertencias_contexto: string[];
 }
 

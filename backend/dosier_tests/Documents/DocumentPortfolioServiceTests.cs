@@ -154,4 +154,36 @@ public class DocumentPortfolioServiceTests
         Assert.Equal(2, g2.Document!.SequenceNumber);
         Assert.Equal("Guía de Práctica APE #2", g2.Document.Title);
     }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "MultiDocumentPortfolio")]
+    public async Task GetPortfolioTrayYAnalytics_ConAllowedCarreraIds_AislaEstrictamentePorCarrera()
+    {
+        await using var db = CreateContext(nameof(GetPortfolioTrayYAnalytics_ConAllowedCarreraIds_AislaEstrictamentePorCarrera));
+
+        db.DocumentTemplates.Add(DocumentTemplate.Create(
+            code: "PLAN_ANALITICO",
+            name: "Plan Analítico",
+            htmlContent: "<html></html>",
+            category: DocumentCategory.PeaCurricular,
+            scopeType: "ASIGNATURA",
+            cardinality: "SINGLE"));
+
+        db.DocumentInstances.AddRange(
+            DocumentInstance.Create("PLAN_ANALITICO", 1, "e-5", "10", idCarrera: 5, idPeriodo: "2026A"),
+            DocumentInstance.Create("PLAN_ANALITICO", 1, "e-9", "11", idCarrera: 9, idPeriodo: "2026A")
+        );
+        await db.SaveChangesAsync();
+
+        var sut = new DocumentPortfolioService(db);
+
+        var trayCoord5 = await sut.GetPortfolioTrayAsync(allowedCarreraIds: new[] { 5 });
+        Assert.Single(trayCoord5);
+        Assert.Equal(5, trayCoord5[0].IdCarrera);
+
+        var analyticsCoord5 = await sut.GetPortfolioAnalyticsAsync(allowedCarreraIds: new[] { 5 });
+        var row = Assert.Single(analyticsCoord5);
+        Assert.Equal(1, row.Total);
+    }
 }

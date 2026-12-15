@@ -83,6 +83,29 @@ public partial class DocumentInstancesController
         return Ok(result);
     }
 
+    private async Task<IReadOnlyCollection<int>?> ResolveAllowedCarrerasForCallerAsync(CancellationToken ct)
+    {
+        var (_, idSigafi, roles) = await ResolveCallerAsync(ct);
+        bool isInstitutional = roles.Any(r =>
+            r.Equals("dosier_admin", StringComparison.OrdinalIgnoreCase) ||
+            r.Equals("dosier_vicerrector", StringComparison.OrdinalIgnoreCase) ||
+            r.Equals("dosier_coord_acad", StringComparison.OrdinalIgnoreCase));
+
+        if (isInstitutional) return null; // Sin restricción de carrera
+
+        if (string.IsNullOrWhiteSpace(idSigafi)) return Array.Empty<int>();
+
+        var db = HttpContext.RequestServices.GetRequiredService<dosier_infrastructure.data.models.DosierContext>();
+        var carreraIds = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+            db.DocAutoridadesCurriculares
+                .Where(a => a.EsActivo && a.IdSigafi == idSigafi && a.CargoCurricular == "COORD_CARRERA" && a.IdCarrera.HasValue)
+                .Select(a => a.IdCarrera!.Value)
+                .Distinct(),
+            ct);
+
+        return carreraIds;
+    }
+
     [HttpGet("portfolio/tray")]
     [Authorize(Roles = "dosier_admin,dosier_coord_carrera,dosier_coord_acad,dosier_vicerrector")]
     public async Task<IActionResult> GetPortfolioTray(
@@ -93,7 +116,8 @@ public partial class DocumentInstancesController
         CancellationToken ct = default)
     {
         var portfolio = HttpContext.RequestServices.GetRequiredService<IDocumentPortfolioService>();
-        var items = await portfolio.GetPortfolioTrayAsync(templateCode, idPeriodo, idCarrera, workflowState, ct);
+        var allowedCarreras = await ResolveAllowedCarrerasForCallerAsync(ct);
+        var items = await portfolio.GetPortfolioTrayAsync(templateCode, idPeriodo, idCarrera, workflowState, allowedCarreras, ct);
         return Ok(items);
     }
 
@@ -105,7 +129,8 @@ public partial class DocumentInstancesController
         CancellationToken ct = default)
     {
         var portfolio = HttpContext.RequestServices.GetRequiredService<IDocumentPortfolioService>();
-        var items = await portfolio.GetPortfolioAnalyticsAsync(idPeriodo, idCarrera, ct);
+        var allowedCarreras = await ResolveAllowedCarrerasForCallerAsync(ct);
+        var items = await portfolio.GetPortfolioAnalyticsAsync(idPeriodo, idCarrera, allowedCarreras, ct);
         return Ok(items);
     }
 }

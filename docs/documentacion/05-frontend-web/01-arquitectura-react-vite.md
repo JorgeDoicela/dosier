@@ -161,8 +161,9 @@ flowchart TD
 | `/documentacion` | `RoleRoute` (`ADMIN`, `COORD_CARRERA`, `COORD_ACAD`, `VICERRECTOR`) | `SupervisionCurricularPage` | Consola de supervisión de expedientes curriculares. |
 | `/documentacion/monitoreo/:projectUuid` | `RoleRoute` (`ADMIN`, `COORD_CARRERA`, `COORD_ACAD`, `VICERRECTOR`) | `MonitoreoCurricularPage` | Seguimiento visual de avance y estados del flujo curricular. |
 | `/documentacion/revision-tecnica/:projectUuid` | `ProtectedRoute` | `RevisionCurricularPage` | Panel de revisión técnica colegiada y emisión de observaciones. |
-| `/documentacion/workspace/:templateCode/:projectUuid` | `ProtectedRoute` | `DocumentWorkspace` | Editor curricular concurrente para supervisores o directivos. |
-| `/documentacion/mis-proyectos` | `AuthorRoute` | `MisAsignaturasPage` | Asignaturas asignadas al docente autenticado en el periodo activo. |
+| `/documentacion/workspace/:templateCode/:projectUuid` | `ProtectedRoute` | `DocumentWorkspace` | Editor curricular concurrente para supervisores o directivos (hidratación SIGAFI agnóstica). |
+| `/documentacion/expediente/:idExpediente` | `ProtectedRoute` | `ExpedienteAsignaturaPage` | Portafolio documental unificado de una asignatura (instrumentos 1:1 y 1:N con herencia desde el PEA). |
+| `/documentacion/mis-proyectos` | `AuthorRoute` | `MisAsignaturasPage` | Portafolio Docente: asignaturas del período activo, aprobados, Gestión Docente y PEAs de otros docentes. |
 | `/documentacion/mis-proyectos/workspace/:templateCode/:projectUuid` | `AuthorRoute` | `DocumentWorkspace` | Espacio de elaboración activa del PEA oficial por el docente autor. |
 | `/documentacion/mis-proyectos/monitoreo/:projectUuid` | `AuthorRoute` | `MonitoreoCurricularPage` | Seguimiento de avance curricular desde la perspectiva del docente. |
 | `/proyectos/:projectUuid` | `ProtectedRoute` | `NavigateToProjectDetail` | Redirige inteligentemente al monitoreo según el rol del usuario. |

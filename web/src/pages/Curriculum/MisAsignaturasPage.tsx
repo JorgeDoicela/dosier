@@ -979,6 +979,18 @@ export const MisAsignaturasPage: React.FC = () => {
                                     {/* Botón de Acción Principal */}
                                     <div className="pt-2 flex items-center justify-end border-t border-slate-100 dark:border-zinc-900">
                                         <div className="flex items-center gap-2">
+                                            {materia.id_expediente && (
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        navigate(`/documentacion/expediente/${materia.id_expediente}`);
+                                                    }}
+                                                    className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                                                >
+                                                    Portafolio
+                                                </button>
+                                            )}
                                             {isExtra ? (
                                                 <span className="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-500 bg-zinc-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800">
                                                     No requiere PEA

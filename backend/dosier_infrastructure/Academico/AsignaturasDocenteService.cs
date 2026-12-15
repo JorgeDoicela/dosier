@@ -175,6 +175,14 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
             }
         }
 
+        var expedientesExistentes = (await _context.DocExpedientesCurriculares
+            .AsNoTracking()
+            .Where(e => e.IdAsignacion.HasValue && asignacionIds.Contains(e.IdAsignacion.Value))
+            .Select(e => new { IdAsignacion = e.IdAsignacion!.Value, e.IdExpediente })
+            .ToListAsync())
+            .GroupBy(e => e.IdAsignacion)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.IdExpediente).First().IdExpediente);
+
         var result = new List<DocenteAsignaturaDto>();
 
         foreach (var asig in asignaciones)
@@ -347,11 +355,14 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
                 Prerrequisitos = prereqList,
                 AdvertenciasContexto = warnings,
 
-                // Estado oficial del PEA vinculado a la asignación
+                // Estado oficial del PEA y expediente curricular vinculado a la asignación
                 EstadoPea = peaExistente?.Estado ?? "NoIniciado",
                 IdPea = peaExistente?.IdPea,
                 UuidPea = peaExistente?.Uuid,
-                VersionPea = peaExistente?.Version
+                VersionPea = peaExistente?.Version,
+                IdExpediente = expedientesExistentes.TryGetValue(asig.IdAsignacion, out var idExp)
+                    ? idExp
+                    : peaExistente?.IdExpediente
             });
         }
 

@@ -61,6 +61,8 @@ Toda la comunicación de red se canaliza a través de las siguientes fachadas ti
     * Compilación en caliente de vistas previas en PDF preliminares o definitivas.
 16. **`documentMaintenanceService.ts` (`/api/documents/instances/maintenance`, `/api/admin/backups`):**
     * Diagnóstico de ocupación en disco, purga de borradores preliminares obsoletos y generación, verificación de hash y descarga de respaldos de base de datos.
+17. **`documentPortfolioService.ts` (`/api/documents/instances/portfolio`, `/api/documents/instances/{uuid}/*`):**
+    * Fachada tipada en `snake_case` para catálogo de plantillas por ámbito, expediente de asignatura (1:1 y 1:N), documentos de ámbito `DOCENTE`/`CARRERA`, creación con herencia y re-sincronización desde padre, capacidades, workflow declarativo, observaciones, trazabilidad, colaboradores, bandeja multi-documento y analíticas CACES por plantilla.
 
 ### 2.6. Soporte Técnico, Solicitudes e Incidencias
 17. **`feedbackService.ts` (`/api/feedback`):**

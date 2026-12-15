@@ -73,6 +73,12 @@ public partial class DocumentInstancesController
     [Authorize]
     public async Task<IActionResult> GetObservaciones(string uuid, CancellationToken ct)
     {
+        var accessPolicy = HttpContext.RequestServices.GetRequiredService<IDocumentAccessPolicy>();
+        var (idUsuario, idSigafi, roles) = await ResolveCallerAsync(ct);
+        if (!idUsuario.HasValue) return Unauthorized();
+        if (!await accessPolicy.CanReadAsync(uuid, idUsuario.Value, idSigafi, roles, ct))
+            return Forbid();
+
         var workflow = HttpContext.RequestServices.GetRequiredService<IDocumentWorkflowService>();
         var items = await workflow.GetObservacionesAsync(uuid, ct);
         return Ok(items);
@@ -112,6 +118,12 @@ public partial class DocumentInstancesController
     [Authorize]
     public async Task<IActionResult> GetTrazabilidad(string uuid, CancellationToken ct)
     {
+        var accessPolicy = HttpContext.RequestServices.GetRequiredService<IDocumentAccessPolicy>();
+        var (idUsuario, idSigafi, roles) = await ResolveCallerAsync(ct);
+        if (!idUsuario.HasValue) return Unauthorized();
+        if (!await accessPolicy.CanReadAsync(uuid, idUsuario.Value, idSigafi, roles, ct))
+            return Forbid();
+
         var workflow = HttpContext.RequestServices.GetRequiredService<IDocumentWorkflowService>();
         var items = await workflow.GetTrazabilidadAsync(uuid, ct);
         return Ok(items);
@@ -121,6 +133,12 @@ public partial class DocumentInstancesController
     [Authorize]
     public async Task<IActionResult> GetColaboradores(string uuid, CancellationToken ct)
     {
+        var accessPolicy = HttpContext.RequestServices.GetRequiredService<IDocumentAccessPolicy>();
+        var (idUsuario, idSigafi, roles) = await ResolveCallerAsync(ct);
+        if (!idUsuario.HasValue) return Unauthorized();
+        if (!await accessPolicy.CanReadAsync(uuid, idUsuario.Value, idSigafi, roles, ct))
+            return Forbid();
+
         var workflow = HttpContext.RequestServices.GetRequiredService<IDocumentWorkflowService>();
         var items = await workflow.GetColaboradoresAsync(uuid, ct);
         return Ok(items);

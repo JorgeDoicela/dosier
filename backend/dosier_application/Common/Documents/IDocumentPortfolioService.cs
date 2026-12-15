@@ -37,10 +37,12 @@ public interface IDocumentPortfolioService
         string? idPeriodo = null,
         int? idCarrera = null,
         string? workflowState = null,
+        IReadOnlyCollection<int>? allowedCarreraIds = null,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<PortfolioTemplateAnalyticsDto>> GetPortfolioAnalyticsAsync(
         string? idPeriodo = null,
         int? idCarrera = null,
+        IReadOnlyCollection<int>? allowedCarreraIds = null,
         CancellationToken cancellationToken = default);
 }

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { curriculumProjectService } from '../../../../services/curriculumProjectService';
 import { documentInstanceService } from '../../../../services/documentInstanceService';
+import { documentPortfolioService } from '../../../../services/documentPortfolioService';
 import { useAuth } from '../../../../api/AuthContext';
 import { useNotifications } from '../../../../api/NotificationsContext';
 import { useConfirm } from '../../../../api/ConfirmContext';
@@ -48,7 +49,7 @@ export function useProjectCore() {
     const sectionParam = queryParams.get('section');
     const activeDocument = editParam
         ? editParamToTemplateCode(editParam, templateCode)
-        : (sectionParam ? templateCode : (isPeaTemplate ? 'PEA_OFICIAL' : null));
+        : (sectionParam ? templateCode : templateCode);
 
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
         return localStorage.getItem('sidebar_collapsed') === 'true';
@@ -106,6 +107,59 @@ export function useProjectCore() {
 
     const fetchProject = useCallback(async (onProjectFetched?: (data: any) => void) => {
         if (!resolvedProjectUuid) return;
+
+        // Flujo multi-documento por instanceUuid (Plan Analítico, Guías APE, Tutorías, Informes de Carrera, etc.)
+        if (!isPeaTemplate) {
+            try {
+                const [inst, caps] = await Promise.all([
+                    documentInstanceService.getById(resolvedProjectUuid),
+                    documentPortfolioService.getCapabilities(resolvedProjectUuid).catch(() => null),
+                ]);
+
+                if (inst && (inst.uuid || inst.Uuid)) {
+                    const instUuid = inst.uuid || inst.Uuid;
+                    const effectiveCode = inst.template_code || inst.templateCode || templateCode;
+                    const workflowState = caps?.workflow_state || inst.workflow_state || inst.workflowState || 'Borrador';
+                    const roleAccess = caps?.rol_acceso || 'Propietario';
+
+                    if (roleAccess === 'SinAcceso' && !isAdmin) {
+                        setIsUnauthorized(true);
+                        setIsLoading(false);
+                        return;
+                    }
+
+                    const multiDocProject = {
+                        id: instUuid.substring(0, 8).toUpperCase(),
+                        uuid: instUuid,
+                        entityUuid: inst.entity_uuid || inst.entityUuid || instUuid,
+                        title: inst.titulo_instancia || inst.title || effectiveCode,
+                        status: workflowState,
+                        esParticipante: roleAccess !== 'SinAcceso',
+                        puedeEditar: caps ? caps.puede_editar : (inst.estado ?? inst.state ?? 1) < 3,
+                        puedeFirmar: caps ? caps.puede_firmar : false,
+                        esColaborativo: true,
+                        instanceData: inst,
+                        capabilities: caps,
+                    };
+
+                    setCurrentProject(multiDocProject);
+                    setProjectDocuments([inst]);
+                    setSubDocumentUuids(prev => ({ ...prev, [effectiveCode]: instUuid, [templateCode]: instUuid }));
+                    setIsNotFound(false);
+                    setIsUnauthorized(false);
+                    if (onProjectFetched) onProjectFetched(inst);
+                    setIsLoading(false);
+                    return;
+                }
+            } catch (e: any) {
+                if (e?.response?.status === 403 || e?.response?.status === 401) {
+                    setIsUnauthorized(true);
+                    setIsLoading(false);
+                    return;
+                }
+                // Si no existe como instanceUuid directo, continuar con fallback legacy por entityUuid
+            }
+        }
 
         let retries = 3;
         let success = false;

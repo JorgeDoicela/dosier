@@ -8,6 +8,8 @@ namespace Dosier.Infrastructure.Common.Documents;
 
 public class DocumentPortfolioService : IDocumentPortfolioService
 {
+    private sealed record ParentVersionInfo(string Uuid, string TemplateCode, int ContentVersion);
+
     private readonly DosierContext _db;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -319,11 +321,18 @@ public class DocumentPortfolioService : IDocumentPortfolioService
         string? idPeriodo = null,
         int? idCarrera = null,
         string? workflowState = null,
+        IReadOnlyCollection<int>? allowedCarreraIds = null,
         CancellationToken cancellationToken = default)
     {
         var query = _db.DocumentInstances
             .AsNoTracking()
             .Where(i => i.State != DocumentState.Annulled);
+
+        if (allowedCarreraIds != null)
+        {
+            if (allowedCarreraIds.Count == 0) return Array.Empty<PortfolioTrayItemDto>();
+            query = query.Where(i => i.IdCarrera.HasValue && allowedCarreraIds.Contains(i.IdCarrera.Value));
+        }
 
         if (!string.IsNullOrWhiteSpace(templateCode))
             query = query.Where(i => i.TemplateCode == templateCode.Trim());
@@ -409,11 +418,25 @@ public class DocumentPortfolioService : IDocumentPortfolioService
     public async Task<IReadOnlyList<PortfolioTemplateAnalyticsDto>> GetPortfolioAnalyticsAsync(
         string? idPeriodo = null,
         int? idCarrera = null,
+        IReadOnlyCollection<int>? allowedCarreraIds = null,
         CancellationToken cancellationToken = default)
     {
         var query = _db.DocumentInstances
             .AsNoTracking()
             .Where(i => i.State != DocumentState.Annulled);
+
+        if (allowedCarreraIds != null)
+        {
+            if (allowedCarreraIds.Count == 0)
+            {
+                var emptyTemplates = await _db.DocumentTemplates.AsNoTracking()
+                    .Where(t => t.IsActive)
+                    .OrderBy(t => t.Name)
+                    .ToListAsync(cancellationToken);
+                return emptyTemplates.Select(t => new PortfolioTemplateAnalyticsDto(t.Code, t.Name, t.ScopeType, 0, 0, 0, 0, 0)).ToList();
+            }
+            query = query.Where(i => i.IdCarrera.HasValue && allowedCarreraIds.Contains(i.IdCarrera.Value));
+        }
 
         if (!string.IsNullOrWhiteSpace(idPeriodo))
             query = query.Where(i => i.IdPeriodo == idPeriodo.Trim());
@@ -488,9 +511,9 @@ public class DocumentPortfolioService : IDocumentPortfolioService
             ? await _db.DocumentInstances
                 .AsNoTracking()
                 .Where(p => parentUuids.Contains(p.Uuid))
-                .Select(p => new { p.Uuid, p.TemplateCode, p.ContentVersion })
+                .Select(p => new ParentVersionInfo(p.Uuid, p.TemplateCode, p.ContentVersion))
                 .ToDictionaryAsync(p => p.Uuid, ct)
-            : new Dictionary<string, dynamic>().ToDictionary(k => k.Key, _ => new { Uuid = "", TemplateCode = "", ContentVersion = 0 });
+            : new Dictionary<string, ParentVersionInfo>();
 
         var result = new List<PortfolioDocumentSummaryDto>(instances.Count);
         foreach (var inst in instances)
