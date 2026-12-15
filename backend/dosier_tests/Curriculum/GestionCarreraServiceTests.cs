@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Moq;
 using Xunit;
 using dosier_api.Controllers;
@@ -18,10 +19,12 @@ namespace dosier_tests.Curriculum
 {
     public class GestionCarreraServiceTests
     {
+        private static readonly InMemoryDatabaseRoot _dbRoot = new();
+
         private static DosierContext CrearContextoEnMemoria(string dbName)
         {
             var options = new DbContextOptionsBuilder<DosierContext>()
-                .UseInMemoryDatabase(databaseName: dbName)
+                .UseInMemoryDatabase(databaseName: dbName, databaseRoot: _dbRoot)
                 .Options;
             return new DosierContext(options);
         }
