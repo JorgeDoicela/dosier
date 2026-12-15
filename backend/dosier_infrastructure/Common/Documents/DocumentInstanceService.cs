@@ -905,7 +905,7 @@ namespace Dosier.Infrastructure.Common.Documents
                             ["EditorialCiudad"] = b.EditorialCiudad ?? "",
                             ["CitaCompletaApa"] = b.CitaCompletaApa ?? ""
                         }).ToList(),
-                        ["Evaluaciones"] = peaContenido.Evaluaciones.Any()
+                        ["Evaluaciones"] = peaContenido.Evaluaciones.Count > 0
                             ? peaContenido.Evaluaciones.Select(e => new Dictionary<string, string>
                             {
                                 ["Denominacion"] = e.Denominacion ?? "",

@@ -29,8 +29,6 @@ const isCoordinacionTask = (ev?: any): boolean => {
     if (!ev) return false;
     return Boolean(
         (ev.es_privado && (ev.categoria_global === 'Coordinacion' || ev.categoria_global === 'Personal')) ||
-        ev.estado === 'Inbox' ||
-        ev.estado === 'inbox' ||
         (!ev.id_entidad_origen && !ev.tipo_entidad_origen)
     );
 };
@@ -122,9 +120,6 @@ interface CalendarViewProps {
     handleEventDrop: (data: any) => void;
     handleEventResize: (data: any) => void;
     isDraggable: (event: object) => boolean;
-    onDropFromOutside?: (args: any) => void;
-    dragFromOutsideItem?: () => any;
-    onCalendarEventDragStart?: (uuid: string) => void;
     selectedSlotRange?: { fechaInicio: string; fechaFin: string } | null;
 }
 
@@ -140,9 +135,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     handleEventDrop,
     handleEventResize,
     isDraggable,
-    onDropFromOutside,
-    dragFromOutsideItem,
-    onCalendarEventDragStart,
     selectedSlotRange,
 }) => {
     const dayPropGetter = React.useCallback((date: Date) => {
@@ -276,13 +268,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             resizable
             resizableAccessor={isResizable}
             draggableAccessor={isDraggable}
-            onDragStart={({ event, action }: any) => {
-                if (action === 'move' && event?.resource && isCoordinacionTask(event.resource) && event.resource.puede_gestionar) {
-                    onCalendarEventDragStart?.(event.resource.uuid);
-                }
-            }}
-            onDropFromOutside={onDropFromOutside}
-            dragFromOutsideItem={dragFromOutsideItem}
             components={{
                 event: EventComponent as any,
                 agenda: {

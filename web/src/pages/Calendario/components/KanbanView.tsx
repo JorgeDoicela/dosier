@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { Calendar as CalendarIcon, CheckCircle, RotateCcw, Edit2, Trash2, ArrowRight } from 'lucide-react';
+import { Calendar as CalendarIcon, CheckCircle, Edit2, Trash2, ArrowRight } from 'lucide-react';
 import { PRIORIDAD_COLORS, resolveEventUrl } from '../../../services/calendarioService';
 import { useAuth } from '../../../api/AuthContext';
 import { KANBAN_COLUMNAS, type CalendarEventExtended, type Evento } from '../types/calendarioTypes';
@@ -20,7 +20,6 @@ interface KanbanViewProps {
     handleGlobalDragEnd: () => void;
     setSelectedEvent: (ev: Evento) => void;
     handleQuickComplete: (ev: Evento) => void;
-    handleDevolverAInbox: (uuid: string) => void;
     handleEditEventClick: (ev: Evento) => void;
     handleDeleteEvent: (uuid: string) => void;
     handleGoToEventAction: (ev: Evento) => void;
@@ -52,7 +51,6 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
     handleGlobalDragEnd,
     setSelectedEvent,
     handleQuickComplete,
-    handleDevolverAInbox,
     handleEditEventClick,
     handleDeleteEvent,
     handleGoToEventAction,
@@ -60,7 +58,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
     canCreateCoordinacion = false,
     canPublishInstituto = false,
 }) => {
-    const { isAdmin, user } = useAuth();
+    const { isAdmin } = useAuth();
     const [scopeFilter, setScopeFilter] = useState<KanbanScopeFilter>('todas');
 
     const { coordinacionEvents, carreraEvents, institutoEvents } = useMemo(() => {
@@ -178,9 +176,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
                                         const isPea = isPeaEvent(r);
                                         const isCarrera = isCarreraEvent(r);
                                         const isInstituto = isInstitutoEvent(r);
-                                        const isOwner = Boolean(user?.id_usuario && r.creado_por === user.id_usuario);
                                         const canManage = !isPea && Boolean(r.puede_gestionar);
-                                        const canReturnToInbox = isCoordinacion && isOwner;
                                         const hasAction = !isCoordinacion && !isCarrera && !isInstituto && !!resolveEventUrl(r, isAdmin);
                                         const hasDate = Boolean(r.fecha_inicio && ev.start && (ev.start as Date).getTime() > 0);
                                         const formattedDate = hasDate
@@ -262,16 +258,6 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
                                                                 title="Marcar como Completado"
                                                             >
                                                                 <CheckCircle size={12} />
-                                                            </button>
-                                                        )}
-                                                        {canReturnToInbox && (
-                                                            <button
-                                                                type="button"
-                                                                className="kanban-action-btn"
-                                                                onClick={() => handleDevolverAInbox(r.uuid)}
-                                                                title="Devolver a la bandeja Inbox"
-                                                            >
-                                                                <RotateCcw size={12} />
                                                             </button>
                                                         )}
                                                         {canManage && (

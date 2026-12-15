@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import type { View } from 'react-big-calendar';
-import { Calendar as CalendarIcon, Layers, FileText, Plus, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
+import { Calendar as CalendarIcon, Layers, Plus, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
 import type { CalendarViewMode } from '../types/calendarioTypes';
 import type { CalendarioCarrera } from '../../../services/calendarioService';
 import type { EventoAlcance } from '../hooks/useCalendarioEvents';
@@ -89,22 +89,10 @@ export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
                         <Layers size={14} />
                         <span>Tablero Kanban</span>
                     </button>
-                    <button
-                        type="button"
-                        className={`pb-2.5 pt-1 px-0.5 text-xs transition-colors cursor-pointer border-b-2 flex items-center gap-2 whitespace-nowrap ${
-                            viewMode === 'inbox'
-                                ? 'border-[#0070f3] text-[#0070f3] dark:text-blue-400 dark:border-blue-400 font-semibold'
-                                : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 font-medium'
-                        }`}
-                        onClick={() => setViewMode('inbox')}
-                    >
-                        <FileText size={14} />
-                        <span>Bandeja de Notas</span>
-                    </button>
                 </nav>
 
                 <div className="flex items-center gap-2.5 pb-2 shrink-0">
-                    {carrerasUsuario.length > 1 && setSelectedCarreraId && viewMode !== 'inbox' && (
+                    {carrerasUsuario.length > 1 && setSelectedCarreraId && (
                         <select
                             value={selectedCarreraId ?? ''}
                             onChange={(e) => setSelectedCarreraId(e.target.value ? Number(e.target.value) : null)}
@@ -120,19 +108,7 @@ export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
                         </select>
                     )}
 
-                    {viewMode === 'inbox' ? (
-                        <button
-                            type="button"
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-[#005bb5] active:bg-[#004ca3] transition-all cursor-pointer shadow-xs whitespace-nowrap"
-                            onClick={() => {
-                                const floatingTrigger = document.querySelector('.sticky-floating-trigger-btn') as HTMLElement;
-                                if (floatingTrigger) floatingTrigger.click();
-                            }}
-                        >
-                            <Plus size={14} />
-                            <span>Añadir Nota</span>
-                        </button>
-                    ) : hasMultipleScopes ? (
+                    {hasMultipleScopes ? (
                         <div className="relative" ref={menuRef}>
                             <button
                                 type="button"

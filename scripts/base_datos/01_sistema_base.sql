@@ -43,10 +43,15 @@ DROP TABLE IF EXISTS
     doc_email_historial,
     doc_password_recovery_tokens,
 
-    -- DOSIER Document Engine (Plantillas y Auditoría)
+    -- DOSIER Document Engine (Plantillas, Instancias Multi-Documento y Auditoría)
     doc_document_audit,
     doc_documentos_firmas,
+    doc_documento_colaboradores,
+    doc_documento_relaciones,
+    doc_documento_trazabilidad,
+    doc_documento_observaciones,
     doc_documentos_instancias,
+    doc_document_template_versions,
     doc_document_templates,
     doc_user_signature_profiles,
 
@@ -233,6 +238,11 @@ CREATE TABLE doc_document_templates (
     requires_traceability   TINYINT(1)    NOT NULL DEFAULT 1,
     requires_signature      TINYINT(1)    NOT NULL DEFAULT 0,
     signature_type          VARCHAR(50)   NOT NULL DEFAULT 'DOSIER' COMMENT 'DOSIER, DIITRA, ECUADOR_P12, HIBRIDO',
+    scope_type              VARCHAR(30)   NOT NULL DEFAULT 'ASIGNATURA' COMMENT 'Ámbito documental: ASIGNATURA, DOCENTE, CARRERA, INSTITUCIONAL',
+    cardinality             VARCHAR(20)   NOT NULL DEFAULT 'SINGLE' COMMENT 'Cardinalidad por ámbito: SINGLE (1:1) o MULTIPLE (1:N)',
+    workflow_config_json    LONGTEXT      NULL COMMENT 'Definición declarativa de etapas, transiciones y roles del workflow',
+    signature_policy_json   LONGTEXT      NULL COMMENT 'Política declarativa de slots, orden y roles firmantes',
+    inheritance_config_json LONGTEXT      NULL COMMENT 'Reglas declarativas de herencia de datos desde documento padre (ej. PEA -> Sílabo/Guía APE)',
     filename_pattern        VARCHAR(255)  NULL DEFAULT '{code}_{carrera}_{asignatura}_{periodo}' COMMENT 'Patrón de nomenclatura para el nombre de archivo y título del PDF',
     is_active               TINYINT(1)    NOT NULL DEFAULT 1,
     created_at              TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -240,8 +250,30 @@ CREATE TABLE doc_document_templates (
     updated_by              VARCHAR(100),
     UNIQUE KEY uq_doc_tpl_sistema_code (id_sistema, code),
     KEY idx_doc_tpl_regulatory_code (regulatory_code),
+    KEY idx_doc_tpl_scope (id_sistema, scope_type, is_active),
     CONSTRAINT fk_doc_tpl_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE doc_document_template_versions (
+    id                        INT           AUTO_INCREMENT PRIMARY KEY,
+    id_sistema                INT(11)       NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema',
+    template_id               INT           NOT NULL,
+    template_code             VARCHAR(100)  NOT NULL,
+    version                   INT           NOT NULL,
+    html_content              LONGTEXT      NOT NULL,
+    custom_css                LONGTEXT      NULL,
+    collaborative_fields_json TEXT          NULL,
+    theme_config_json         LONGTEXT      NULL,
+    workflow_config_json      LONGTEXT      NULL,
+    signature_policy_json     LONGTEXT      NULL,
+    created_by                VARCHAR(100)  NULL,
+    created_at                TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_doc_tpl_ver_code (id_sistema, template_code, version),
+    KEY idx_doc_tpl_ver_template (template_id),
+    CONSTRAINT fk_doc_tpl_ver_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema),
+    CONSTRAINT fk_doc_tpl_ver_template FOREIGN KEY (template_id) REFERENCES doc_document_templates(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  COMMENT='Historial inmutable de versiones de plantillas para fidelidad forense de documentos históricos';
 
 CREATE TABLE doc_documentos_instancias (
     id                      INT           AUTO_INCREMENT PRIMARY KEY,
@@ -252,8 +284,19 @@ CREATE TABLE doc_documentos_instancias (
     regulatory_code         VARCHAR(100)  NULL            COMMENT 'Snapshot inmutable del código normativo',
     entity_uuid             VARCHAR(36)   NOT NULL        COMMENT 'UUID de la entidad a la que pertenece (PEA, Expediente, Proyecto, etc)',
     entity_type             VARCHAR(50)   NOT NULL DEFAULT 'PEA' COMMENT 'Tipo de entidad (PEA, Expediente, Proyecto, etc)',
+    id_expediente           INT(11)       NULL            COMMENT 'FK lógica a doc_expedientes_curriculares para instrumentos de asignatura',
+    scope_type              VARCHAR(30)   NOT NULL DEFAULT 'ASIGNATURA' COMMENT 'Ámbito documental: ASIGNATURA, DOCENTE, CARRERA, INSTITUCIONAL',
+    id_periodo              VARCHAR(20)   NULL            COMMENT 'Período académico SIGAFI indexado para consultas y analíticas',
+    id_carrera              INT(11)       NULL            COMMENT 'Carrera SIGAFI indexada para filtros y cumplimiento CACES',
+    id_asignatura           INT(11)       NULL            COMMENT 'Asignatura SIGAFI indexada (NULL en ámbito DOCENTE/CARRERA)',
+    id_asignacion           INT(11)       NULL            COMMENT 'Asignación docente SIGAFI indexada',
+    id_docente_propietario  VARCHAR(50)   NULL            COMMENT 'IdSigafi del docente o autoridad propietaria de la instancia',
+    sequence_number         INT           NOT NULL DEFAULT 1 COMMENT 'Número secuencial en plantillas MULTIPLE (ej. Guía APE #1, #2...)',
     titulo_instancia        VARCHAR(255)  NULL            COMMENT 'Título descriptivo para el usuario',
-    estado                  INT           NOT NULL DEFAULT 1 COMMENT '1=Borrador, 2=EnRevision, 3=Finalizado, 4=Firmado',
+    estado                  INT           NOT NULL DEFAULT 1 COMMENT '1=Draft, 2=Review, 3=Signed, 4=Archived, 5=Annulled',
+    workflow_state          VARCHAR(40)   NOT NULL DEFAULT 'Borrador' COMMENT 'Estado granular de workflow (Borrador, EnRevision, Observado, Corregido, RevisadoCoord, RevisadoAcad, Aprobado)',
+    content_version         INT           NOT NULL DEFAULT 1 COMMENT 'Versión de contenido de la instancia para trazabilidad de herencia',
+    approved_at             DATETIME      NULL            COMMENT 'Fecha de aprobación/legalización definitiva',
     created_at              TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at              TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     created_by              VARCHAR(100)  NOT NULL,
@@ -262,16 +305,94 @@ CREATE TABLE doc_documentos_instancias (
     traceability_code       VARCHAR(100)  NULL            COMMENT 'Código impreso en el PDF para validación externa',
     data_snapshot_json      LONGTEXT      NULL            COMMENT 'Snapshot forense de los datos inyectados',
     template_config_snapshot_json LONGTEXT NULL           COMMENT 'Snapshot del JSON de bloques dinámicos en el momento de creación',
+    metrics_json            LONGTEXT      NULL            COMMENT 'Resumen estandarizado de métricas numéricas para analíticas sin parsear todo el snapshot',
     is_file_purged          TINYINT(1)    NOT NULL DEFAULT 0 COMMENT 'Indica si el PDF físico fue eliminado para liberar espacio',
     purged_at               TIMESTAMP     NULL            COMMENT 'Fecha y hora de la depuración del archivo físico',
     purged_by               VARCHAR(100)  NULL            COMMENT 'Usuario o Job que ejecutó la depuración del archivo',
     INDEX idx_entity (entity_uuid),
     KEY idx_doc_inst_sistema_entity (id_sistema, entity_uuid),
     KEY idx_doc_inst_regulatory_code (regulatory_code),
+    KEY idx_doc_inst_portafolio (id_sistema, id_periodo, id_carrera, template_code, workflow_state),
+    KEY idx_doc_inst_expediente (id_expediente, template_code, sequence_number),
+    KEY idx_doc_inst_docente (id_sistema, id_periodo, id_docente_propietario, template_code),
     KEY fk_doc_instancia_template (id_sistema, template_code),
     CONSTRAINT fk_doc_instancia_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema),
     CONSTRAINT fk_doc_instancia_template FOREIGN KEY (id_sistema, template_code) REFERENCES doc_document_templates(id_sistema, code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE doc_documento_observaciones (
+    idObservacion       INT           AUTO_INCREMENT PRIMARY KEY,
+    id_sistema          INT(11)       NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema',
+    uuid                VARCHAR(36)   NOT NULL UNIQUE,
+    instance_uuid       VARCHAR(36)   NOT NULL COMMENT 'FK a doc_documentos_instancias.uuid',
+    seccion             VARCHAR(120)  NOT NULL COMMENT 'Identificador de la sección observada',
+    descripcion         TEXT          NOT NULL COMMENT 'Observación disciplinar o normativa emitida por el revisor',
+    estado              VARCHAR(20)   NOT NULL DEFAULT 'Pendiente' COMMENT 'Pendiente, Subsanada, Aprobada',
+    id_usuario_autor    INT(11)       NULL     COMMENT 'Usuario revisor que registró la observación',
+    rol_autor           VARCHAR(50)   NULL     COMMENT 'Rol curricular desde el cual se emitió la observación',
+    respuesta_docente   TEXT          NULL     COMMENT 'Justificación de subsanación registrada por el autor',
+    fecha_creacion      TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    fecha_subsanacion   DATETIME      NULL,
+    KEY idx_doc_obs_instancia (id_sistema, instance_uuid, estado),
+    CONSTRAINT fk_doc_obs_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema),
+    CONSTRAINT fk_doc_obs_instancia FOREIGN KEY (instance_uuid) REFERENCES doc_documentos_instancias(uuid) ON DELETE CASCADE,
+    CONSTRAINT fk_doc_obs_autor FOREIGN KEY (id_usuario_autor) REFERENCES usuarios(idUsuario) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  COMMENT='Observaciones disciplinarias y normativas agnósticas por instancia documental';
+
+CREATE TABLE doc_documento_trazabilidad (
+    idTrazabilidad          INT           AUTO_INCREMENT PRIMARY KEY,
+    id_sistema              INT(11)       NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema',
+    instance_uuid           VARCHAR(36)   NOT NULL COMMENT 'FK a doc_documentos_instancias.uuid',
+    estado_anterior         VARCHAR(40)   NULL,
+    estado_nuevo            VARCHAR(40)   NOT NULL,
+    etapa_workflow          VARCHAR(60)   NULL     COMMENT 'Nombre de la etapa del workflow ejecutada',
+    motivo                  TEXT          NULL,
+    id_usuario              INT(11)       NULL,
+    rol_usuario             VARCHAR(50)   NULL,
+    hash_integridad_sha256  VARCHAR(64)   NULL,
+    fecha_transicion        TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_doc_traz_instancia (id_sistema, instance_uuid, fecha_transicion),
+    CONSTRAINT fk_doc_traz_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema),
+    CONSTRAINT fk_doc_traz_instancia FOREIGN KEY (instance_uuid) REFERENCES doc_documentos_instancias(uuid) ON DELETE CASCADE,
+    CONSTRAINT fk_doc_traz_usuario FOREIGN KEY (id_usuario) REFERENCES usuarios(idUsuario) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  COMMENT='Historial inmutable de transiciones de estado para auditoría CACES de cualquier documento';
+
+CREATE TABLE doc_documento_relaciones (
+    idRelacion              INT           AUTO_INCREMENT PRIMARY KEY,
+    id_sistema              INT(11)       NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema',
+    source_instance_uuid    VARCHAR(36)   NOT NULL COMMENT 'Instancia origen/padre (ej. PEA_OFICIAL)',
+    target_instance_uuid    VARCHAR(36)   NOT NULL COMMENT 'Instancia derivada/hija (ej. PLAN_ANALITICO o GUIA_APE)',
+    relation_type           VARCHAR(30)   NOT NULL DEFAULT 'DERIVED_FROM' COMMENT 'DERIVED_FROM, ANNEX_OF, SUPERSEDES',
+    source_content_version  INT           NOT NULL DEFAULT 1 COMMENT 'Versión de contenido del documento padre al momento de sincronizar',
+    synced_at               TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at              TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_doc_rel_pair (id_sistema, source_instance_uuid, target_instance_uuid, relation_type),
+    KEY idx_doc_rel_target (id_sistema, target_instance_uuid),
+    CONSTRAINT fk_doc_rel_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema),
+    CONSTRAINT fk_doc_rel_source FOREIGN KEY (source_instance_uuid) REFERENCES doc_documentos_instancias(uuid) ON DELETE CASCADE,
+    CONSTRAINT fk_doc_rel_target FOREIGN KEY (target_instance_uuid) REFERENCES doc_documentos_instancias(uuid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  COMMENT='Trazabilidad y herencia de datos entre instancias documentales (PEA -> Sílabo -> Guías APE)';
+
+CREATE TABLE doc_documento_colaboradores (
+    idColaborador       INT           AUTO_INCREMENT PRIMARY KEY,
+    id_sistema          INT(11)       NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema',
+    instance_uuid       VARCHAR(36)   NOT NULL COMMENT 'FK a doc_documentos_instancias.uuid',
+    id_sigafi_docente   VARCHAR(50)   NOT NULL COMMENT 'Identificador SIGAFI del docente colaborador',
+    rol_colaboracion    VARCHAR(30)   NOT NULL DEFAULT 'COAUTOR' COMMENT 'COAUTOR, REVISOR_INTERNO',
+    estado_invitacion   VARCHAR(20)   NOT NULL DEFAULT 'Pendiente' COMMENT 'Pendiente, Aceptado, Rechazado, Revocado',
+    invitado_por        INT(11)       NULL,
+    fecha_invitacion    TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    fecha_respuesta     DATETIME      NULL,
+    UNIQUE KEY uq_doc_colab_inst_doc (id_sistema, instance_uuid, id_sigafi_docente),
+    KEY idx_doc_colab_docente (id_sistema, id_sigafi_docente, estado_invitacion),
+    CONSTRAINT fk_doc_colab_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema),
+    CONSTRAINT fk_doc_colab_instancia FOREIGN KEY (instance_uuid) REFERENCES doc_documentos_instancias(uuid) ON DELETE CASCADE,
+    CONSTRAINT fk_doc_colab_invitado_por FOREIGN KEY (invitado_por) REFERENCES usuarios(idUsuario) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  COMMENT='Co-redacción colegiada y control de acceso CoWork agnóstico por instancia documental';
 
 CREATE TABLE doc_user_signature_profiles (
     idPerfil                INT           AUTO_INCREMENT PRIMARY KEY,
@@ -607,9 +728,6 @@ CREATE TABLE doc_calendario_eventos_normativos (
     colorHex          VARCHAR(7)    NULL DEFAULT '#6B7280' COMMENT 'Color personalizado del evento en el calendario',
     -- ALERTAS AUTOMÁTICAS por email
     alertaDias        INT           NULL DEFAULT 7 COMMENT 'Días antes del evento para enviar alerta. NULL = sin alerta.',
-    -- Notas Rápidas — campos extendidos
-    notaDetalle       TEXT          NULL      COMMENT 'Descripción extendida opcional de la nota rápida (campo expandible en UI)',
-    ordenBandeja      INT           NULL      COMMENT 'Posición manual de la nota en la bandeja Inbox (drag-to-reorder). NULL = no ordenada',
     -- Trazabilidad
     activo            TINYINT(1)    NOT NULL DEFAULT 1,
     creadoPor         INT(11)       NULL,
@@ -676,7 +794,6 @@ VALUES
 CREATE INDEX idx_cal_norm_fechas ON doc_calendario_eventos_normativos(fechaInicio, fechaFin);
 CREATE INDEX idx_cal_norm_tipo   ON doc_calendario_eventos_normativos(tipoEvento, activo);
 CREATE INDEX idx_cal_norm_carrera ON doc_calendario_eventos_normativos(idCarrera, activo);
-CREATE INDEX idx_cal_nota_bandeja ON doc_calendario_eventos_normativos(creadoPor, fechaInicio, ordenBandeja);
 
 -- =============================================================================
 -- SECCIÓN: SOPORTE, FEEDBACK E INCIDENCIAS DEL SISTEMA

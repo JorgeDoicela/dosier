@@ -169,9 +169,13 @@ Administra la compilación de documentos PDF oficiales, moldeos HTML/CSS institu
 * `PurgeObsoleteFileByUuidAsync` / `PurgeAllObsoleteDocumentFilesAsync`: Purga de binarios obsoletos del almacenamiento preservando intacto el registro de auditoría.
 * `ValidateStorageIntegrityAsync`: Verificación periódica de integridad física del archivo en disco contra su hash registrado.
 
-### 5.3. Servicios Complementarios del Motor Documental
+### 5.3. Servicios Complementarios y Multi-Documento del Motor Documental
 
-* **`IDocumentTemplateAdminService`:** Mantenimiento y personalización de plantillas (`doc_document_templates`), configuraciones de estilo global y campos colaborativos.
+* **`IDocumentWorkflowService`:** Motor declarativo de ciclo de vida multi-plantilla (`GetCapabilitiesAsync`, `TransitionStateAsync`, `GetObservacionesAsync`, `AddObservacionAsync`, `SubsanarObservacionAsync`, `GetTrazabilidadAsync`, `GetColaboradoresAsync`, `InviteColaboradorAsync`, `RespondColaboracionAsync` y `HasCompletedAllRequiredSignaturesAsync`).
+* **`IDocumentPortfolioService`:** Gestión del portafolio documental por ámbito (`ASIGNATURA`, `DOCENTE`, `CARRERA`), control de cardinalidad (`SINGLE`/`MULTIPLE`), herencia declarativa desde documentos padre (`CreatePortfolioInstanceAsync`, `SyncFromParentAsync`), bandeja unificada (`GetPortfolioTrayAsync`) y analíticas agregadas CACES (`GetPortfolioAnalyticsAsync`).
+* **`IDocumentAccessPolicy`:** Política agnóstica de autorización sobre cualquier `DocumentInstance` (`ResolveAccessRoleAsync`, `CanReadAsync`, `CanEditAsync`) integrada en `CollaborationHub` y `DocumentWorkflowService`.
+* **`IDocumentValidator`:** Patrón Strategy de validación normativa por `TemplateCode` (implementación inicial: `PeaCacesValidator` para balance horario RRA Art. 21 y extracción de `metrics_json`).
+* **`IDocumentTemplateAdminService`:** Mantenimiento y personalización de plantillas (`doc_document_templates`), versionado histórico automático en `doc_document_template_versions`, configuraciones de estilo global y campos colaborativos.
 * **`IDocumentVerificationService`:** Servicio de libre acceso público para validar documentos emitidos mediante su código QR o código de trazabilidad DFRM.
 * **`IAppUrlService`:** Fuente Única de Verdad para construir URLs absolutas hacia el frontend (códigos QR, correos transaccionales y links de recuperación).
 
@@ -224,5 +228,5 @@ Implementa el marco jurídico de la Ley de Comercio Electrónico y Firmas Digita
 * **`INotificationService` & `INotificationDriver`:** Despacho de alertas a nivel de usuario individual (`NotifyUserAsync`) o roles institucionales (`NotifyByRoleCodesAsync`), integrando WebSockets en tiempo real y soporte para notificaciones WebPush (VAPID).
 * **`IEmailEngineService`:** Motor de correos transaccionales con motor de plantillas HTML, soporte para adjuntos y registro de entrega en bitácora histórica.
 * **`IFeedbackService`:** Mesa de ayuda y seguimiento de incidencias técnicas del sistema (creación, seguimiento y mensajes entre usuario y administradores).
-* **`ICalendarioService`:** Administración del cronograma institucional, tablero Kanban de tareas curriculares, notas rápidas (Inbox) y despachador de alertas preventivas por correo electrónico.
+* **`ICalendarioService`:** Administración del cronograma institucional, tablero Kanban de tareas curriculares y despachador de alertas preventivas por correo electrónico.
 * **`ICatalogsService`, `IReportsService`:** Gestión desacoplada de catálogos generales y consolidación de reportes analíticos para acreditación CACES.

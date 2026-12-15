@@ -52,14 +52,8 @@ public record EventoNormativoDto(
     bool EsPrivado,
     string Prioridad,
     string Estado,
-    // Notas Rápidas — campos extendidos
-    string? NotaDetalle = null,
-    int? OrdenBandeja = null,
     int? IdCarrera = null
 );
-
-/// <summary>Payload para reordenar notas en la bandeja Inbox.</summary>
-public record ReordenarBandejaItem(string Uuid, int Orden);
 
 public interface ICalendarioService
 {
@@ -77,15 +71,6 @@ public interface ICalendarioService
 
     /// <summary>Crea un evento de usuario validando permisos de alcance (Gestión de Coordinación, Carrera, Instituto).</summary>
     Task<(string? Uuid, bool Forbidden)> CreateUsuarioEventoAsync(EventoNormativoDto dto, int idUsuario, string rolUsuario);
-
-    /// <summary>Obtiene las notas adhesivas/rápidas sin programar del usuario, ordenadas por OrdenBandeja.</summary>
-    Task<IEnumerable<EventoNormativoDto>> GetStickyNotesAsync(int idUsuario);
-
-    /// <summary>Devuelve un evento del Kanban a la bandeja Inbox (limpia FechaInicio, estado = Inbox).</summary>
-    Task<bool> DevolverAInboxAsync(string uuid, int idUsuario);
-
-    /// <summary>Reordena las notas de la bandeja actualizando OrdenBandeja en batch.</summary>
-    Task ReordenarBandejaAsync(IEnumerable<ReordenarBandejaItem> items, int idUsuario);
 
     /// <summary>Resuelve el IdUsuario interno a partir del IdSigafi o identificador de sesión.</summary>
     Task<int?> ResolveUserIdBySigafiAsync(string idSigafi);

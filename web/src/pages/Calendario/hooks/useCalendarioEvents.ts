@@ -32,7 +32,7 @@ export interface SlotMenuState {
     y: number;
 }
 
-export const useCalendarioEvents = (fetchStickyNotesRefetch?: () => void) => {
+export const useCalendarioEvents = () => {
     const { isAdmin, isVicerrector, isCoordAcad, isCoordCarrera } = useAuth();
     const canPublishInstituto = isAdmin || isVicerrector || isCoordAcad;
     const canCreateCoordinacion = isCoordCarrera || canPublishInstituto;
@@ -70,11 +70,8 @@ export const useCalendarioEvents = (fetchStickyNotesRefetch?: () => void) => {
     const [formEsNormativo, setFormEsNormativo] = useState(false);
     const [formRolesVisibles, setFormRolesVisibles] = useState<string>('');
     const [formUrlAccion, setFormUrlAccion] = useState<string | null>(null);
-    const [formNotaDetalle, setFormNotaDetalle] = useState<string | null>(null);
-    const [formOrdenBandeja, setFormOrdenBandeja] = useState<number | null>(null);
     const [formAlcance, setFormAlcance] = useState<EventoAlcance>('carrera');
     const [formIdCarrera, setFormIdCarrera] = useState<number | null>(null);
-    const [isEditingInboxNote, setIsEditingInboxNote] = useState(false);
 
     const aplicarAlcanceDefaults = (alcance: EventoAlcance, carreraIdOverride?: number | null, preserveCustomFields = isEditing) => {
         setFormAlcance(alcance);
@@ -129,10 +126,7 @@ export const useCalendarioEvents = (fetchStickyNotesRefetch?: () => void) => {
         setFormRecurrenciaAnual(false);
         setFormRolesVisibles('');
         setFormUrlAccion(null);
-        setFormNotaDetalle(null);
-        setFormOrdenBandeja(null);
         setIsEditing(false);
-        setIsEditingInboxNote(false);
         setEditingUuid(null);
         aplicarAlcanceDefaults(targetAlcance, undefined, false);
     };
@@ -205,7 +199,6 @@ export const useCalendarioEvents = (fetchStickyNotesRefetch?: () => void) => {
 
     const handleEditEventClick = (ev: Evento) => {
         const isNorm = ev.categoria_global === 'Normativo' && !ev.id_carrera;
-        const esInbox = !ev.fecha_inicio || ev.estado === 'Inbox';
         const alcanceActual: EventoAlcance = ev.es_privado
             ? (canCreateCoordinacion ? 'coordinacion' : 'carrera')
             : (ev.id_carrera ? 'carrera' : 'instituto');
@@ -219,7 +212,7 @@ export const useCalendarioEvents = (fetchStickyNotesRefetch?: () => void) => {
         setFormColorHex(ev.color_hex || (isNorm ? '#1E3A8A' : '#3B82F6'));
         setFormEsPrivado(ev.es_privado);
         setFormPrioridad(ev.prioridad || 'Media');
-        setFormEstado(esInbox ? 'Inbox' : (ev.estado || 'Pendiente'));
+        setFormEstado(ev.estado || 'Pendiente');
         setFormAlertaDias(ev.alerta_dias ?? '');
         setFormRecurrenciaAnual(ev.recurrencia_anual ?? false);
         setFormEsNormativo(alcanceActual === 'instituto');
@@ -227,39 +220,31 @@ export const useCalendarioEvents = (fetchStickyNotesRefetch?: () => void) => {
         setFormIdCarrera(ev.id_carrera ?? (alcanceActual === 'carrera' ? (selectedCarreraId ?? carrerasUsuario[0]?.id_carrera ?? null) : null));
         setFormRolesVisibles(ev.roles_visibles || '');
         setFormUrlAccion(ev.url_accion ?? null);
-        setFormNotaDetalle(ev.nota_detalle ?? null);
-        setFormOrdenBandeja(ev.orden_bandeja ?? null);
         setEditingUuid(ev.uuid);
         setIsEditing(true);
-        setIsEditingInboxNote(esInbox);
         setIsFormOpen(true);
         setSelectedEvent(null);
     };
 
     const getFormPayload = () => {
-        const isInbox = isEditingInboxNote && !formFechaInicio;
-        const effectivePrivado = isInbox ? true : (formAlcance === 'coordinacion' && canCreateCoordinacion);
-        const effectiveIdCarrera = isInbox
+        const effectivePrivado = formAlcance === 'coordinacion' && canCreateCoordinacion;
+        const effectiveIdCarrera = formAlcance === 'instituto'
             ? null
-            : formAlcance === 'instituto'
-                ? null
-                : (formIdCarrera ?? (formAlcance === 'carrera' ? (selectedCarreraId ?? carrerasUsuario[0]?.id_carrera ?? null) : null));
+            : (formIdCarrera ?? (formAlcance === 'carrera' ? (selectedCarreraId ?? carrerasUsuario[0]?.id_carrera ?? null) : null));
         return buildPayload({
             titulo: formTitulo,
             descripcion: formDescripcion,
             tipo: formTipo,
-            fechaInicio: isInbox ? null : formFechaInicio,
-            fechaFin: isInbox ? null : formFechaFin,
+            fechaInicio: formFechaInicio,
+            fechaFin: formFechaFin,
             esTodoElDia: formEsTodoElDia,
             colorHex: formColorHex,
             esPrivado: effectivePrivado,
             prioridad: formPrioridad,
-            estado: isInbox ? 'Inbox' : (formEstado === 'Inbox' ? 'Pendiente' : formEstado),
+            estado: formEstado || 'Pendiente',
             alertaDias: formAlertaDias,
             recurrenciaAnual: formRecurrenciaAnual,
             urlAccion: formUrlAccion,
-            notaDetalle: formNotaDetalle,
-            ordenBandeja: isInbox ? formOrdenBandeja : null,
             rolesVisibles: formRolesVisibles || null,
             idCarrera: effectiveIdCarrera,
         });
@@ -268,7 +253,7 @@ export const useCalendarioEvents = (fetchStickyNotesRefetch?: () => void) => {
     const handleSaveEvent = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!formTitulo.trim()) return;
-        if (!isEditingInboxNote && !formFechaInicio) {
+        if (!formFechaInicio) {
             showToast({
                 title: 'Fecha requerida',
                 body: 'Los eventos del calendario requieren una fecha de inicio.',
@@ -309,9 +294,6 @@ export const useCalendarioEvents = (fetchStickyNotesRefetch?: () => void) => {
             }
             setIsFormOpen(false);
             fetchEventos(currentDate, selectedCarreraId);
-            if (fetchStickyNotesRefetch && (isEditing || isEditingInboxNote)) {
-                fetchStickyNotesRefetch();
-            }
         } catch (error) {
             console.error('Error al guardar evento:', error);
             showToast({
@@ -346,7 +328,6 @@ export const useCalendarioEvents = (fetchStickyNotesRefetch?: () => void) => {
             }
             setSelectedEvent(null);
             fetchEventos(currentDate, selectedCarreraId);
-            if (fetchStickyNotesRefetch) fetchStickyNotesRefetch();
         } catch (error) {
             console.error('Error al eliminar evento:', error);
             showToast({
@@ -716,7 +697,6 @@ export const useCalendarioEvents = (fetchStickyNotesRefetch?: () => void) => {
         setSelectedCarreraId,
         canPublishInstituto,
         canCreateCoordinacion,
-        isEditingInboxNote,
         slotMenuState,
         closeSlotMenu,
         handleSelectSlotAlcance,

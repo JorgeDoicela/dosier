@@ -1,0 +1,107 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { MisAsignaturasPage } from '../MisAsignaturasPage';
+import { getMisMaterias, getPeriodosAcademicos } from '../../../services/docenteAsignaturasService';
+import { getPeasOtrosDocentes } from '../../../services/peaService';
+import { configuracionService } from '../../../services/configuracionService';
+
+const mockNavigate = vi.fn();
+
+vi.mock('react-router-dom', async () => {
+    const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
+    return {
+        ...actual,
+        useNavigate: () => mockNavigate,
+    };
+});
+
+vi.mock('../../../api/AuthContext', () => ({
+    useAuth: () => ({
+        user: { id_usuario: 1, roles: ['dosier_docente'], nombre: 'Docente Test' },
+        isAdmin: false,
+    }),
+}));
+
+vi.mock('../../../api/NotificationsContext', () => ({
+    useNotifications: () => ({ showToast: vi.fn() }),
+}));
+
+vi.mock('../../../hooks/useRealtimeSync', () => ({
+    useRealtimeSync: vi.fn(),
+}));
+
+vi.mock('../../../services/docenteAsignaturasService', () => ({
+    getMisMaterias: vi.fn(),
+    getPeriodosAcademicos: vi.fn(),
+}));
+
+vi.mock('../../../services/peaService', () => ({
+    crearPeaDesdeAsignacion: vi.fn(),
+    getPeasOtrosDocentes: vi.fn(),
+    solicitarColaboracion: vi.fn(),
+    cancelarSolicitudColaboracion: vi.fn(),
+}));
+
+vi.mock('../../../services/configuracionService', () => ({
+    configuracionService: {
+        getAll: vi.fn(),
+        getWorkflowEstados: vi.fn().mockResolvedValue([]),
+    },
+}));
+
+vi.mock('../components/ScopeDocumentsPanel', () => ({
+    ScopeDocumentsPanel: ({ title }: { title: string }) => <div data-testid="gestion-docente-panel">{title}</div>,
+}));
+
+describe('MisAsignaturasPage — portafolio y gestión docente', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        (getPeriodosAcademicos as ReturnType<typeof vi.fn>).mockResolvedValue([
+            { id_periodo: '2026-1', nombre_periodo: '2026-1', es_vigente: true },
+        ]);
+        (getMisMaterias as ReturnType<typeof vi.fn>).mockResolvedValue([
+            {
+                id_asignacion: 10,
+                id_asignatura: 101,
+                id_carrera: 9,
+                id_periodo: '2026-1',
+                id_expediente: 42,
+                nombre_asignatura: 'Programación I',
+                codigo_asignatura: 'SOF-101',
+                nombre_carrera: 'Desarrollo de Software',
+                nivel: 'PRIMERO',
+                modalidad: 'Presencial',
+                horas_totales: 144,
+                tiene_pea: true,
+                pea_uuid: 'pea-uuid-1',
+                pea_estado: 'Borrador',
+                es_propietario: true,
+            },
+        ]);
+        (getPeasOtrosDocentes as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+        (configuracionService.getAll as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+    });
+
+    it('navega al expediente de asignatura desde el botón Portafolio y alterna a Gestión Docente', async () => {
+        render(
+            <MemoryRouter>
+                <MisAsignaturasPage />
+            </MemoryRouter>
+        );
+
+        await waitFor(() => expect(screen.getByText('Programación I')).toBeInTheDocument());
+
+        const portafolioBtn = screen.getByRole('button', { name: 'Portafolio' });
+        fireEvent.click(portafolioBtn);
+        expect(mockNavigate).toHaveBeenCalledWith('/documentacion/expediente/42');
+
+        const gestionTab = screen.getByRole('button', { name: 'Gestión Docente' });
+        fireEvent.click(gestionTab);
+        expect(screen.getByTestId('gestion-docente-panel')).toBeInTheDocument();
+
+        const asignaturasTab = screen.getByRole('button', { name: /Mis Asignaturas/i });
+        fireEvent.click(asignaturasTab);
+        expect(screen.getByText('Programación I')).toBeInTheDocument();
+    });
+});

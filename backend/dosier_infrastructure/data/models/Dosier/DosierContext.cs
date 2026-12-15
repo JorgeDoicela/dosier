@@ -42,7 +42,12 @@ public partial class DosierContext : DbContext
 
     // --- DOSIER Document Engine (Persistence & Audit) ---
     public virtual DbSet<Dosier.Domain.Common.Documents.DocumentTemplate> DocumentTemplates { get; set; }
+    public virtual DbSet<Dosier.Domain.Common.Documents.DocDocumentTemplateVersion> DocDocumentTemplateVersions { get; set; }
     public virtual DbSet<Dosier.Domain.Common.Documents.DocumentInstance> DocumentInstances { get; set; }
+    public virtual DbSet<Dosier.Domain.Common.Documents.DocDocumentoObservacion> DocDocumentoObservaciones { get; set; }
+    public virtual DbSet<Dosier.Domain.Common.Documents.DocDocumentoTrazabilidad> DocDocumentoTrazabilidades { get; set; }
+    public virtual DbSet<Dosier.Domain.Common.Documents.DocDocumentoRelacion> DocDocumentoRelaciones { get; set; }
+    public virtual DbSet<Dosier.Domain.Common.Documents.DocDocumentoColaborador> DocDocumentoColaboradores { get; set; }
     public virtual DbSet<Dosier.Domain.Common.Documents.DocumentAuditEntry> DocumentAuditEntries { get; set; }
 
     // --- DOSIER Firma (Módulo de Firma Digital Institucional) ---
@@ -146,7 +151,7 @@ public partial class DosierContext : DbContext
     private static readonly SystemScopeSaveChangesInterceptor _systemScopeInterceptor =
         new(() => SistemaIds.Dosier);
 
-    private int CurrentSistemaId => SistemaIds.Dosier;
+    private static int CurrentSistemaId => SistemaIds.Dosier;
 
     public async Task<int> ResolveSystemIdFromDatabaseAsync(CancellationToken cancellationToken = default)
     {
@@ -196,9 +201,12 @@ public partial class DosierContext : DbContext
         ApplySystemScopeQueryFilters(modelBuilder);
     }
 
-    private void ApplySystemScopeQueryFilters(ModelBuilder modelBuilder)
+    private static void ApplySystemScopeQueryFilters(ModelBuilder modelBuilder)
     {
-        var currentSistemaExpr = Expression.Property(Expression.Constant(this), nameof(CurrentSistemaId));
+        var currentSistemaProp = typeof(DosierContext).GetProperty(
+            nameof(CurrentSistemaId),
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var currentSistemaExpr = Expression.Property(null, currentSistemaProp);
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {
             if (entityType.BaseType is null && typeof(ISystemScopedEntity).IsAssignableFrom(entityType.ClrType))

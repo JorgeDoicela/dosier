@@ -68,7 +68,7 @@ export const DocumentWorkspace: React.FC = () => {
     const editorUuid = activeDocument ? subDocumentUuids[activeDocument] : undefined;
     const preloadedData = React.useMemo(() => {
         const base: any = { Uuid: editorUuid };
-        if (activeDocument === 'PEA_OFICIAL') {
+        if (activeDocument && (activeDocument === 'PEA_OFICIAL' || currentProject?.peaData || currentProject?.nombre_asignatura || currentProject?.carrera)) {
             const pea = currentProject?.peaData || currentProject || {};
             const asigNombre = pea.nombre_asignatura || pea.nombreAsignatura || currentProject?.titulo || currentProject?.title || '';
             const carreraNombre = pea.nombre_carrera || pea.nombreCarrera || currentProject?.carrera || '';

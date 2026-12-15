@@ -12,8 +12,6 @@ const HelpModal = lazy(() =>
     import('./Help/HelpModal').then((m) => ({ default: m.HelpModal }))
 );
 import { notificacionesService } from '../../services/notificacionesService';
-import { StickyNotesFloatingButton } from '../Common/StickyNotesFloatingButton';
-import { getStickyNotes } from '../../services/calendarioService';
 import { FeedbackModal } from '../Feedback/FeedbackModal';
 import api from '../../api/axios_config';
 import { useNotifications } from '../../api/NotificationsContext';
@@ -38,7 +36,8 @@ const getPageTitle = (pathname: string): string => {
     if (pathname === '/grupos') return 'Comités y Grupos Documentales';
     if (pathname === '/parametros-normativos') return 'Parámetros';
     if (pathname === '/documentacion') return 'Portafolio y Documentación';
-    if (pathname === '/documentacion/mis-proyectos') return 'Mis Proyectos y Documentos';
+    if (pathname === '/documentacion/mis-proyectos') return 'Portafolio Docente';
+    if (pathname.startsWith('/documentacion/expediente/')) return 'Expediente de Asignatura';
     if (pathname === '/gestion-carrera') return 'Gestión de Carrera';
     if (pathname.startsWith('/documentacion/monitoreo/')) return 'Monitoreo de Expediente';
     if (pathname === '/convocatorias') return 'Convocatorias';
@@ -154,29 +153,6 @@ const DashboardLayout: React.FC<LayoutProps> = ({ children, theme, toggleTheme }
             window.removeEventListener(HELP_OPEN_EVENT, handleOpenHelp);
         };
     }, []);
-
-    // ── Contador de notas rápidas sin planificar (badge del botón flotante) ─────
-    const [pendingNotesCount, setPendingNotesCount] = useState(0);
-
-    const fetchPendingCount = useCallback(async () => {
-        if (!isAuthenticated || isLoading) return;
-        try {
-            const notas = await getStickyNotes();
-            setPendingNotesCount(notas.length);
-        } catch {
-            // silencioso — no romper el layout por esto
-        }
-    }, [isAuthenticated, isLoading]);
-
-    useEffect(() => {
-        fetchPendingCount();
-    }, [fetchPendingCount]);
-
-    useEffect(() => {
-        const handleNoteCreated = () => fetchPendingCount();
-        window.addEventListener('dosier:note-created', handleNoteCreated);
-        return () => window.removeEventListener('dosier:note-created', handleNoteCreated);
-    }, [fetchPendingCount]);
 
     const handleSidebarCollapse = () => {
         setIsCollapsed(true);
@@ -502,12 +478,6 @@ const DashboardLayout: React.FC<LayoutProps> = ({ children, theme, toggleTheme }
                     setIsHelpOpen(true);
                 }}
             />
-
-            {!isFullHeightPage && (
-                <StickyNotesFloatingButton
-                    pendingCount={pendingNotesCount}
-                />
-            )}
 
             <FeedbackModal
                 isOpen={isFeedbackOpen}

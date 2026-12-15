@@ -51,11 +51,12 @@ public class DocenteAsignaturaDto
     // Prerrequisitos de la asignatura
     public List<string> Prerrequisitos { get; set; } = new();
 
-    // Estado del PEA oficial de la asignatura
+    // Estado del PEA oficial y expediente curricular de la asignatura
     public string EstadoPea { get; set; } = "NoIniciado";
     public int? IdPea { get; set; }
     public string? UuidPea { get; set; }
     public int? VersionPea { get; set; }
+    public int? IdExpediente { get; set; }
     public List<string> AdvertenciasContexto { get; set; } = new();
 }
 
