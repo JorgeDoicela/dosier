@@ -13,18 +13,18 @@ const Dashboard: React.FC = () => {
 
     // Determinar el rol por defecto según la sesión activa o el rol seleccionado
     const defaultRol = useMemo<RolSimulado>(() => {
-        if (activeRole === 'dosier_admin') return 'ADMIN';
-        if (activeRole === 'dosier_vicerrector') return 'VICERRECTOR';
-        if (activeRole === 'dosier_coord_acad') return 'COORD_ACAD';
-        if (activeRole === 'dosier_coord_carrera') return 'COORD_CARRERA';
-        if (activeRole === 'dosier_docente') return 'DOCENTE';
+        if (isAdmin && activeRole === 'dosier_admin') return 'ADMIN';
+        if (activeRole === 'dosier_vicerrector' && (isAdmin || isVicerrector)) return 'VICERRECTOR';
+        if (activeRole === 'dosier_coord_acad' && (isAdmin || isCoordAcad)) return 'COORD_ACAD';
+        if (activeRole === 'dosier_coord_carrera' && (isAdmin || isCoordCarrera)) return 'COORD_CARRERA';
+        if (activeRole === 'dosier_docente' && (isAdmin || isDocente)) return 'DOCENTE';
 
         if (isAdmin) return 'ADMIN';
         if (isVicerrector) return 'VICERRECTOR';
         if (isCoordAcad) return 'COORD_ACAD';
         if (isCoordCarrera) return 'COORD_CARRERA';
         if (isDocente) return 'DOCENTE';
-        return 'ADMIN';
+        return 'DOCENTE';
     }, [activeRole, isAdmin, isVicerrector, isCoordAcad, isCoordCarrera, isDocente]);
 
     const [rolSimulado, setRolSimulado] = useState<RolSimulado>(defaultRol);

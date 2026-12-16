@@ -28,8 +28,8 @@ const Login = ({ currentTheme = 'dark', toggleTheme }: LoginProps) => {
 
     // Mock Microsoft Login State
     const [showMockModal, setShowMockModal] = useState(false);
-    const [mockEmail, setMockEmail] = useState('jorge.doicela@istpet.edu.ec');
-    const [mockName, setMockName] = useState('Jorge Doicela');
+    const [mockEmail, setMockEmail] = useState('docente.demo@istpet.edu.ec');
+    const [mockName, setMockName] = useState('Docente Demo');
     const [isMockSubmitting, setIsMockSubmitting] = useState(false);
 
     // Lockout state
@@ -421,12 +421,12 @@ const Login = ({ currentTheme = 'dark', toggleTheme }: LoginProps) => {
                                     <button
                                         type="button"
                                         onClick={() => {
-                                            setMockEmail('jorge.doicela@istpet.edu.ec');
-                                            setMockName('Jorge Doicela');
+                                            setMockEmail('docente.demo@istpet.edu.ec');
+                                            setMockName('Docente Demo');
                                         }}
                                         className="py-1.5 px-2 bg-surface text-text-main border border-border-thin rounded-md text-[9px] font-medium text-left hover:border-border-hover truncate"
                                     >
-                                        Jorge Doicela (Docente)
+                                        Docente Demo
                                     </button>
                                     <button
                                         type="button"

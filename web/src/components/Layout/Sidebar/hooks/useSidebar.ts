@@ -614,9 +614,9 @@ export const useSidebar = ({ isCollapsed, onCollapse, onExpand }: UseSidebarProp
         .map((n: string) => n[0])
         .join('')
         .slice(0, 2)
-        .toUpperCase() || 'JD';
+        .toUpperCase() || 'US';
 
-    const username = user?.usuario?.split('@')[0] || user?.nombre_completo || 'jorgedoicela';
+    const username = user?.usuario?.split('@')[0] || user?.nombre_completo || 'Usuario';
 
     return {
         logout,
