@@ -236,9 +236,9 @@ INSERT INTO doc_document_templates (
     'SINGLE',
     '{"steps":[{"order":1,"state":"EnRevision","role":"dosier_docente","label":"Elaboración Docente"},{"order":2,"state":"RevisadoCoord","role":"dosier_coord_carrera","label":"Revisión Coordinación de Carrera","canObserve":true},{"order":3,"state":"Aprobado","role":"dosier_coord_acad","label":"Aprobación Coordinación Académica","canObserve":true,"finalizes":true}]}',
     '{"layout":"matrix_3","slots":[{"order":1,"key":"ELABORADO","role":"dosier_docente","label":"Elaborado por","required":true},{"order":2,"key":"REVISADO_CARRERA","role":"dosier_coord_carrera","label":"Revisado Coordinación de Carrera","required":true},{"order":3,"key":"APROBADO","role":"dosier_coord_acad","label":"Aprobado Coordinación Académica","required":true}]}',
-    '{"sourceTemplateCode":"PEA_OFICIAL","fieldMappings":{"objetivo_general":"objetivo_asignatura","resultados_aprendizaje":"rdas_asignatura","contenidos_unidades":"contenidos_unidades","bibliografia_basica":"bibliografia_basica"}}',
+    '{"sourceTemplateCode":"PEA_OFICIAL","fieldMappings":{"ObjetivoGeneral":"ObjetivoAsignatura","ResultadosAprendizaje":"ResultadosAprendizaje","Unidades":"Unidades","RecursosDidacticos":"RecursosDidacticos","HorasDocencia":"HorasContactoDocente","HorasPractico":"HorasPracticoExperimental","HorasAutonomo":"HorasAutonomo","TotalHoras":"TotalHorasAsignatura"}}',
     'PLAN_ANALITICO_{carrera}_{asignatura}_{periodo}',
-    '["datos_informativos", "objetivo_general", "resultados_aprendizaje"]',
+    '["CodigoCarrera", "NombreAsignatura", "Carrera", "PeriodoAcademico", "Modalidad", "Nivel", "Creditos", "ProfesorResponsable", "HorarioTutoria", "EmailDocente", "ObjetivoGeneral", "ResultadosAprendizaje", "HorasDocencia", "HorasPractico", "HorasAutonomo", "TotalHoras", "Unidades", "AdaptacionCurricular", "AdaptacionDetalle", "RecursosDidacticos", "MatrizEvaluacion", "FirmaElaboradoDocente", "FirmaRevisadoCoord", "FirmaAprobadoAcad"]',
     1
 ) ON DUPLICATE KEY UPDATE
     name = VALUES(name),

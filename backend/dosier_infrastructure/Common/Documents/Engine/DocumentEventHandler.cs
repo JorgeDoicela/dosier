@@ -29,6 +29,8 @@ namespace Dosier.Infrastructure.Common.Documents.Engine
         private readonly bool _isDraft;
         private readonly ImageData? _stationaryImageData;
         private readonly Image? _stationaryImage;
+        private readonly ImageData? _stationaryLandscapeImageData;
+        private readonly Image? _stationaryLandscapeImage;
         private readonly PdfFont? _watermarkFont;
         private readonly string _verificationBaseUrl;
         private readonly int _cronogramaPage;
@@ -47,7 +49,9 @@ namespace Dosier.Infrastructure.Common.Documents.Engine
             int cronogramaPage = 5,
             int pageOffset = 0,
             bool isBlindMode = false,
-            bool hasCoverPage = true)
+            bool hasCoverPage = true,
+            string? stationaryLandscapeImageBase64 = null,
+            ImageData? stationaryLandscapeImageData = null)
         {
             _pageOffset = pageOffset;
             _traceabilityCode = traceabilityCode;
@@ -85,6 +89,35 @@ namespace Dosier.Infrastructure.Common.Documents.Engine
                 {
                     // PERFORMANCE: Pre-create the Image instance to avoid repeated wrapper creation per page
                     _stationaryImage = new Image(_stationaryImageData)
+                        .SetFixedPosition(0, 0)
+                        .SetOpacity(0.35f);
+                }
+                catch { }
+            }
+
+            if (stationaryLandscapeImageData != null)
+            {
+                _stationaryLandscapeImageData = stationaryLandscapeImageData;
+            }
+            else if (!string.IsNullOrEmpty(stationaryLandscapeImageBase64))
+            {
+                try
+                {
+                    string base64Data = stationaryLandscapeImageBase64.Contains(",")
+                        ? stationaryLandscapeImageBase64.Substring(stationaryLandscapeImageBase64.IndexOf(",") + 1)
+                        : stationaryLandscapeImageBase64;
+
+                    byte[] imageBytes = Convert.FromBase64String(base64Data);
+                    _stationaryLandscapeImageData = ImageDataFactory.Create(imageBytes);
+                }
+                catch { /* Ignorar errores de imagen */ }
+            }
+
+            if (_stationaryLandscapeImageData != null)
+            {
+                try
+                {
+                    _stationaryLandscapeImage = new Image(_stationaryLandscapeImageData)
                         .SetFixedPosition(0, 0)
                         .SetOpacity(0.35f);
                 }
@@ -141,18 +174,22 @@ namespace Dosier.Infrastructure.Common.Documents.Engine
 
                 Console.WriteLine($"[DOSIER EVENT DEBUG] Page: {pageNumber} (Logical: {logicalPageNumber}), Width: {width}, Height: {height}, Rotation: {rotation}, IsLandscape: {isLandscape}");
 
-                // 0.1 Fondo Institucional (Papel Membretado)
-                if ((logicalPageNumber > 1 || !_hasCoverPage) && _stationaryImage != null)
+                // 0.1 Fondo Institucional (Papel Membretado: horizontal si está configurado para hojas landscape)
+                var activeStationaryImage = (isLandscape && _stationaryLandscapeImage != null)
+                    ? _stationaryLandscapeImage
+                    : _stationaryImage;
+
+                if ((logicalPageNumber > 1 || !_hasCoverPage) && activeStationaryImage != null)
                 {
                     try
                     {
                         PdfCanvas pc = new PdfCanvas(page.NewContentStreamBefore(), page.GetResources(), pdfDoc);
                         Canvas underCanvas = new Canvas(pc, pageSize);
 
-                        _stationaryImage.SetWidth(pageSize.GetWidth())
-                                        .SetHeight(pageSize.GetHeight());
+                        activeStationaryImage.SetWidth(pageSize.GetWidth())
+                                             .SetHeight(pageSize.GetHeight());
 
-                        underCanvas.Add(_stationaryImage);
+                        underCanvas.Add(activeStationaryImage);
                         underCanvas.Close();
                     }
                     catch { }

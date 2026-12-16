@@ -267,6 +267,7 @@ builder.Services.AddScoped<Dosier.Application.Common.Documents.IDocumentAccessPo
 builder.Services.AddScoped<Dosier.Application.Common.Documents.IDocumentWorkflowService, Dosier.Infrastructure.Common.Documents.DocumentWorkflowService>();
 builder.Services.AddScoped<Dosier.Application.Common.Documents.IDocumentPortfolioService, Dosier.Infrastructure.Common.Documents.DocumentPortfolioService>();
 builder.Services.AddScoped<Dosier.Application.Common.Documents.IDocumentValidator, Dosier.Infrastructure.Common.Documents.Validators.PeaCacesValidator>();
+builder.Services.AddScoped<Dosier.Application.Common.Documents.IDocumentValidator, Dosier.Infrastructure.Common.Documents.Validators.PlanAnaliticoValidator>();
 builder.Services.AddScoped<Dosier.Application.Common.Documents.IDocumentVerificationService, Dosier.Infrastructure.Common.Documents.DocumentVerificationService>();
 builder.Services.AddScoped<Dosier.Application.Common.Documents.IDocumentTemplateAdminService, Dosier.Infrastructure.Common.Documents.DocumentTemplateAdminService>();
 builder.Services.AddScoped<IDocumentDataOrchestrator, DocumentDataOrchestrator>();

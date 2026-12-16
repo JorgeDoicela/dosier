@@ -61,22 +61,66 @@ public class ExpedienteDocumentDataProvider : IDocumentDataProvider
                     .FirstOrDefaultAsync(ct)
                 : null;
 
+            var docenteEmail = !string.IsNullOrWhiteSpace(exp.IdDocenteResponsable)
+                ? await _db.Users.AsNoTracking()
+                    .Where(u => u.IdSigafi == exp.IdDocenteResponsable)
+                    .Select(u => u.EmailInstitucional)
+                    .FirstOrDefaultAsync(ct)
+                : null;
+
+            var pea = await _db.DocPeas.AsNoTracking()
+                .Where(p => p.IdAsignacion == exp.IdAsignacion ||
+                            (p.IdAsignatura == exp.IdAsignatura && p.IdPeriodo == exp.IdPeriodo))
+                .OrderByDescending(p => p.IdPea)
+                .Select(p => new
+                {
+                    p.Creditos,
+                    p.Modalidad,
+                    p.SemestreNivel,
+                    p.HorasContactoDocente,
+                    p.HorasPracticoExperimental,
+                    p.HorasAutonomo,
+                    p.TotalHorasAsignatura
+                })
+                .FirstOrDefaultAsync(ct);
+
+            var periodoDisplay = !string.IsNullOrWhiteSpace(periodoDetalle) ? periodoDetalle : exp.IdPeriodo;
+            decimal hDoc = pea?.HorasContactoDocente ?? 0;
+            decimal hPrac = pea?.HorasPracticoExperimental ?? 0;
+            decimal hAuto = pea?.HorasAutonomo ?? 0;
+            decimal hTotal = pea?.TotalHorasAsignatura ?? (hDoc + hPrac + hAuto);
+
+            static string Weekly(decimal h) => h <= 0 ? "0" : Math.Round(h / 19m, 1).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+
             return new
             {
                 IdExpediente = exp.IdExpediente,
                 UuidExpediente = exp.Uuid,
                 CodigoExpediente = exp.CodigoExpediente,
                 IdPeriodo = exp.IdPeriodo,
-                Periodo = !string.IsNullOrWhiteSpace(periodoDetalle) ? periodoDetalle : exp.IdPeriodo,
-                NombrePeriodo = !string.IsNullOrWhiteSpace(periodoDetalle) ? periodoDetalle : exp.IdPeriodo,
+                Periodo = periodoDisplay,
+                PeriodoAcademico = periodoDisplay,
+                NombrePeriodo = periodoDisplay,
                 IdCarrera = exp.IdCarrera,
                 Carrera = carrera?.Carrera1 ?? string.Empty,
                 CodigoCarrera = !string.IsNullOrWhiteSpace(carrera?.CodigoCases) ? carrera!.CodigoCases : (carrera?.AliasCarrera ?? string.Empty),
                 IdAsignatura = exp.IdAsignatura,
                 NombreAsignatura = asig?.Asignatura1 ?? string.Empty,
                 CodigoAsignatura = asig?.Codigo ?? string.Empty,
+                Modalidad = pea?.Modalidad ?? "Presencial",
+                Nivel = pea?.SemestreNivel ?? string.Empty,
+                Creditos = pea != null ? pea.Creditos.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty,
                 Paralelo = exp.Paralelo,
                 DocenteElaborador = docenteNombre ?? string.Empty,
+                ProfesorResponsable = docenteNombre ?? string.Empty,
+                EmailDocente = docenteEmail ?? string.Empty,
+                HorasDocencia = hDoc,
+                HorasPractico = hPrac,
+                HorasAutonomo = hAuto,
+                TotalHoras = hTotal,
+                HorasDocenciaSemana = Weekly(hDoc),
+                HorasPracticoSemana = Weekly(hPrac),
+                HorasAutonomoSemana = Weekly(hAuto),
                 SnapshotCurricularJson = exp.SnapshotCurricularJson
             };
         }

@@ -901,43 +901,19 @@ namespace Dosier.Infrastructure.Common.Documents
                 var verificationBaseUrl = _appUrlService.GetFrontendUrl();
 
                 // 7. Renderizado a PDF
-                //    Carga de fondo de hojas (stationary) desacoplada (Schema-driven desde Tema Global o Plantilla)
+                //    Carga de fondo de hojas (vertical y horizontal) desacoplada (Schema-driven desde Tema Global o Plantilla)
                 ImageData? stationaryImage = null;
+                ImageData? stationaryLandscapeImage = null;
                 bool isExplicitlyConfigured = false;
+                bool isLandscapeExplicitlyConfigured = false;
 
                 if (baseThemeDict.TryGetValue("brand", out var bgBrandObj) && bgBrandObj != null)
                 {
-                    try
-                    {
-                        string? rawVal = null;
-                        if (bgBrandObj is JsonElement brandEl && brandEl.ValueKind == JsonValueKind.Object)
-                        {
-                            if (brandEl.TryGetProperty("backgroundImage", out var bgEl) || brandEl.TryGetProperty("background_image", out bgEl))
-                            {
-                                isExplicitlyConfigured = true;
-                                if (bgEl.ValueKind == JsonValueKind.String) rawVal = bgEl.GetString();
-                            }
-                        }
-                        else if (bgBrandObj is Dictionary<string, object> brandDict)
-                        {
-                            if (brandDict.TryGetValue("backgroundImage", out var bgVal) || brandDict.TryGetValue("background_image", out bgVal))
-                            {
-                                isExplicitlyConfigured = true;
-                                rawVal = bgVal?.ToString();
-                            }
-                        }
+                    (stationaryImage, isExplicitlyConfigured) = ExtractThemeImageData(
+                        bgBrandObj, "backgroundImage", "background_image", template.Code);
 
-                        if (!string.IsNullOrEmpty(rawVal))
-                        {
-                            var base64Data = rawVal.Contains(",") ? rawVal.Split(',')[1] : rawVal;
-                            var bytes = Convert.FromBase64String(base64Data);
-                            stationaryImage = ImageDataFactory.Create(bytes);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Error decodificando backgroundImage del tema para la plantilla [{Code}].", template.Code);
-                    }
+                    (stationaryLandscapeImage, isLandscapeExplicitlyConfigured) = ExtractThemeImageData(
+                        bgBrandObj, "landscapeBackgroundImage", "landscape_background_image", template.Code);
                 }
 
                 // Cargar fallback de disco SOLO SI la propiedad no ha sido configurada en el esquema del tema
@@ -956,6 +932,26 @@ namespace Dosier.Infrastructure.Common.Documents
                         if (img != null)
                         {
                             stationaryImage = img;
+                            break;
+                        }
+                    }
+                }
+
+                if (stationaryLandscapeImage == null && !isLandscapeExplicitlyConfigured)
+                {
+                    var possibleLandscapeNames = new[]
+                    {
+                        $"fondo_{template.Code.ToLower()}_horizontal",
+                        $"fondo_hojas_{template.Code.ToLower()}_horizontal",
+                        $"fondo_hojas_{template.Category.ToString().ToLower()}_horizontal"
+                    };
+
+                    foreach (var bgName in possibleLandscapeNames)
+                    {
+                        var img = await _imageLoader.LoadAsImageDataAsync(bgName);
+                        if (img != null)
+                        {
+                            stationaryLandscapeImage = img;
                             break;
                         }
                     }
@@ -983,6 +979,7 @@ namespace Dosier.Infrastructure.Common.Documents
                     TraceabilityCode = traceabilityCode,
                     IsDraft = request.IsDraftMode,
                     StationaryImageData = stationaryImage,
+                    StationaryLandscapeImageData = stationaryLandscapeImage,
                     VerificationBaseUrl = verificationBaseUrl,
                     IsBlindMode = request.IsBlindMode
                 }, renderedCss);
@@ -1350,6 +1347,48 @@ namespace Dosier.Infrastructure.Common.Documents
             using var sha256 = SHA256.Create();
             var hash = sha256.ComputeHash(content);
             return Convert.ToHexString(hash).ToLower();
+        }
+
+        private (ImageData? Image, bool IsConfigured) ExtractThemeImageData(
+            object brandObj,
+            string camelKey,
+            string snakeKey,
+            string templateCode)
+        {
+            bool isConfigured = false;
+            try
+            {
+                string? rawVal = null;
+                if (brandObj is JsonElement brandEl && brandEl.ValueKind == JsonValueKind.Object)
+                {
+                    if (brandEl.TryGetProperty(camelKey, out var el) || brandEl.TryGetProperty(snakeKey, out el))
+                    {
+                        isConfigured = true;
+                        if (el.ValueKind == JsonValueKind.String) rawVal = el.GetString();
+                    }
+                }
+                else if (brandObj is Dictionary<string, object> brandDict)
+                {
+                    if (brandDict.TryGetValue(camelKey, out var val) || brandDict.TryGetValue(snakeKey, out val))
+                    {
+                        isConfigured = true;
+                        rawVal = val?.ToString();
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(rawVal))
+                {
+                    var base64Data = rawVal.Contains(",") ? rawVal.Split(',')[1] : rawVal;
+                    var bytes = Convert.FromBase64String(base64Data);
+                    return (ImageDataFactory.Create(bytes), isConfigured);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error decodificando {Key} del tema para la plantilla [{Code}].", camelKey, templateCode);
+            }
+
+            return (null, isConfigured);
         }
     }
 }
