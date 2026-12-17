@@ -3,12 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
     AlertCircle,
     Search,
-    Loader2,
-    GraduationCap,
-    Users,
-    UserCheck,
-    Clock,
-    UserPlus
+    Loader2
 } from 'lucide-react';
 import { PageHeader } from '../../components/Common/PageHeader';
 import { GeistSelect } from '../../components/Common/GeistSelect';
@@ -27,6 +22,7 @@ import type {
 import { crearPeaDesdeAsignacion, getPeasOtrosDocentes, solicitarColaboracion, cancelarSolicitudColaboracion } from '../../services/peaService';
 import type { PeaBandejaItemDto } from '../../services/peaService';
 import { configuracionService } from '../../services/configuracionService';
+import { documentPortfolioService } from '../../services/documentPortfolioService';
 import { SolicitarColaboracionModal } from './components/SolicitarColaboracionModal';
 import { CancelarColaboracionModal } from './components/CancelarColaboracionModal';
 import {
@@ -138,6 +134,24 @@ export const MisAsignaturasPage: React.FC = () => {
 
     // Catálogo de estados dinámicos desde la BD (tabla doc_config_workflow)
     const [workflowEstados, setWorkflowEstados] = useState<Array<{ estado: string; etiqueta?: string; color?: string }>>([]);
+    const [hasGestionDocenteTemplates, setHasGestionDocenteTemplates] = useState<boolean>(false);
+
+    useEffect(() => {
+        let mounted = true;
+        documentPortfolioService.getTemplateCatalog('DOCENTE')
+            .then(list => {
+                if (!mounted) return;
+                const hasTemplates = Array.isArray(list) && list.length > 0;
+                setHasGestionDocenteTemplates(hasTemplates);
+                if (!hasTemplates) {
+                    setVistaActiva(prev => (prev === 'gestion_docente' ? 'mis_asignaturas' : prev));
+                }
+            })
+            .catch(() => {
+                if (mounted) setHasGestionDocenteTemplates(false);
+            });
+        return () => { mounted = false; };
+    }, []);
 
     useEffect(() => {
         configuracionService.getWorkflowEstados()
@@ -427,31 +441,48 @@ export const MisAsignaturasPage: React.FC = () => {
         );
         if (dbMatch?.etiqueta) return dbMatch.etiqueta;
 
-        // 2. Diccionario normativo institucional oficial
+        // 2. Diccionario normativo institucional oficial (Portafolio multi-documento + workflow)
         const labels: Record<string, string> = {
-            'NoIniciado': 'No Iniciado',
+            'SinIniciar': 'Sin iniciar',
+            'NoIniciado': 'Sin iniciar',
+            'EnProgreso': 'En progreso',
             'Borrador': 'Borrador',
-            'EnRevision': 'En Revisión',
-            'Observado': 'Con Observaciones',
+            'EnRevision': 'En revisión',
+            'Observado': 'Con observaciones',
             'Corregido': 'Corregido',
-            'RevisadoCoord': 'Aprobado por Carrera',
-            'RevisadoAcad': 'Aprobado por Académica',
-            'Aprobado': 'Aprobado Oficial',
+            'RevisadoCoord': 'Aval de carrera',
+            'RevisadoAcad': 'Aval académico',
+            'Aprobado': 'Aprobado',
             'Publicado': 'Publicado',
-            'Rechazado': 'Rechazado'
+            'Rechazado': 'Rechazado',
+            'NoAplica': 'Acompañamiento'
         };
         return labels[estado] || estado;
     }, [workflowEstados]);
 
-    // Asignaturas pendientes de formulación o corrección según la regla única del workflow docente
-    const materiasPendientes = useMemo(
-        () => materias.filter(m => isPeaPendienteParaRol(m.estado_pea, 'dosier_docente')),
+    const getPortfolioStatus = useCallback((m: DocenteAsignaturaDto): string => {
+        if (m.estado_portafolio) return m.estado_portafolio;
+        if (m.es_extracurricular || m.estado_pea === 'NoAplica') return 'NoAplica';
+        return m.estado_pea || 'SinIniciar';
+    }, []);
+
+    // Asignaturas cuyo portafolio completo ya está aprobado
+    const materiasAprobadas = useMemo(
+        () => materias.filter(m =>
+            m.estado_portafolio
+                ? m.estado_portafolio === 'Aprobado'
+                : isPeaAprobadoParaRol(m.estado_pea, 'dosier_docente')
+        ),
         [materias]
     );
 
-    // Asignaturas del docente cuyos PEAs ya cuentan con aprobación/aval institucional (misma regla que Coordinación)
-    const materiasAprobadas = useMemo(
-        () => materias.filter(m => isPeaAprobadoParaRol(m.estado_pea, 'dosier_docente')),
+    // Asignaturas con documentos pendientes del período
+    const materiasPendientes = useMemo(
+        () => materias.filter(m =>
+            m.estado_portafolio
+                ? m.estado_portafolio !== 'Aprobado'
+                : isPeaPendienteParaRol(m.estado_pea, 'dosier_docente')
+        ),
         [materias]
     );
 
@@ -512,7 +543,8 @@ export const MisAsignaturasPage: React.FC = () => {
     const estadosDisponibles = useMemo(() => {
         const unique = new Set<string>();
         materiasVistaActual.forEach(m => {
-            if (m.estado_pea) unique.add(m.estado_pea);
+            const st = getPortfolioStatus(m);
+            if (st) unique.add(st);
         });
         return Array.from(unique)
             .map(estado => ({
@@ -520,7 +552,7 @@ export const MisAsignaturasPage: React.FC = () => {
                 label: getEstadoLabel(estado)
             }))
             .sort((a, b) => a.label.localeCompare(b.label));
-    }, [materiasVistaActual, getEstadoLabel]);
+    }, [materiasVistaActual, getEstadoLabel, getPortfolioStatus]);
 
     // Resetear filtros si la selección previa ya no existe en el conjunto disponible
     useEffect(() => {
@@ -545,7 +577,8 @@ export const MisAsignaturasPage: React.FC = () => {
     const materiasFiltradas = useMemo(() => {
         const filtradas = materiasVistaActual.filter(m => {
             const modNombre = formatModalidad(m.nombre_modalidad, m.id_modalidad);
-            const estadoLabel = getEstadoLabel(m.estado_pea || '');
+            const portfolioStatus = getPortfolioStatus(m);
+            const estadoLabel = getEstadoLabel(portfolioStatus);
 
             const matchesSearch =
                 m.nombre_asignatura?.toLowerCase().includes(search.toLowerCase()) ||
@@ -557,7 +590,7 @@ export const MisAsignaturasPage: React.FC = () => {
 
             const matchesEstado =
                 filterEstado === 'todos' ||
-                m.estado_pea?.toLowerCase() === filterEstado.toLowerCase();
+                portfolioStatus.toLowerCase() === filterEstado.toLowerCase();
 
             const matchesCarrera = filterCarrera === 'todas' || m.nombre_carrera === filterCarrera;
 
@@ -618,8 +651,17 @@ export const MisAsignaturasPage: React.FC = () => {
         );
     }, [otrosPeas, search, filterCarrera, filterModalidad, filterDocente, carrerasPropiasDocente, recentsVersion]);
 
-    const renderEstadoBadge = (estado: string) => {
-        const label = getEstadoLabel(estado);
+    const renderPortfolioBadge = (materia: DocenteAsignaturaDto) => {
+        const estado = getPortfolioStatus(materia);
+        const total = materia.documentos_requeridos ?? 0;
+        const creados = materia.documentos_creados ?? 0;
+        const aprobados = materia.documentos_aprobados ?? 0;
+        const progressSuffix = total > 0
+            ? estado === 'Aprobado'
+                ? ` · ${aprobados}/${total}`
+                : ` · ${creados}/${total}`
+            : '';
+
         switch (estado) {
             case 'NoAplica':
                 return (
@@ -628,67 +670,51 @@ export const MisAsignaturasPage: React.FC = () => {
                         <span>Acompañamiento</span>
                     </span>
                 );
+            case 'SinIniciar':
             case 'NoIniciado':
                 return (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-zinc-400" />
-                        <span>{label}</span>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                        <span className="w-1.5 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-600" />
+                        <span>Sin iniciar{progressSuffix}</span>
                     </span>
                 );
+            case 'EnProgreso':
             case 'Borrador':
                 return (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 dark:text-blue-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                        <span>{label}</span>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0070f3] dark:text-blue-400">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#0070f3]" />
+                        <span>En progreso{progressSuffix}</span>
                     </span>
                 );
             case 'EnRevision':
+            case 'Corregido':
+            case 'RevisadoCoord':
+            case 'RevisadoAcad':
                 return (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                        <span>{label}</span>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0070f3] dark:text-blue-400">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#0070f3]" />
+                        <span>{getEstadoLabel(estado)}{progressSuffix}</span>
                     </span>
                 );
             case 'Observado':
                 return (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                        <span>{label}</span>
-                    </span>
-                );
-            case 'Corregido':
-                return (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-purple-600 dark:text-purple-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
-                        <span>{label}</span>
-                    </span>
-                );
-            case 'RevisadoCoord':
-                return (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-cyan-600 dark:text-cyan-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-cyan-500" />
-                        <span>{label}</span>
-                    </span>
-                );
-            case 'RevisadoAcad':
-                return (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
-                        <span>{label}</span>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                        <span>Con observaciones{progressSuffix}</span>
                     </span>
                 );
             case 'Aprobado':
                 return (
                     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                        <span>{label}</span>
+                        <span>Aprobado{progressSuffix}</span>
                     </span>
                 );
             default:
                 return (
                     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-400">
                         <span className="w-1.5 h-1.5 rounded-full bg-zinc-400" />
-                        <span>{label}</span>
+                        <span>{getEstadoLabel(estado)}{progressSuffix}</span>
                     </span>
                 );
         }
@@ -716,21 +742,21 @@ export const MisAsignaturasPage: React.FC = () => {
 
             {/* Pestañas sobre riel plano continuo */}
             <div className="border-b border-slate-200 dark:border-zinc-800">
-                <nav className="-mb-px flex items-center gap-6 overflow-x-auto overflow-y-hidden no-scrollbar">
+                <nav className="-mb-px flex items-center gap-6 overflow-x-auto overflow-y-hidden no-scrollbar" aria-label="Vistas del portafolio docente">
                     <button
                         type="button"
                         onClick={() => handleTabChange('mis_asignaturas')}
-                        className={`py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap flex items-center gap-2 ${
+                        className={`pb-2.5 pt-1 px-0.5 text-xs transition-colors cursor-pointer border-b-2 whitespace-nowrap flex items-center gap-2 ${
                             vistaActiva === 'mis_asignaturas'
-                                ? 'border-[#0070f3] text-[#0070f3] dark:border-blue-400 dark:text-blue-400'
-                                : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+                                ? 'border-[#0070f3] text-[#0070f3] dark:border-blue-400 dark:text-blue-400 font-semibold'
+                                : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 font-medium'
                         }`}
                     >
                         <span>Mis Asignaturas</span>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                        <span className={`text-[11px] font-mono ${
                             vistaActiva === 'mis_asignaturas'
-                                ? 'bg-blue-50 text-[#0070f3] dark:bg-blue-950/50 dark:text-blue-400'
-                                : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
+                                ? 'text-[#0070f3] dark:text-blue-400'
+                                : 'text-slate-400 dark:text-zinc-500'
                         }`}>
                             {materiasPendientes.length}
                         </span>
@@ -738,43 +764,48 @@ export const MisAsignaturasPage: React.FC = () => {
                     <button
                         type="button"
                         onClick={() => handleTabChange('aprobados')}
-                        className={`py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap flex items-center gap-2 ${
+                        className={`pb-2.5 pt-1 px-0.5 text-xs transition-colors cursor-pointer border-b-2 whitespace-nowrap flex items-center gap-2 ${
                             vistaActiva === 'aprobados'
-                                ? 'border-[#0070f3] text-[#0070f3] dark:border-blue-400 dark:text-blue-400'
-                                : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+                                ? 'border-[#0070f3] text-[#0070f3] dark:border-blue-400 dark:text-blue-400 font-semibold'
+                                : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 font-medium'
                         }`}
                     >
                         <span>Aprobados</span>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-medium bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
+                        <span className={`text-[11px] font-mono ${
+                            vistaActiva === 'aprobados'
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-slate-400 dark:text-zinc-500'
+                        }`}>
                             {materiasAprobadas.length}
                         </span>
                     </button>
-                    <button
-                        type="button"
-                        onClick={() => handleTabChange('gestion_docente')}
-                        className={`py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap flex items-center gap-2 ${
-                            vistaActiva === 'gestion_docente'
-                                ? 'border-[#0070f3] text-[#0070f3] dark:border-blue-400 dark:text-blue-400'
-                                : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
-                        }`}
-                    >
-                        <span>Gestión Docente</span>
-                    </button>
+                    {hasGestionDocenteTemplates && (
+                        <button
+                            type="button"
+                            onClick={() => handleTabChange('gestion_docente')}
+                            className={`pb-2.5 pt-1 px-0.5 text-xs transition-colors cursor-pointer border-b-2 whitespace-nowrap flex items-center gap-2 ${
+                                vistaActiva === 'gestion_docente'
+                                    ? 'border-[#0070f3] text-[#0070f3] dark:border-blue-400 dark:text-blue-400 font-semibold'
+                                    : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 font-medium'
+                            }`}
+                        >
+                            <span>Gestión Docente</span>
+                        </button>
+                    )}
                     <button
                         type="button"
                         onClick={() => handleTabChange('otros_docentes')}
-                        className={`py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap flex items-center gap-2 ${
+                        className={`pb-2.5 pt-1 px-0.5 text-xs transition-colors cursor-pointer border-b-2 whitespace-nowrap flex items-center gap-2 ${
                             vistaActiva === 'otros_docentes'
-                                ? 'border-[#0070f3] text-[#0070f3] dark:border-blue-400 dark:text-blue-400'
-                                : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+                                ? 'border-[#0070f3] text-[#0070f3] dark:border-blue-400 dark:text-blue-400 font-semibold'
+                                : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 font-medium'
                         }`}
                     >
-                        <Users className="w-3.5 h-3.5" />
-                        <span>PEAs de Otros Docentes</span>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                        <span>Colaboración Docente</span>
+                        <span className={`text-[11px] font-mono ${
                             vistaActiva === 'otros_docentes'
-                                ? 'bg-blue-50 text-[#0070f3] dark:bg-blue-950/50 dark:text-blue-400'
-                                : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
+                                ? 'text-[#0070f3] dark:text-blue-400'
+                                : 'text-slate-400 dark:text-zinc-500'
                         }`}>
                             {otrosPeas.length}
                         </span>
@@ -863,7 +894,7 @@ export const MisAsignaturasPage: React.FC = () => {
                                     { value: 'todos', label: 'Todos los Estados' },
                                     ...estadosDisponibles
                                 ]}
-                                placeholder="Estado del PEA..."
+                                placeholder="Estado del portafolio..."
                             />
                         </div>
                     )}
@@ -895,16 +926,15 @@ export const MisAsignaturasPage: React.FC = () => {
                         <p className="text-sm">Consultando distributivo académico y estado de PEAs...</p>
                     </div>
                 ) : materiasFiltradas.length === 0 ? (
-                    <div className="py-16 px-4 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-800 text-center space-y-3 bg-white dark:bg-zinc-950">
-                        <GraduationCap className="w-10 h-10 mx-auto text-zinc-400" />
-                        <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                            {vistaActiva === 'aprobados' ? 'No se encontraron PEAs aprobados' : 'No se encontraron asignaturas'}
+                    <div className="py-12 px-4 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-800 text-center space-y-2 bg-white dark:bg-zinc-950">
+                        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                            {vistaActiva === 'aprobados' ? 'No hay asignaturas aprobadas' : 'No se encontraron asignaturas'}
                         </h3>
-                        <p className="text-sm text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
                             {search || filterEstado !== 'todos' || filterCarrera !== 'todas' || filterModalidad !== 'todas' || filterDocente !== 'todos'
                                 ? 'No hay materias que coincidan con los filtros aplicados en el período actual.'
                                 : vistaActiva === 'aprobados'
-                                    ? 'Aún no tienes PEAs aprobados en este período lectivo.'
+                                    ? 'Aún no tienes instrumentos aprobados en este período lectivo.'
                                     : materias.length > 0
                                         ? 'Todas tus asignaturas asignadas en este período ya fueron enviadas a revisión o aprobadas.'
                                         : 'No existen materias asignadas para su perfil docente en este período lectivo.'}
@@ -919,10 +949,15 @@ export const MisAsignaturasPage: React.FC = () => {
 
                             const handleCardClick = () => {
                                 if (isCreating) return;
+                                if (materia.id_expediente) {
+                                    recordRecentSubjectOpen(materia);
+                                    navigate(`/documentacion/expediente/${materia.id_expediente}`);
+                                    return;
+                                }
                                 if (isExtra) {
                                     addToast(
                                         'Actividad Institucional',
-                                        `"${materia.nombre_asignatura}" es una carga de acompañamiento que no requiere formulación de PEA microcurricular.`,
+                                        `"${materia.nombre_asignatura}" corresponde a carga de acompañamiento docente.`,
                                         'info'
                                     );
                                     return;
@@ -951,12 +986,13 @@ export const MisAsignaturasPage: React.FC = () => {
                                     {/* Top: Carrera y Estado */}
                                     <div className="space-y-2">
                                         <div className="flex items-center justify-between gap-2">
-                                            {carrerasDisponibles.length > 1 ? (
-                                                <div className="text-xs text-zinc-500 dark:text-zinc-400 font-medium truncate">
-                                                    <span className="truncate">{materia.nombre_carrera}</span>
-                                                </div>
-                                            ) : <div />}
-                                            <div>{renderEstadoBadge(materia.estado_pea)}</div>
+                                            <div className="text-xs text-zinc-500 dark:text-zinc-400 font-medium truncate">
+                                                <span className="truncate">
+                                                    {materia.nombre_carrera || 'Carrera institucional'}
+                                                    {materia.paralelo ? ` · Paralelo ${materia.paralelo}` : ''}
+                                                </span>
+                                            </div>
+                                            <div className="shrink-0">{renderPortfolioBadge(materia)}</div>
                                         </div>
 
                                         {/* Título de la Asignatura */}
@@ -966,6 +1002,12 @@ export const MisAsignaturasPage: React.FC = () => {
 
                                         {/* Metadatos Curriculares */}
                                         <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                                            {materia.codigo_asignatura && (
+                                                <>
+                                                    <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">{materia.codigo_asignatura}</span>
+                                                    <span className="text-zinc-300 dark:text-zinc-700">·</span>
+                                                </>
+                                            )}
                                             {materia.nombre_nivel && <span>{materia.nombre_nivel}</span>}
                                             {materia.nombre_nivel && (
                                                 <span className="text-zinc-300 dark:text-zinc-700">·</span>
@@ -976,73 +1018,62 @@ export const MisAsignaturasPage: React.FC = () => {
                                         </div>
                                     </div>
 
-                                    {/* Botón de Acción Principal */}
-                                    <div className="pt-2 flex items-center justify-end border-t border-slate-100 dark:border-zinc-900">
-                                        <div className="flex items-center gap-2">
-                                            {materia.id_expediente && (
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        navigate(`/documentacion/expediente/${materia.id_expediente}`);
-                                                    }}
-                                                    className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                                                >
-                                                    Portafolio
-                                                </button>
-                                            )}
-                                            {isExtra ? (
-                                                <span className="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-500 bg-zinc-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800">
-                                                    No requiere PEA
-                                                </span>
-                                            ) : tienePea ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        handleContinuarPea(materia);
-                                                    }}
-                                                    className="bg-[#0070f3] group-hover:bg-[#0060df] text-white shadow-xs inline-flex items-center px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer"
-                                                >
-                                                    <span>{isPeaAprobadoParaRol(materia.estado_pea, 'dosier_docente') ? 'Ver PEA' : 'Continuar PEA'}</span>
-                                                </button>
-                                            ) : (
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        handleCrearPea(materia);
-                                                    }}
-                                                    disabled={isCreating}
-                                                    className="bg-[#0070f3] group-hover:bg-[#0060df] text-white shadow-xs inline-flex items-center px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
-                                                >
-                                                    <span>{isCreating ? 'Inicializando...' : 'Elaborar PEA'}</span>
-                                                </button>
-                                            )}
+                                    {/* Barra de Acciones (solo para casos sin expediente multi-documento) */}
+                                    {!materia.id_expediente && (
+                                        <div className="pt-3 flex items-center justify-end border-t border-slate-100 dark:border-zinc-900">
+                                            <div className="flex items-center gap-2">
+                                                {isExtra ? (
+                                                    <span className="text-xs text-zinc-400 dark:text-zinc-500">
+                                                        Sin documentos requeridos
+                                                    </span>
+                                                ) : tienePea ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleContinuarPea(materia);
+                                                        }}
+                                                        className="bg-[#0070f3] group-hover:bg-[#0060df] text-white shadow-xs inline-flex items-center px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer"
+                                                    >
+                                                        <span>{isPeaAprobadoParaRol(materia.estado_pea, 'dosier_docente') ? 'Ver PEA' : 'Continuar PEA'}</span>
+                                                    </button>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleCrearPea(materia);
+                                                        }}
+                                                        disabled={isCreating}
+                                                        className="bg-[#0070f3] group-hover:bg-[#0060df] text-white shadow-xs inline-flex items-center px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
+                                                    >
+                                                        <span>{isCreating ? 'Inicializando...' : 'Elaborar PEA'}</span>
+                                                    </button>
+                                                )}
+                                            </div>
                                         </div>
-                                    </div>
+                                    )}
                                 </div>
                             );
                         })}
                     </div>
                 )
             ) : (
-                /* Vista de PEAs de Otros Docentes */
+                /* Vista de Colaboración con Otros Docentes */
                 loadingOtros ? (
                     <div className="py-20 flex flex-col items-center justify-center text-zinc-400 space-y-3">
                         <Loader2 className="w-8 h-8 animate-spin text-zinc-500" />
-                        <p className="text-sm">Consultando PEAs formulados por otros docentes...</p>
+                        <p className="text-sm">Consultando instrumentos de otros docentes...</p>
                     </div>
                 ) : otrosPeasFiltrados.length === 0 ? (
-                    <div className="py-16 px-4 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-800 text-center space-y-3 bg-white dark:bg-zinc-950">
-                        <GraduationCap className="w-10 h-10 mx-auto text-zinc-400" />
-                        <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                            No se encontraron PEAs de otros docentes
+                    <div className="py-12 px-4 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-800 text-center space-y-2 bg-white dark:bg-zinc-950">
+                        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                            No se encontraron instrumentos de otros docentes
                         </h3>
-                        <p className="text-sm text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
                             {search || filterEstado !== 'todos' || filterCarrera !== 'todas' || filterModalidad !== 'todas' || filterDocente !== 'todos'
-                                ? 'No hay PEAs de otros docentes que coincidan con los filtros aplicados en el período actual.'
-                                : 'No existen PEAs formulados por otros docentes en este período académico.'}
+                                ? 'No hay instrumentos que coincidan con los filtros aplicados en el período actual.'
+                                : 'No existen instrumentos formulados por otros docentes en este período académico.'}
                         </p>
                     </div>
                 ) : (
@@ -1089,18 +1120,16 @@ export const MisAsignaturasPage: React.FC = () => {
                                     {/* Top: Carrera e Indicador de Colaboración */}
                                     <div className="space-y-2">
                                         <div className="flex items-center justify-between gap-2">
-                                            {carrerasDisponibles.length > 1 ? (
-                                                <div className="text-xs text-zinc-500 dark:text-zinc-400 font-medium truncate">
-                                                    <span className="truncate">{pea.nombre_carrera || 'Carrera Institucional'}</span>
-                                                </div>
-                                            ) : <div />}
+                                            <div className="text-xs text-zinc-500 dark:text-zinc-400 font-medium truncate">
+                                                <span className="truncate">{pea.nombre_carrera || 'Carrera Institucional'}</span>
+                                            </div>
                                             {estadoColab === 'Aprobada' ? (
-                                                <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                                                <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400 shrink-0">
                                                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                                                     <span>Colaborador</span>
                                                 </div>
                                             ) : estadoColab === 'Pendiente' ? (
-                                                <div className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+                                                <div className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400 shrink-0">
                                                     <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
                                                     <span>Solicitud enviada</span>
                                                 </div>
@@ -1117,7 +1146,6 @@ export const MisAsignaturasPage: React.FC = () => {
                                         {/* Docente Titular y Metadatos */}
                                         <div className="space-y-1.5 pt-1">
                                             <div className="text-xs text-zinc-600 dark:text-zinc-300 font-medium flex items-center gap-1.5 truncate">
-                                                <UserCheck className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                                                 <span className="text-zinc-400">Titular:</span>
                                                 <span className="truncate">{pea.nombre_docente_elaborador || 'Docente Asignado'}</span>
                                             </div>
@@ -1149,15 +1177,15 @@ export const MisAsignaturasPage: React.FC = () => {
                                                     {isCreating
                                                         ? 'Inicializando...'
                                                         : tienePea
-                                                            ? (pea.estado === 'Aprobado' ? 'Ver PEA' : 'Colaborar / Ver PEA')
+                                                            ? (pea.estado === 'Aprobado' ? 'Ver documento' : 'Colaborar')
                                                             : 'Iniciar y Colaborar'}
                                                 </span>
                                             </button>
                                         ) : estadoColab === 'Pendiente' ? (
                                             <div className="flex flex-wrap items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
-                                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60">
-                                                    <Clock className="w-3.5 h-3.5 animate-pulse text-amber-500" />
-                                                    <span>Solicitud Pendiente</span>
+                                                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300 px-2">
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                                                    <span>Solicitud pendiente</span>
                                                 </span>
                                                 <button
                                                     type="button"
@@ -1168,7 +1196,7 @@ export const MisAsignaturasPage: React.FC = () => {
                                                     className="text-xs text-slate-500 hover:text-rose-600 dark:text-zinc-400 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-800 transition-colors cursor-pointer font-medium"
                                                     title="Retirar o anular la solicitud de colaboración pendiente"
                                                 >
-                                                    Quitar Solicitud
+                                                    Cancelar solicitud
                                                 </button>
                                             </div>
                                         ) : (
@@ -1179,19 +1207,14 @@ export const MisAsignaturasPage: React.FC = () => {
                                                     handleSolicitarColaborar(pea);
                                                 }}
                                                 disabled={isRequesting}
-                                                className="bg-[#0070f3] hover:bg-[#0060df] text-white shadow-xs inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
+                                                className="bg-[#0070f3] hover:bg-[#0060df] text-white shadow-xs inline-flex items-center px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
                                             >
-                                                {isRequesting ? (
-                                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                                ) : (
-                                                    <UserPlus className="w-3.5 h-3.5" />
-                                                )}
                                                 <span>
                                                     {isRequesting
                                                         ? 'Enviando...'
                                                         : estadoColab === 'Rechazada'
-                                                            ? 'Re-solicitar Colaborar'
-                                                            : 'Solicitar Colaborar'}
+                                                            ? 'Volver a solicitar'
+                                                            : 'Solicitar colaboración'}
                                                 </span>
                                             </button>
                                         )}

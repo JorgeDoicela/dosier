@@ -73,14 +73,14 @@ export const AnalyticsPage: React.FC = () => {
                             Sin registros en el corte
                         </h3>
                         <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-sm mx-auto leading-relaxed">
-                            No se encontraron instrumentos curriculares PEA para el período o carrera seleccionada.
+                            No se encontraron instrumentos documentales para el período o carrera seleccionada.
                         </p>
                     </div>
                     <button
                         onClick={() => { setPeriod('TODOS'); setCarrera('TODAS'); }}
                         className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-[#005bb5] transition-all cursor-pointer"
                     >
-                        Restablecer Filtros
+                        Restablecer filtros
                     </button>
                 </div>
             ) : (

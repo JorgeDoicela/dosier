@@ -75,10 +75,10 @@ export const AdminPeaDashboard: React.FC<AdminPeaDashboardProps> = ({ onCambiarR
                         <FileCode size={18} className="text-[#0070f3] dark:text-blue-400" />
                         <div>
                             <h3 className="text-sm font-semibold text-slate-900 dark:text-white group-hover:text-[#0070f3] dark:group-hover:text-blue-400 transition-colors">
-                                Plantillas Curriculares
+                                Plantillas y Formatos
                             </h3>
                             <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 leading-relaxed">
-                                Formulario oficial del PEA institucional en sus 11 secciones normativas con edición colaborativa.
+                                Estructura oficial del PEA, Plan Analítico, Proyecto Documental, Tutorías y formatos institucionales.
                             </p>
                         </div>
                     </div>

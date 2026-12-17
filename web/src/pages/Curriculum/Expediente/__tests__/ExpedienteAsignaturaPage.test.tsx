@@ -131,13 +131,13 @@ describe('ExpedienteAsignaturaPage', () => {
         renderWithId('42');
 
         await waitFor(() => expect(screen.getByText('Programación I')).toBeInTheDocument());
-        expect(screen.getByText('Aprobado')).toBeInTheDocument();
-        expect(screen.getByText('Con observaciones')).toBeInTheDocument();
-        expect(screen.getByText('En revisión')).toBeInTheDocument();
-        expect(screen.getByText('Sin iniciar')).toBeInTheDocument();
-        expect(screen.getByText('Borrador')).toBeInTheDocument();
-        expect(screen.getByText('Sin registros creados aún para esta asignatura.')).toBeInTheDocument();
+        // En el riel izquierdo se muestran todos los estados de los documentos del período
+        expect(screen.getAllByText('Aprobado').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('Con observaciones').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('En revisión').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('Sin iniciar').length).toBeGreaterThan(0);
 
+        // El primer documento observado (Plan Analítico) queda seleccionado inicialmente:
         // Sincronizar desde padre: éxito, warning y error
         const syncBtn = screen.getByRole('button', { name: 'Sincronizar' });
         fireEvent.click(syncBtn);
@@ -149,22 +149,39 @@ describe('ExpedienteAsignaturaPage', () => {
         fireEvent.click(syncBtn);
         await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Error al sincronizar' })));
 
-        // Abrir instancias existentes (1:1 y 1:N) y volver
-        fireEvent.click(screen.getByRole('button', { name: 'Ver documento' }));
+        // Abrir instancia observada (Corregir)
         fireEvent.click(screen.getByRole('button', { name: 'Corregir' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Abrir' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Volver a Portafolio Docente' }));
-        expect(mockNavigate).toHaveBeenCalled();
 
-        // Crear documento: éxito (con herencia), warning y error
+        // Seleccionar PEA Oficial en el riel -> Ver documento
+        fireEvent.click(screen.getByRole('button', { name: /PEA Oficial/i }));
+        fireEvent.click(screen.getByRole('button', { name: 'Ver documento' }));
+        expect(mockNavigate).toHaveBeenCalledWith(
+            '/documentacion/mis-proyectos/workspace/pea-oficial/doc-pea?expediente=42'
+        );
+
+        // Seleccionar Sílabo -> Continuar
+        fireEvent.click(screen.getByRole('button', { name: /Sílabo/i }));
+        fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+
+        // Seleccionar Guía de Estudio (sin iniciar) -> Elaborar (éxito con herencia)
+        fireEvent.click(screen.getByRole('button', { name: /Guía de Estudio/i }));
         fireEvent.click(screen.getByRole('button', { name: 'Elaborar' }));
         await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Documento creado' })));
 
+        // Seleccionar Guía APE (seriado 1:N) -> Abrir instancia existente y probar crear (warning)
+        fireEvent.click(screen.getByRole('button', { name: /Guía APE/i }));
+        fireEvent.click(screen.getByRole('button', { name: 'Abrir' }));
         fireEvent.click(screen.getByRole('button', { name: 'Nueva Guía APE' }));
         await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'No se pudo crear el documento' })));
 
+        // Seleccionar Rúbrica (seriado 1:N sin entregas) -> empty state y crear (error)
+        fireEvent.click(screen.getByRole('button', { name: /Rúbrica/i }));
+        expect(screen.getByText('Sin registros creados aún para esta asignatura.')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Nueva Rúbrica' }));
         await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Error al crear documento' })));
+
+        // Volver a Portafolio Docente
+        fireEvent.click(screen.getByRole('button', { name: 'Volver a Portafolio Docente' }));
+        expect(mockNavigate).toHaveBeenCalledWith('/documentacion/mis-proyectos');
     });
 });

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ChevronRight, ArrowLeft } from 'lucide-react';
 
 interface WorkspaceHeaderProps {
@@ -19,8 +19,16 @@ export const WorkspaceHeader: React.FC<WorkspaceHeaderProps> = ({
     isSidebarCollapsed,
     urlPrefix,
 }) => {
-    const returnPath = urlPrefix;
-    const returnLabel = urlPrefix.endsWith('mis-proyectos') ? 'Mis Instrumentos PEA' : 'Documentación Curricular';
+    const location = useLocation();
+    const expedienteId = new URLSearchParams(location.search).get('expediente');
+    const returnPath = expedienteId
+        ? `/documentacion/expediente/${encodeURIComponent(expedienteId)}`
+        : urlPrefix;
+    const returnLabel = expedienteId
+        ? 'Expediente de asignatura'
+        : urlPrefix.endsWith('mis-proyectos')
+            ? 'Portafolio Docente'
+            : 'Supervisión Curricular';
     const projectCode = (currentProject as any).codigo_institucional || (currentProject as any).codigo || `Instrumento #${currentProject.id}`;
 
     return (

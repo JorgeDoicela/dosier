@@ -9,6 +9,8 @@ interface Props {
     loading?: boolean;
     onIniciarPea: (asignacion: DocenteAsignaturaDto) => void;
     onContinuarPea: (asignacion: DocenteAsignaturaDto) => void;
+    onAbrirExpediente?: (idExpediente: number) => void;
+    onVerPortafolio?: () => void;
     creatingPeaId: number | null;
 }
 
@@ -74,11 +76,64 @@ export const getAvanceDetalle = (estado: string) => {
     }
 };
 
+const getPortfolioProgress = (materia: DocenteAsignaturaDto) => {
+    const total = materia.documentos_requeridos ?? 0;
+    if (total <= 0 || !materia.estado_portafolio) {
+        return getAvanceDetalle(materia.estado_pea);
+    }
+
+    const creados = materia.documentos_creados ?? 0;
+    const aprobados = materia.documentos_aprobados ?? 0;
+    const observados = materia.documentos_observados ?? 0;
+    const enRevision = materia.documentos_en_revision ?? 0;
+    const borradores = Math.max(0, creados - aprobados - observados - enRevision);
+
+    const score =
+        aprobados * 100 +
+        enRevision * 60 +
+        observados * 30 +
+        borradores * 25;
+    const porcentaje = Math.min(100, Math.round(score / total));
+
+    if (observados > 0) {
+        return {
+            porcentaje,
+            etiqueta: `${porcentaje}% · ${observados} con observaciones (${creados}/${total} docs)`,
+            colorBarra: 'bg-amber-500',
+            colorTexto: 'text-amber-700 dark:text-amber-300',
+        };
+    }
+    if (aprobados >= total) {
+        return {
+            porcentaje: 100,
+            etiqueta: `100% · Portafolio aprobado (${aprobados}/${total})`,
+            colorBarra: 'bg-emerald-500',
+            colorTexto: 'text-emerald-700 dark:text-emerald-300',
+        };
+    }
+    if (creados > 0) {
+        return {
+            porcentaje,
+            etiqueta: `${porcentaje}% · ${creados} de ${total} documentos creados`,
+            colorBarra: 'bg-[#0070f3]',
+            colorTexto: 'text-[#0070f3] dark:text-blue-400',
+        };
+    }
+    return {
+        porcentaje: 0,
+        etiqueta: `0% · Sin iniciar (0/${total} documentos)`,
+        colorBarra: 'bg-slate-200 dark:bg-zinc-800',
+        colorTexto: 'text-zinc-400 dark:text-zinc-500',
+    };
+};
+
 export const DocenteActividadesPanel: React.FC<Props> = ({
     materias,
     loading,
     onIniciarPea,
     onContinuarPea,
+    onAbrirExpediente,
+    onVerPortafolio,
     creatingPeaId
 }) => {
     // Filtrar asignaturas pendientes de formulación/corrección y ordenar por prioridad de acción:
@@ -86,16 +141,26 @@ export const DocenteActividadesPanel: React.FC<Props> = ({
     const materiasOrdenadas = useMemo(() => {
         const priorityOrder: Record<string, number> = {
             'Observado': 1,
+            'SinIniciar': 2,
             'NoIniciado': 2,
             '': 2,
-            'Borrador': 3
+            'EnProgreso': 3,
+            'Borrador': 3,
+            'EnRevision': 4
         };
 
         return materias
-            .filter(m => isPeaPendienteParaRol(m.estado_pea, 'dosier_docente'))
+            .filter(m => {
+                if (m.estado_portafolio) {
+                    return m.estado_portafolio !== 'Aprobado' && m.estado_portafolio !== 'NoAplica';
+                }
+                return isPeaPendienteParaRol(m.estado_pea, 'dosier_docente');
+            })
             .sort((a, b) => {
-                const pA = priorityOrder[a.estado_pea || ''] ?? 99;
-                const pB = priorityOrder[b.estado_pea || ''] ?? 99;
+                const stA = a.estado_portafolio || a.estado_pea || '';
+                const stB = b.estado_portafolio || b.estado_pea || '';
+                const pA = priorityOrder[stA] ?? 99;
+                const pB = priorityOrder[stB] ?? 99;
                 if (pA !== pB) return pA - pB;
                 return a.nombre_asignatura.localeCompare(b.nombre_asignatura);
             });
@@ -104,10 +169,19 @@ export const DocenteActividadesPanel: React.FC<Props> = ({
     return (
         <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 sm:p-6 shadow-xs space-y-4">
             {/* Cabecera del Panel */}
-            <div>
+            <div className="flex items-center justify-between gap-3">
                 <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-100">
-                    Actividades y Formulación Curricular
+                    Actividades y Portafolio
                 </h2>
+                {onVerPortafolio && (
+                    <button
+                        type="button"
+                        onClick={onVerPortafolio}
+                        className="text-xs font-medium text-[#0070f3] dark:text-blue-400 hover:underline cursor-pointer"
+                    >
+                        Ver portafolio completo
+                    </button>
+                )}
             </div>
 
             {/* Lista de Actividades por Asignatura (Folio Continuo sin cajas anidadas) */}
@@ -128,12 +202,16 @@ export const DocenteActividadesPanel: React.FC<Props> = ({
                     {materiasOrdenadas.map(materia => {
                         const tienePea = Boolean(materia.id_pea && materia.id_pea > 0);
                         const isCreating = creatingPeaId === materia.id_asignacion;
-                        const avance = getAvanceDetalle(materia.estado_pea);
-                        const esObservado = materia.estado_pea === 'Observado';
+                        const avance = getPortfolioProgress(materia);
+                        const esObservado = materia.estado_portafolio === 'Observado' || materia.estado_pea === 'Observado';
 
                         const handleCardClick = () => {
                             if (isCreating) return;
                             recordRecentSubjectOpen(materia);
+                            if (materia.id_expediente && onAbrirExpediente) {
+                                onAbrirExpediente(materia.id_expediente);
+                                return;
+                            }
                             if (tienePea) {
                                 onContinuarPea(materia);
                             } else {
@@ -182,7 +260,23 @@ export const DocenteActividadesPanel: React.FC<Props> = ({
 
                                     {/* Botón de Acción Directa sin iconos decorativos */}
                                     <div className="shrink-0 pt-0.5 sm:pt-0">
-                                        {isCreating ? (
+                                        {materia.id_expediente && onAbrirExpediente ? (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    recordRecentSubjectOpen(materia);
+                                                    onAbrirExpediente(materia.id_expediente!);
+                                                }}
+                                                className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                                                    esObservado
+                                                        ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                                                        : 'bg-[#0070f3] hover:bg-[#005bb5] text-white'
+                                                }`}
+                                            >
+                                                {esObservado ? 'Corregir' : 'Portafolio'}
+                                            </button>
+                                        ) : isCreating ? (
                                             <span className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] text-white opacity-75 inline-flex items-center gap-1.5">
                                                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
                                                 <span>Iniciando...</span>

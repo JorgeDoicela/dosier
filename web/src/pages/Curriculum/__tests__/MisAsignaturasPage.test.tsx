@@ -5,6 +5,7 @@ import { MisAsignaturasPage } from '../MisAsignaturasPage';
 import { getMisMaterias, getPeriodosAcademicos } from '../../../services/docenteAsignaturasService';
 import { getPeasOtrosDocentes } from '../../../services/peaService';
 import { configuracionService } from '../../../services/configuracionService';
+import { documentPortfolioService } from '../../../services/documentPortfolioService';
 
 const mockNavigate = vi.fn();
 
@@ -50,6 +51,14 @@ vi.mock('../../../services/configuracionService', () => ({
     },
 }));
 
+vi.mock('../../../services/documentPortfolioService', () => ({
+    documentPortfolioService: {
+        getTemplateCatalog: vi.fn().mockResolvedValue([
+            { code: 'INF_DOCENTE', name: 'Informe Docente', scope_type: 'DOCENTE', cardinality: 'SINGLE' },
+        ]),
+    },
+}));
+
 vi.mock('../components/ScopeDocumentsPanel', () => ({
     ScopeDocumentsPanel: ({ title }: { title: string }) => <div data-testid="gestion-docente-panel">{title}</div>,
 }));
@@ -83,7 +92,7 @@ describe('MisAsignaturasPage — portafolio y gestión docente', () => {
         (configuracionService.getAll as ReturnType<typeof vi.fn>).mockResolvedValue([]);
     });
 
-    it('navega al expediente de asignatura desde el botón Portafolio y alterna a Gestión Docente', async () => {
+    it('navega al expediente de asignatura al hacer clic en la tarjeta y alterna a Gestión Docente', async () => {
         render(
             <MemoryRouter>
                 <MisAsignaturasPage />
@@ -92,8 +101,9 @@ describe('MisAsignaturasPage — portafolio y gestión docente', () => {
 
         await waitFor(() => expect(screen.getByText('Programación I')).toBeInTheDocument());
 
-        const portafolioBtn = screen.getByRole('button', { name: 'Portafolio' });
-        fireEvent.click(portafolioBtn);
+        expect(screen.queryByRole('button', { name: 'Portafolio' })).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByText('Programación I'));
         expect(mockNavigate).toHaveBeenCalledWith('/documentacion/expediente/42');
 
         const gestionTab = screen.getByRole('button', { name: 'Gestión Docente' });
@@ -103,5 +113,17 @@ describe('MisAsignaturasPage — portafolio y gestión docente', () => {
         const asignaturasTab = screen.getByRole('button', { name: /Mis Asignaturas/i });
         fireEvent.click(asignaturasTab);
         expect(screen.getByText('Programación I')).toBeInTheDocument();
+    });
+
+    it('oculta la pestaña Gestión Docente cuando no hay plantillas de ámbito DOCENTE', async () => {
+        (documentPortfolioService.getTemplateCatalog as ReturnType<typeof vi.fn>).mockResolvedValueOnce([]);
+        render(
+            <MemoryRouter>
+                <MisAsignaturasPage />
+            </MemoryRouter>
+        );
+
+        await waitFor(() => expect(screen.getByText('Programación I')).toBeInTheDocument());
+        expect(screen.queryByRole('button', { name: 'Gestión Docente' })).not.toBeInTheDocument();
     });
 });

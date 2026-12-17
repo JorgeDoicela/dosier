@@ -105,10 +105,10 @@ export const DocentePeaDashboard: React.FC = () => {
             {/* Encabezado */}
             <div>
                 <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-                    Panel Curricular Docente
+                    Panel Docente
                 </h1>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                    Seguimiento de formulación del PEA, avance de materias y agenda académica.
+                    Seguimiento de tus asignaturas, portafolio documental y agenda académica.
                 </p>
             </div>
 
@@ -120,6 +120,8 @@ export const DocentePeaDashboard: React.FC = () => {
                         loading={loading}
                         onIniciarPea={handleCrearPea}
                         onContinuarPea={handleContinuarPea}
+                        onAbrirExpediente={(idExpediente) => navigate(`/documentacion/expediente/${idExpediente}`)}
+                        onVerPortafolio={() => navigate('/documentacion/mis-proyectos')}
                         creatingPeaId={creatingPeaId}
                     />
                 </div>

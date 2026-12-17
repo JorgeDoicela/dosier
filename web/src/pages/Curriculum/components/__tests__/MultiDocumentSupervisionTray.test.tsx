@@ -103,7 +103,7 @@ describe('MultiDocumentSupervisionTray', () => {
 
         await waitFor(() => expect(screen.getByText('Plan Analítico SOF-101')).toBeInTheDocument());
         expect(screen.getAllByText('Observado').length).toBeGreaterThan(0);
-        expect(screen.getByText('EnRevision')).toBeInTheDocument();
+        expect(screen.getAllByText('En revisión').length).toBeGreaterThan(0);
 
         // Click en fila de analíticas para activar/desactivar filtro
         const analyticsRow = screen.getAllByText('Plan Analítico')[0].closest('tr')!;

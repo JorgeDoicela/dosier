@@ -34,8 +34,8 @@ export const PipelineCurricularStepper: React.FC<Props> = ({ onSimularRol }) => 
             autoridad: 'Coordinación Académica Institucional',
             baseLegal: 'Reglamento de Régimen Académico CES — Convocatoria Institucional',
             dependencia: 'Distributivo institucional, mallas curriculares y nómina docente',
-            descripcion: 'Coordinación Académica activa el período lectivo, sincroniza el distributivo institucional de asignaturas y habilita los tableros de formulación del PEA para los docentes asignados.',
-            entregable: 'Tableros de formulación habilitados y calendario curricular oficial vigente.',
+            descripcion: 'Coordinación Académica activa el período lectivo, sincroniza el distributivo institucional de asignaturas y habilita los expedientes y portafolios documentales para los docentes asignados.',
+            entregable: 'Expedientes de asignaturas habilitados y calendario curricular oficial vigente.',
             icon: Calendar
         },
         {
@@ -47,9 +47,9 @@ export const PipelineCurricularStepper: React.FC<Props> = ({ onSimularRol }) => 
             rolEquivalente: 'DOCENTE' as RolSimulado,
             autoridad: 'Docente Titular de la Asignatura',
             baseLegal: 'Art. 21 CES — Distribución Horaria Obligatoria (CD + APE + TA = Total de Malla)',
-            dependencia: 'Plantilla PEA oficial en sus 11 secciones normativas',
-            descripcion: 'El docente de asignatura diligencia colaborativamente las 11 secciones normativas en tiempo real. Valida que el balance horario coincida con la malla de SIGAFI y emite la firma de elaboración para enviar a revisión.',
-            entregable: 'PEA completo con balance de horas normado y firma digital de elaboración.',
+            dependencia: 'Plantillas oficiales del portafolio docente (PEA, Plan Analítico, Proyecto Documental, Tutorías)',
+            descripcion: 'El docente de asignatura elabora colaborativamente el PEA y los instrumentos requeridos de su expediente en tiempo real, heredando datos automáticamente y emitiendo su firma de elaboración.',
+            entregable: 'Instrumentos del expediente completos, validados y con firma digital de elaboración.',
             icon: Edit3
         },
         {
@@ -108,7 +108,7 @@ export const PipelineCurricularStepper: React.FC<Props> = ({ onSimularRol }) => 
                         Paso {selectedFase + 1} de 5
                     </span>
                     <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-                        Circuito Normativo y Fases del PEA
+                        Circuito Normativo y Portafolio Curricular
                     </h2>
                 </div>
 

@@ -349,7 +349,7 @@ export const useSidebar = ({ isCollapsed, onCollapse, onExpand }: UseSidebarProp
         { name: 'Gestión de Carrera', icon: Layers, path: '/gestion-carrera', roles: ['dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector', 'dosier_admin'], group: 1 },
         // ── Ciclo documental y gestión curricular (inicio → formulación → revisión → aprobación) ──
         { name: 'Revisión Curricular', icon: ClipboardList, path: '/documentacion', roles: ['dosier_admin', 'dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector'], group: 1, hasChevron: true },
-        { name: 'Mis Instrumentos PEA', icon: BookOpen, path: '/documentacion/mis-proyectos', roles: ['dosier_docente', 'dosier_admin'], group: 1, hasChevron: true },
+        { name: 'Portafolio Docente', icon: BookOpen, path: '/documentacion/mis-proyectos', roles: ['dosier_docente', 'dosier_admin'], group: 1, hasChevron: true },
         ...(!canEditTemplates ? [
             { name: 'Formatos', icon: FileText, path: '/plantillas', roles: ['ANY'], group: 1 }
         ] : []),
@@ -412,7 +412,7 @@ export const useSidebar = ({ isCollapsed, onCollapse, onExpand }: UseSidebarProp
                       location.pathname.startsWith('/admin/incidencias');
         }
 
-        if (!isMatch && item.name === 'Mis Instrumentos PEA') {
+        if (!isMatch && item.name === 'Portafolio Docente') {
             isMatch = location.pathname.includes('/workspace/') && (
                 location.pathname.includes('/mis-proyectos/') ||
                 sidebarMyProjects.some(p => location.pathname.toLowerCase().includes(p.uuid.toLowerCase()))

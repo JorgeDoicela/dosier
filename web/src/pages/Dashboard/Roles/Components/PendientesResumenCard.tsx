@@ -99,7 +99,7 @@ export const PendientesResumenCard: React.FC<PendientesResumenCardProps> = ({
                             onClick={onVerMisMaterias}
                             className="shrink-0 text-xs font-semibold text-[#0070f3] dark:text-blue-400 hover:underline cursor-pointer"
                         >
-                            Mis PEA ({misMateriasCount})
+                            Mis asignaturas ({misMateriasCount})
                         </button>
                     )}
                 </div>

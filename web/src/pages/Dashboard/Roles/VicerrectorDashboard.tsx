@@ -16,7 +16,8 @@ import { useRealtimeSync } from '../../../hooks/useRealtimeSync';
 import { 
     formatModalidad,
     isPeaPendienteParaRol,
-    getPeaMetricsForRole
+    getPeaMetricsForRole,
+    getPeaStatusDescriptor
 } from '../../Curriculum/utils/peaStatusWorkflow';
 import {
     recordRecentSubjectOpen,
@@ -244,6 +245,13 @@ export const VicerrectorDashboard: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-2">
                     <button
                         type="button"
+                        onClick={() => navigate('/documentacion?tab=portafolio')}
+                        className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
+                    >
+                        Portafolio curricular
+                    </button>
+                    <button
+                        type="button"
                         onClick={() => navigate('/gestion-carrera')}
                         className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
                     >
@@ -277,8 +285,8 @@ export const VicerrectorDashboard: React.FC = () => {
             {/* Barra de Filtros y Modo de Vista */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-2">
                 <div className="flex items-center gap-3">
-                    <h2 className="text-xs font-semibold text-slate-900 dark:text-white uppercase tracking-wider font-mono">
-                        Cola de Legalización y Archivo Oficial
+                    <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                        Cola de legalización y archivo oficial
                     </h2>
                 </div>
 
@@ -374,24 +382,23 @@ export const VicerrectorDashboard: React.FC = () => {
                             >
                                 <div className="space-y-2">
                                     <div className="flex items-center justify-between gap-2">
-                                        <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 font-medium truncate">
-                                            <Building2 className="w-3.5 h-3.5 shrink-0 text-[#0070f3]" />
+                                        <div className="text-xs text-zinc-500 dark:text-zinc-400 font-medium truncate">
                                             <span className="truncate">{p.nombre_carrera}</span>
                                         </div>
                                         {estaAprobado ? (
-                                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400 shrink-0">
                                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
                                                 <span>Legalizado</span>
                                             </span>
                                         ) : listoParaFirma ? (
-                                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0070f3] dark:text-blue-400">
+                                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0070f3] dark:text-blue-400 shrink-0">
                                                 <span className="w-1.5 h-1.5 rounded-full bg-[#0070f3] shrink-0" />
-                                                <span>Listo para Firma</span>
+                                                <span>Listo para firma</span>
                                             </span>
                                         ) : (
-                                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400 shrink-0">
                                                 <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 shrink-0" />
-                                                <span>{p.estado}</span>
+                                                <span>{getPeaStatusDescriptor(p.estado).label}</span>
                                             </span>
                                         )}
                                     </div>
@@ -402,9 +409,8 @@ export const VicerrectorDashboard: React.FC = () => {
                                     </h3>
 
                                     {/* Docente Elaborador */}
-                                    <div className="flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400 pt-0.5">
-                                        <UserCheck className="w-3.5 h-3.5 shrink-0 text-zinc-400" />
-                                        <span className="truncate">{p.nombre_docente_elaborador || 'Docente de Asignatura'}</span>
+                                    <div className="text-xs text-zinc-600 dark:text-zinc-400 pt-0.5 truncate">
+                                        {p.nombre_docente_elaborador || 'Docente de Asignatura'}
                                     </div>
 
                                     {/* Metadatos Curriculares: Nivel y Modalidad según BD */}

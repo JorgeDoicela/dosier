@@ -7,6 +7,7 @@ import {
 } from '../../../services/documentPortfolioService';
 import { buildWorkspacePath } from '../../../core/documents/templateUrl';
 import { useNotifications } from '../../../api/NotificationsContext';
+import { cleanTemplateTitle } from '../Expediente/expedienteUtils';
 
 interface ScopeDocumentsPanelProps {
     scopeType: 'DOCENTE' | 'CARRERA';
@@ -65,6 +66,8 @@ export const ScopeDocumentsPanel: React.FC<ScopeDocumentsPanelProps> = ({
         loadData();
     }, [loadData]);
 
+    const returnPath = scopeType === 'CARRERA' ? '/documentacion' : '/documentacion/mis-proyectos';
+
     const handleCreate = async (tpl: TemplateCatalogItem) => {
         try {
             setCreatingCode(tpl.code);
@@ -81,7 +84,7 @@ export const ScopeDocumentsPanel: React.FC<ScopeDocumentsPanelProps> = ({
                 });
                 return;
             }
-            navigate(buildWorkspacePath(res.document.template_code, res.document.uuid, '', '/documentacion/mis-proyectos'));
+            navigate(buildWorkspacePath(res.document.template_code, res.document.uuid, '', returnPath));
         } catch {
             showToast({
                 title: 'Error al crear documento',
@@ -130,7 +133,7 @@ export const ScopeDocumentsPanel: React.FC<ScopeDocumentsPanelProps> = ({
                                     <tr key={tpl.code} className="hover:bg-slate-50/60 dark:hover:bg-zinc-900/60 transition-colors">
                                         <td className="py-3.5 px-4">
                                             <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
-                                                {tpl.name}
+                                                {cleanTemplateTitle(tpl.name)}
                                             </div>
                                             {tpl.description && (
                                                 <div className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">
@@ -164,7 +167,7 @@ export const ScopeDocumentsPanel: React.FC<ScopeDocumentsPanelProps> = ({
                                                                 primary.template_code,
                                                                 primary.uuid,
                                                                 '',
-                                                                '/documentacion/mis-proyectos'
+                                                                returnPath
                                                             )
                                                         )
                                                     }

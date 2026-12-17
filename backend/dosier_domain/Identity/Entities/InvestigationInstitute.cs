@@ -13,12 +13,12 @@ public class InvestigationInstitute
     public string Nombre { get; set; } = string.Empty;
     public string? Siglas { get; set; }
     public string? Ruc { get; set; }
-    
+
     /// <summary>
     /// Tipo de institución: Publica, Privada, Internacional, Organismo
     /// </summary>
     public string Tipo { get; set; } = "Publica";
-    
+
     public string Pais { get; set; } = "Ecuador";
     public string? Ciudad { get; set; }
     public string? SitioWeb { get; set; }

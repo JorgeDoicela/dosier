@@ -52,6 +52,15 @@ export interface DocenteAsignaturaDto {
     uuid_pea?: string;
     version_pea?: number;
     id_expediente?: number | null;
+
+    // Métricas y estado agregado del portafolio documental completo de la asignatura
+    estado_portafolio?: 'SinIniciar' | 'EnProgreso' | 'EnRevision' | 'Observado' | 'Aprobado' | 'NoAplica' | string;
+    documentos_requeridos?: number;
+    documentos_creados?: number;
+    documentos_aprobados?: number;
+    documentos_observados?: number;
+    documentos_en_revision?: number;
+
     advertencias_contexto: string[];
 }
 

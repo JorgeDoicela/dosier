@@ -4,6 +4,9 @@
 --  Base de Datos: sigafi_es | Motor: MySQL 8.0+ / MariaDB 10.5+
 --  Convención SIGAFI: códigos de sistema, roles, módulos y operaciones en
 --  minúsculas snake_case (alineado con grecuh, bien, gacad, gadmi, bita).
+--  Tablas RBAC compartidas en sigafi_es (rbac_sistema, rbac_rol, rbac_modulo,
+--  rbac_operacion, rbac_usuario_rol): opera únicamente sobre 'dosier' sin
+--  duplicar tablas ni afectar a 'diitra' ni otros sistemas de SIGAFI.
 -- =============================================================================
 
 USE sigafi_es;

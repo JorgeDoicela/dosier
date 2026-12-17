@@ -3,7 +3,17 @@
 --  Base de Datos: sigafi_es | Motor: MySQL 5.7+ / 8.0+ / MariaDB 10.5+
 --  Contrato maestro de tablas transversales (id_sistema -> rbac_sistema.idSistema)
 --  y firma única institucional (doc_user_signature_profiles).
---  PRERREQUISITO: Debe ejecutarse antes de 'diitra/scripts/base_datos/esquema_base_diitra.sql'.
+--
+--  ARQUITECTURA COMPARTIDA (NO DUPLICAR TABLAS):
+--    - Este archivo es la ÚNICA fuente de verdad para todas las tablas 'doc_*'
+--      compartidas entre DOSIER (id_sistema = 9) y DIITRA (id_sistema = 10):
+--      auditoría, notificaciones, usuarios/LOPDP, configuración, motor documental,
+--      firmas, cowork Yjs, correo, calendario y feedback.
+--    - NO crear ni duplicar tablas 'doc_*' en el repositorio DIITRA ni en otros
+--      scripts; cualquier columna o cambio estructural transversal se define aquí.
+--  ORDEN DE EJECUCIÓN:
+--    1) dosier/scripts/base_datos/01_sistema_base.sql  (este script)
+--    2) diitra/scripts/base_datos/esquema_base_diitra.sql (solo 'inv_*' y semillas)
 -- =============================================================================
 
 USE sigafi_es;
@@ -733,6 +743,9 @@ CREATE TABLE doc_calendario_eventos_normativos (
     creadoPor         INT(11)       NULL,
     fechaRegistro     TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     fechaModificacion TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    -- Notas adhesivas / Bandeja Inbox personal (compartido Dosier/DIITRA)
+    notaDetalle       TEXT          NULL      COMMENT 'Contenido libre para notas adhesivas del usuario (Inbox)',
+    ordenBandeja      INT           NULL      COMMENT 'Orden personalizado de la nota en la bandeja Inbox',
     KEY idx_doc_cal_norm_sistema_fechas (id_sistema, fechaInicio, fechaFin),
     CONSTRAINT fk_doc_cal_norm_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema),
     FOREIGN KEY (creadoPor) REFERENCES usuarios(idUsuario) ON DELETE SET NULL

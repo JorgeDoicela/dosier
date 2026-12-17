@@ -1,5 +1,6 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Search } from 'lucide-react';
 import {
     documentPortfolioService,
     type PortfolioTrayItem,
@@ -7,6 +8,7 @@ import {
 } from '../../../services/documentPortfolioService';
 import { buildWorkspacePath } from '../../../core/documents/templateUrl';
 import { useNotifications } from '../../../api/NotificationsContext';
+import { cleanTemplateTitle } from '../Expediente/expedienteUtils';
 
 const getStateMeta = (state: string) => {
     const s = (state || '').toLowerCase();
@@ -17,9 +19,30 @@ const getStateMeta = (state: string) => {
         return { label: 'Observado', dot: 'bg-amber-500', text: 'text-amber-700 dark:text-amber-400' };
     }
     if (s === 'enrevision' || s === 'corregido' || s === 'revisadocoord' || s === 'revisadoacad') {
-        return { label: state, dot: 'bg-[#0070f3]', text: 'text-[#0070f3] dark:text-blue-400' };
+        const labels: Record<string, string> = {
+            enrevision: 'En revisión',
+            corregido: 'Corregido',
+            revisadocoord: 'Aval de carrera',
+            revisadoacad: 'Aval académico',
+        };
+        return { label: labels[s] || state, dot: 'bg-[#0070f3]', text: 'text-[#0070f3] dark:text-blue-400' };
     }
     return { label: state || 'Borrador', dot: 'bg-slate-400', text: 'text-slate-600 dark:text-zinc-300' };
+};
+
+const formatScopeLabel = (scopeType: string): string => {
+    switch ((scopeType || '').toUpperCase()) {
+        case 'ASIGNATURA':
+            return 'Asignatura';
+        case 'DOCENTE':
+            return 'Docente';
+        case 'CARRERA':
+            return 'Carrera';
+        case 'INSTITUCIONAL':
+            return 'Institucional';
+        default:
+            return scopeType || 'General';
+    }
 };
 
 export const MultiDocumentSupervisionTray: React.FC = () => {
@@ -30,7 +53,25 @@ export const MultiDocumentSupervisionTray: React.FC = () => {
     const [items, setItems] = useState<PortfolioTrayItem[]>([]);
     const [selectedTemplate, setSelectedTemplate] = useState<string>('');
     const [selectedState, setSelectedState] = useState<string>('');
+    const [search, setSearch] = useState<string>('');
     const [loading, setLoading] = useState(true);
+
+    const filteredItems = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        if (!q) return items;
+        return items.filter((item) =>
+            [
+                item.title,
+                item.template_name,
+                item.nombre_asignatura,
+                item.nombre_carrera,
+                item.nombre_docente,
+                item.id_periodo,
+            ]
+                .filter(Boolean)
+                .some((v) => String(v).toLowerCase().includes(q))
+        );
+    }, [items, search]);
 
     const loadData = useCallback(async () => {
         try {
@@ -87,8 +128,8 @@ export const MultiDocumentSupervisionTray: React.FC = () => {
                                             : 'hover:bg-slate-50/60 dark:hover:bg-zinc-900/60'
                                     }`}
                                 >
-                                    <td className="py-2.5 px-4 text-slate-900 dark:text-zinc-100">{row.template_name}</td>
-                                    <td className="py-2.5 px-4 font-mono text-[11px] text-slate-500 dark:text-zinc-400">{row.scope_type}</td>
+                                    <td className="py-2.5 px-4 text-slate-900 dark:text-zinc-100">{cleanTemplateTitle(row.template_name)}</td>
+                                    <td className="py-2.5 px-4 text-xs text-slate-500 dark:text-zinc-400">{formatScopeLabel(row.scope_type)}</td>
                                     <td className="py-2.5 px-4 text-right font-mono text-slate-700 dark:text-zinc-200">{row.total}</td>
                                     <td className="py-2.5 px-4 text-right font-mono text-slate-500 dark:text-zinc-400">{row.borrador}</td>
                                     <td className="py-2.5 px-4 text-right font-mono text-[#0070f3] dark:text-blue-400">{row.en_revision}</td>
@@ -103,6 +144,17 @@ export const MultiDocumentSupervisionTray: React.FC = () => {
 
             {/* Filtros planos sin cajas encapsuladas */}
             <div className="flex flex-wrap items-center gap-3">
+                <div className="relative flex-1 min-w-[220px]">
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                        type="text"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        placeholder="Buscar por documento, asignatura, docente o carrera..."
+                        className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 placeholder-slate-400 focus:outline-none focus:border-[#0070f3]"
+                    />
+                </div>
+
                 <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400 dark:text-zinc-500">
                     Documento:
                 </span>
@@ -110,12 +162,12 @@ export const MultiDocumentSupervisionTray: React.FC = () => {
                     value={selectedTemplate}
                     onChange={(e) => setSelectedTemplate(e.target.value)}
                     aria-label="Filtrar por tipo de documento"
-                    className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 focus:outline-none focus:border-[#0070f3] cursor-pointer"
+                    className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-200 focus:outline-none focus:border-[#0070f3] cursor-pointer"
                 >
                     <option value="">Todos los documentos</option>
                     {analytics.map((a) => (
                         <option key={a.template_code} value={a.template_code}>
-                            {a.template_name}
+                            {cleanTemplateTitle(a.template_name)}
                         </option>
                     ))}
                 </select>
@@ -158,23 +210,23 @@ export const MultiDocumentSupervisionTray: React.FC = () => {
                                     Cargando instancias del portafolio...
                                 </td>
                             </tr>
-                        ) : items.length === 0 ? (
+                        ) : filteredItems.length === 0 ? (
                             <tr>
                                 <td colSpan={5} className="py-6 px-4 text-xs text-slate-500 dark:text-zinc-400">
                                     No existen documentos registrados para los filtros seleccionados.
                                 </td>
                             </tr>
                         ) : (
-                            items.map((item) => {
+                            filteredItems.map((item) => {
                                 const st = getStateMeta(item.workflow_state);
                                 return (
                                     <tr key={item.uuid} className="hover:bg-slate-50/60 dark:hover:bg-zinc-900/60 transition-colors">
                                         <td className="py-3.5 px-4">
                                             <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
-                                                {item.title || item.template_name}
+                                                {cleanTemplateTitle(item.title || item.template_name)}
                                             </div>
-                                            <div className="text-[11px] font-mono text-slate-400 dark:text-zinc-500 mt-0.5">
-                                                {item.template_code} {item.sequence_number > 1 ? `· #${item.sequence_number}` : ''}
+                                            <div className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">
+                                                {cleanTemplateTitle(item.template_name)}{item.sequence_number > 1 ? ` · #${item.sequence_number}` : ''}
                                             </div>
                                         </td>
                                         <td className="py-3.5 px-4 text-xs text-slate-600 dark:text-zinc-300">

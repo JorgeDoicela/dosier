@@ -32,6 +32,7 @@ import {
 } from '../../Curriculum/utils/peaStatusWorkflow';
 import { DocenteAgendaWidget } from './Components/DocenteAgendaWidget';
 import { PendientesResumenCard } from './Components/PendientesResumenCard';
+import { PortfolioPendientesWidget } from './Components/PortfolioPendientesWidget';
 import { getAvanceDetalle } from './Components/DocenteActividadesPanel';
 import {
     recordRecentSubjectOpen,
@@ -289,48 +290,63 @@ export const CoordAcadDashboard: React.FC = () => {
                                 <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-100">
                                     Asignaturas y Estado Curricular
                                 </h2>
+                                <button
+                                    type="button"
+                                    onClick={() => navigate('/documentacion')}
+                                    className="text-xs font-medium text-[#0070f3] dark:text-blue-400 hover:underline cursor-pointer shrink-0"
+                                >
+                                    Portafolio y supervisión
+                                </button>
                             </div>
 
                             {/* Pestañas Planas sobre Riel */}
-                            <div className="flex items-center gap-6 border-b border-slate-100 dark:border-zinc-800 -mb-px text-xs">
-                                <button
-                                    type="button"
-                                    onClick={() => setFilterTab('pendientes')}
-                                    className={`pb-2.5 font-medium transition-colors cursor-pointer border-b-2 inline-flex items-center gap-1.5 ${
-                                        filterTab === 'pendientes'
-                                            ? 'border-[#0070f3] text-[#0070f3] dark:text-blue-400 font-semibold'
-                                            : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
-                                    }`}
-                                >
-                                    <span>Pendientes de Aprobación</span>
-                                    {pendientesRevisionAcadCount > 0 && (
-                                        <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-blue-50 dark:bg-blue-950/60 text-[#0070f3] dark:text-blue-400 font-bold">
-                                            {pendientesRevisionAcadCount}
-                                        </span>
-                                    )}
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setFilterTab('todos')}
-                                    className={`pb-2.5 font-medium transition-colors cursor-pointer border-b-2 ${
-                                        filterTab === 'todos'
-                                            ? 'border-[#0070f3] text-[#0070f3] dark:text-blue-400 font-semibold'
-                                            : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
-                                    }`}
-                                >
-                                    Todas ({peas.length})
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setFilterTab('mis_materias')}
-                                    className={`pb-2.5 font-medium transition-colors cursor-pointer border-b-2 ${
-                                        filterTab === 'mis_materias'
-                                            ? 'border-[#0070f3] text-[#0070f3] dark:text-blue-400 font-semibold'
-                                            : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
-                                    }`}
-                                >
-                                    Mis Asignaturas ({misMaterias.length})
-                                </button>
+                            <div className="border-b border-slate-200 dark:border-zinc-800">
+                                <nav className="-mb-px flex items-center gap-6 overflow-x-auto overflow-y-hidden no-scrollbar" aria-label="Filtros de coordinación académica">
+                                    <button
+                                        type="button"
+                                        onClick={() => setFilterTab('pendientes')}
+                                        className={`pb-2.5 pt-1 px-0.5 text-xs transition-colors cursor-pointer border-b-2 whitespace-nowrap flex items-center gap-2 ${
+                                            filterTab === 'pendientes'
+                                                ? 'border-[#0070f3] text-[#0070f3] dark:text-blue-400 dark:border-blue-400 font-semibold'
+                                                : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 font-medium'
+                                        }`}
+                                    >
+                                        <span>Pendientes de aprobación</span>
+                                        {pendientesRevisionAcadCount > 0 && (
+                                            <span className={`text-[11px] font-mono ${
+                                                filterTab === 'pendientes'
+                                                    ? 'text-[#0070f3] dark:text-blue-400'
+                                                    : 'text-slate-400 dark:text-zinc-500'
+                                            }`}>
+                                                {pendientesRevisionAcadCount}
+                                            </span>
+                                        )}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setFilterTab('todos')}
+                                        className={`pb-2.5 pt-1 px-0.5 text-xs transition-colors cursor-pointer border-b-2 whitespace-nowrap flex items-center gap-2 ${
+                                            filterTab === 'todos'
+                                                ? 'border-[#0070f3] text-[#0070f3] dark:text-blue-400 dark:border-blue-400 font-semibold'
+                                                : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 font-medium'
+                                        }`}
+                                    >
+                                        <span>Todas</span>
+                                        <span className="text-[11px] font-mono text-slate-400 dark:text-zinc-500">{peas.length}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setFilterTab('mis_materias')}
+                                        className={`pb-2.5 pt-1 px-0.5 text-xs transition-colors cursor-pointer border-b-2 whitespace-nowrap flex items-center gap-2 ${
+                                            filterTab === 'mis_materias'
+                                                ? 'border-[#0070f3] text-[#0070f3] dark:text-blue-400 dark:border-blue-400 font-semibold'
+                                                : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 font-medium'
+                                        }`}
+                                    >
+                                        <span>Mis asignaturas</span>
+                                        <span className="text-[11px] font-mono text-slate-400 dark:text-zinc-500">{misMaterias.length}</span>
+                                    </button>
+                                </nav>
                             </div>
                         </div>
 
@@ -399,11 +415,10 @@ export const CoordAcadDashboard: React.FC = () => {
                                                     </h3>
 
                                                     <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-                                                        <UserCheck className="w-3.5 h-3.5 shrink-0 text-zinc-400" />
                                                         <span className="truncate">{p.nombre_docente_elaborador || 'Docente Asignado'}</span>
                                                         {isMiMateria(p) && (
-                                                            <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-50 dark:bg-blue-950/40 text-[#0070f3] dark:text-blue-400 border border-blue-200/50 dark:border-blue-900/40 shrink-0">
-                                                                Tú
+                                                            <span className="text-[11px] font-semibold text-[#0070f3] dark:text-blue-400 shrink-0">
+                                                                · Tú
                                                             </span>
                                                         )}
                                                     </div>
@@ -470,6 +485,8 @@ export const CoordAcadDashboard: React.FC = () => {
                             </button>
                         </div>
                     )}
+
+                    <PortfolioPendientesWidget />
 
                     {/* Widget de Agenda Curricular Institucional */}
                     <DocenteAgendaWidget />

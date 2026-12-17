@@ -183,6 +183,28 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
             .GroupBy(e => e.IdAsignacion)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.IdExpediente).First().IdExpediente);
 
+        // Métricas multi-documento del portafolio por expediente (1 sola consulta por lote)
+        var totalPlantillasAsignatura = await _context.DocumentTemplates
+            .AsNoTracking()
+            .CountAsync(t => t.IsActive && t.ScopeType == "ASIGNATURA");
+
+        var allExpedienteIds = expedientesExistentes.Values
+            .Concat(peasExistentes.Values.Where(p => p.IdExpediente.HasValue).Select(p => p.IdExpediente!.Value))
+            .Distinct()
+            .ToList();
+
+        var instanciasPorExpediente = allExpedienteIds.Count > 0
+            ? (await _context.DocumentInstances
+                .AsNoTracking()
+                .Where(i => i.IdExpediente.HasValue
+                    && allExpedienteIds.Contains(i.IdExpediente.Value)
+                    && i.State != Dosier.Domain.Common.Documents.DocumentState.Annulled)
+                .Select(i => new { IdExpediente = i.IdExpediente!.Value, i.TemplateCode, i.WorkflowState })
+                .ToListAsync())
+                .GroupBy(i => i.IdExpediente)
+                .ToDictionary(g => g.Key, g => g.Select(x => (x.TemplateCode, x.WorkflowState)).ToList())
+            : new Dictionary<int, List<(string TemplateCode, string WorkflowState)>>();
+
         var result = new List<DocenteAsignaturaDto>();
 
         foreach (var asig in asignaciones)
@@ -268,6 +290,7 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
                     AdvertenciasContexto = new List<string> { "Actividad de acompañamiento institucional; no requiere formulación de PEA microcurricular." },
 
                     EstadoPea = "NoAplica",
+                    EstadoPortafolio = "NoAplica",
                     IdPea = null,
                     UuidPea = null,
                     VersionPea = null
@@ -314,6 +337,53 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
                 : new List<string>();
 
             peasExistentes.TryGetValue(asig.IdAsignacion, out var peaExistente);
+            int? resolvedIdExpediente = expedientesExistentes.TryGetValue(asig.IdAsignacion, out var idExp)
+                ? idExp
+                : peaExistente?.IdExpediente;
+
+            // Calcular métricas y estado agregado del portafolio completo de la asignatura
+            var docEstados = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (resolvedIdExpediente.HasValue && instanciasPorExpediente.TryGetValue(resolvedIdExpediente.Value, out var instList))
+            {
+                foreach (var inst in instList)
+                {
+                    string code = inst.TemplateCode ?? "";
+                    string wf = inst.WorkflowState ?? "Borrador";
+                    if (!string.IsNullOrWhiteSpace(code))
+                    {
+                        docEstados[code] = wf;
+                    }
+                }
+            }
+            if (!docEstados.ContainsKey("PEA_OFICIAL") && peaExistente != null && !string.IsNullOrWhiteSpace(peaExistente.Estado))
+            {
+                docEstados["PEA_OFICIAL"] = peaExistente.Estado;
+            }
+
+            int docsRequeridos = totalPlantillasAsignatura > 0 ? totalPlantillasAsignatura : 1;
+            int docsCreados = docEstados.Count;
+            int docsAprobados = docEstados.Values.Count(s =>
+                string.Equals(s, "Aprobado", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(s, "Publicado", StringComparison.OrdinalIgnoreCase));
+            int docsObservados = docEstados.Values.Count(s =>
+                string.Equals(s, "Observado", StringComparison.OrdinalIgnoreCase));
+            int docsEnRevision = docEstados.Values.Count(s =>
+                string.Equals(s, "EnRevision", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(s, "Corregido", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(s, "RevisadoCoord", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(s, "RevisadoAcad", StringComparison.OrdinalIgnoreCase));
+
+            string estadoPortafolio;
+            if (docsObservados > 0)
+                estadoPortafolio = "Observado";
+            else if (docsRequeridos > 0 && docsAprobados >= docsRequeridos)
+                estadoPortafolio = "Aprobado";
+            else if (docsEnRevision > 0 && docsCreados >= docsRequeridos)
+                estadoPortafolio = "EnRevision";
+            else if (docsCreados > 0)
+                estadoPortafolio = "EnProgreso";
+            else
+                estadoPortafolio = "SinIniciar";
 
             result.Add(new DocenteAsignaturaDto
             {
@@ -360,9 +430,14 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
                 IdPea = peaExistente?.IdPea,
                 UuidPea = peaExistente?.Uuid,
                 VersionPea = peaExistente?.Version,
-                IdExpediente = expedientesExistentes.TryGetValue(asig.IdAsignacion, out var idExp)
-                    ? idExp
-                    : peaExistente?.IdExpediente
+                IdExpediente = resolvedIdExpediente,
+
+                EstadoPortafolio = estadoPortafolio,
+                DocumentosRequeridos = docsRequeridos,
+                DocumentosCreados = docsCreados,
+                DocumentosAprobados = docsAprobados,
+                DocumentosObservados = docsObservados,
+                DocumentosEnRevision = docsEnRevision
             });
         }
 

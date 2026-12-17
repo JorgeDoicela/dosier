@@ -66,7 +66,57 @@ public class DocumentPortfolioService : IDocumentPortfolioService
             .ThenBy(i => i.SequenceNumber)
             .ToListAsync(cancellationToken);
 
-        var summaries = await BuildSummariesAsync(instances, cancellationToken);
+        var summaries = (await BuildSummariesAsync(instances, cancellationToken)).ToList();
+
+        // Conciliación con DocPeas (flujo clásico del PEA) para reflejar siempre el estado real
+        // del PEA en el expediente aunque su DocumentInstance aún no tenga IdExpediente enlazado.
+        var hasPeaSummary = summaries.Any(s => string.Equals(s.TemplateCode, "PEA_OFICIAL", StringComparison.OrdinalIgnoreCase));
+        if (!hasPeaSummary)
+        {
+            var linkedPea = await _db.DocPeas
+                .AsNoTracking()
+                .Where(p =>
+                    p.IdExpediente == idExpediente ||
+                    (exp.IdAsignacion.HasValue && p.IdAsignacion == exp.IdAsignacion.Value) ||
+                    (p.IdAsignatura == exp.IdAsignatura && p.IdCarrera == exp.IdCarrera && p.IdPeriodo == exp.IdPeriodo))
+                .OrderByDescending(p => p.IdExpediente == idExpediente)
+                .ThenByDescending(p => p.FechaModificacion)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (linkedPea != null)
+            {
+                var peaTpl = templates.FirstOrDefault(t => string.Equals(t.Code, "PEA_OFICIAL", StringComparison.OrdinalIgnoreCase));
+                int firmasCompletadas = 0;
+                if (!string.IsNullOrWhiteSpace(linkedPea.FirmaElaboradoDocente)) firmasCompletadas++;
+                if (!string.IsNullOrWhiteSpace(linkedPea.FirmaRevisadoCoord)) firmasCompletadas++;
+                if (!string.IsNullOrWhiteSpace(linkedPea.FirmaRevisadoAcad)) firmasCompletadas++;
+                if (!string.IsNullOrWhiteSpace(linkedPea.FirmaAprobadoVicerrector)) firmasCompletadas++;
+
+                summaries.Insert(0, new PortfolioDocumentSummaryDto(
+                    Uuid: linkedPea.Uuid,
+                    TemplateCode: "PEA_OFICIAL",
+                    TemplateName: peaTpl?.Name ?? "Programa de Estudio de la Asignatura (PEA)",
+                    ScopeType: "ASIGNATURA",
+                    Cardinality: peaTpl?.Cardinality ?? "SINGLE",
+                    SequenceNumber: 1,
+                    Title: asig?.Asignatura1,
+                    WorkflowState: string.IsNullOrWhiteSpace(linkedPea.Estado) ? "Borrador" : linkedPea.Estado,
+                    State: string.Equals(linkedPea.Estado, "Aprobado", StringComparison.OrdinalIgnoreCase)
+                        ? (int)DocumentState.Signed
+                        : string.Equals(linkedPea.Estado, "EnRevision", StringComparison.OrdinalIgnoreCase)
+                            ? (int)DocumentState.Review
+                            : (int)DocumentState.Draft,
+                    ContentVersion: linkedPea.Version,
+                    FirmasCompletadas: firmasCompletadas,
+                    FirmasRequeridas: 4,
+                    HasParentUpdate: false,
+                    ParentTemplateCode: null,
+                    ParentInstanceUuid: null,
+                    UpdatedAt: linkedPea.FechaModificacion,
+                    ApprovedAt: linkedPea.FechaAprobado
+                ));
+            }
+        }
 
         return new ExpedientePortfolioDto(
             IdExpediente: exp.IdExpediente,
@@ -148,6 +198,23 @@ public class DocumentPortfolioService : IDocumentPortfolioService
             idAsignatura ??= exp.IdAsignatura;
             idAsignacion ??= exp.IdAsignacion;
             entityUuid ??= exp.Uuid;
+
+            // Si se solicita crear PEA_OFICIAL y ya existe un DocPea vinculado a este expediente/asignación,
+            // preservar su identidad única (EntityUuid = pea.Uuid) para no bifurcar registros.
+            if (string.Equals(template.Code, "PEA_OFICIAL", StringComparison.OrdinalIgnoreCase))
+            {
+                var existingPeaUuid = await _db.DocPeas
+                    .AsNoTracking()
+                    .Where(p => p.IdExpediente == idExpediente.Value || (idAsignacion.HasValue && p.IdAsignacion == idAsignacion.Value))
+                    .OrderByDescending(p => p.FechaModificacion)
+                    .Select(p => p.Uuid)
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                if (!string.IsNullOrWhiteSpace(existingPeaUuid))
+                {
+                    entityUuid = existingPeaUuid;
+                }
+            }
         }
 
         // Control de cardinalidad (SINGLE vs MULTIPLE)
@@ -213,6 +280,32 @@ public class DocumentPortfolioService : IDocumentPortfolioService
                 .ThenByDescending(i => i.ContentVersion)
                 .ThenByDescending(i => i.UpdatedAt)
                 .FirstOrDefaultAsync(cancellationToken);
+
+            // Fallback de herencia cuando el PEA base fue creado por el flujo clásico (doc_peas)
+            // y su DocumentInstance está enlazada por EntityUuid sin IdExpediente poblado.
+            if (parentInstance == null &&
+                string.Equals(inheritance.SourceTemplateCode, "PEA_OFICIAL", StringComparison.OrdinalIgnoreCase) &&
+                (idExpediente.HasValue || idAsignacion.HasValue))
+            {
+                var linkedPeaUuid = await _db.DocPeas
+                    .AsNoTracking()
+                    .Where(p =>
+                        (idExpediente.HasValue && p.IdExpediente == idExpediente.Value) ||
+                        (idAsignacion.HasValue && p.IdAsignacion == idAsignacion.Value))
+                    .OrderByDescending(p => p.FechaModificacion)
+                    .Select(p => p.Uuid)
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                if (!string.IsNullOrWhiteSpace(linkedPeaUuid))
+                {
+                    parentInstance = await _db.DocumentInstances
+                        .AsNoTracking()
+                        .Where(i => i.EntityUuid == linkedPeaUuid && i.TemplateCode == "PEA_OFICIAL" && i.State != DocumentState.Annulled)
+                        .OrderByDescending(i => i.ContentVersion)
+                        .ThenByDescending(i => i.UpdatedAt)
+                        .FirstOrDefaultAsync(cancellationToken);
+                }
+            }
 
             if (parentInstance != null && !string.IsNullOrWhiteSpace(parentInstance.DataSnapshotJson))
             {
