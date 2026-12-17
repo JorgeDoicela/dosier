@@ -106,10 +106,10 @@ export const ScopeDocumentsPanel: React.FC<ScopeDocumentsPanelProps> = ({
 
     return (
         <div className="space-y-4">
-            <div className="overflow-x-auto border border-slate-200/90 dark:border-zinc-800 rounded-xl bg-white dark:bg-zinc-950">
+            <div className="overflow-x-auto border border-slate-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-zinc-950">
                 <table className="w-full text-left border-collapse">
                     <thead>
-                        <tr className="bg-zinc-50 dark:bg-zinc-900 border-b border-slate-200/90 dark:border-zinc-800 text-[11px] font-mono text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
+                        <tr className="bg-zinc-50 dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 text-[11px] font-mono text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
                             <th className="py-3 px-4">Documento</th>
                             <th className="py-3 px-4">Estado</th>
                             <th className="py-3 px-4">Firmas</th>

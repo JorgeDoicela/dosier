@@ -1,4 +1,6 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { PageContainer } from '../../../components/Common/PageContainer';
+import { SurfaceCard } from '../../../components/Common/SurfaceCard';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
     documentPortfolioService,
@@ -171,18 +173,18 @@ export const ExpedienteAsignaturaPage: React.FC = () => {
 
     if (loading) {
         return (
-            <div className="p-6 md:p-8 max-w-6xl mx-auto">
-                <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-8 text-xs text-slate-500 dark:text-zinc-400">
+            <PageContainer>
+                <SurfaceCard padding="lg" className="p-8 text-xs text-slate-500 dark:text-zinc-400">
                     Cargando expediente de asignatura...
-                </div>
-            </div>
+                </SurfaceCard>
+            </PageContainer>
         );
     }
 
     if (!portfolio) {
         return (
-            <div className="p-6 md:p-8 max-w-6xl mx-auto space-y-4">
-                <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-8 space-y-4">
+            <PageContainer>
+                <SurfaceCard padding="lg" className="p-8 space-y-4">
                     <h1 className="text-lg font-bold text-slate-900 dark:text-white">Expediente no encontrado</h1>
                     <p className="text-xs text-slate-600 dark:text-zinc-400">
                         No se encontró un expediente curricular activo para el identificador solicitado.
@@ -194,8 +196,8 @@ export const ExpedienteAsignaturaPage: React.FC = () => {
                     >
                         Volver a Portafolio Docente
                     </button>
-                </div>
-            </div>
+                </SurfaceCard>
+            </PageContainer>
         );
     }
 
@@ -209,7 +211,7 @@ export const ExpedienteAsignaturaPage: React.FC = () => {
     ).length;
 
     return (
-        <div className="p-6 md:p-8 max-w-6xl mx-auto space-y-6">
+        <PageContainer>
             {/* Cabecera sobria y retorno */}
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="space-y-1">
@@ -222,7 +224,7 @@ export const ExpedienteAsignaturaPage: React.FC = () => {
                             .filter(Boolean)
                             .join(' · ')}
                     </p>
-                    <h1 className="text-xl md:text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+                    <h1 className="page-header-title">
                         {portfolio.nombre_asignatura || `Asignatura #${portfolio.id_asignatura}`}
                     </h1>
                 </div>
@@ -237,7 +239,7 @@ export const ExpedienteAsignaturaPage: React.FC = () => {
             </div>
 
             {/* Folio Unificado con Riel Conectado */}
-            <div className="p-6 rounded-xl bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 space-y-6">
+            <SurfaceCard padding="lg" className="space-y-6">
                 {/* Encabezado Interno del Folio */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100 dark:border-zinc-800">
                     <div className="space-y-1">
@@ -302,8 +304,8 @@ export const ExpedienteAsignaturaPage: React.FC = () => {
                         />
                     </div>
                 )}
-            </div>
-        </div>
+            </SurfaceCard>
+        </PageContainer>
     );
 };
 

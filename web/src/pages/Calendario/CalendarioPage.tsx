@@ -4,6 +4,7 @@ import 'react-big-calendar/lib/css/react-big-calendar.css';
 import 'react-big-calendar/lib/addons/dragAndDrop/styles.css';
 import './CalendarioPage.css';
 import { PageHeader } from '../../components/Common/PageHeader';
+import { PageContainer } from '../../components/Common/PageContainer';
 
 import { CalendarioSidebar } from './components/CalendarioSidebar';
 import { CalendarioHeader } from './components/CalendarioHeader';
@@ -128,7 +129,7 @@ export const CalendarioPage: React.FC = () => {
     }, [slotMenuState, closeSlotMenu]);
 
     return (
-        <main className="flex-1 bg-[#f8fafc] dark:bg-[#0b0d11] p-6 md:p-8 flex flex-col h-[calc(100vh-56px)] overflow-hidden font-sans gap-6">
+        <PageContainer fullHeight>
             <PageHeader
                 kicker="Planificación y Seguimiento Curricular"
                 icon={Calendar}
@@ -266,6 +267,6 @@ export const CalendarioPage: React.FC = () => {
                     />
                 </div>
             )}
-        </main>
+        </PageContainer>
     );
 };

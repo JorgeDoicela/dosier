@@ -50,14 +50,14 @@ export const SignatureProfileCard: React.FC = () => {
 
     if (sig.loading) {
         return (
-            <div className="bg-surface p-6 rounded-lg border border-slate-200/90 dark:border-zinc-800 flex justify-center py-12">
+            <div className="bg-white dark:bg-zinc-950 p-6 rounded-xl border border-slate-200 dark:border-zinc-800 flex justify-center py-12">
                 <Loader2 className="animate-spin text-[#0070f3]" size={24} />
             </div>
         );
     }
 
     return (
-        <div className="signature-profile-container bg-surface p-6 rounded-lg border border-slate-200/90 dark:border-zinc-800 space-y-6" id="perfil-firma">
+        <div className="signature-profile-container bg-white dark:bg-zinc-950 p-6 rounded-xl border border-slate-200 dark:border-zinc-800 space-y-6" id="perfil-firma">
             {/* Cabecera de la Sección */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div className="flex flex-wrap items-center gap-3">
@@ -100,7 +100,7 @@ export const SignatureProfileCard: React.FC = () => {
                     role="button"
                     tabIndex={0}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sig.setIsEditing(true); } }}
-                    className="p-8 text-center border border-dashed border-slate-200/90 dark:border-zinc-800 rounded-lg hover:border-[#0070f3] transition-colors cursor-pointer space-y-3"
+                    className="p-8 text-center border border-dashed border-slate-300 dark:border-zinc-800 rounded-xl hover:border-[#0070f3] transition-colors cursor-pointer space-y-3"
                 >
                     <ShieldCheck size={28} className="mx-auto text-text-dim opacity-40" />
                     <div>

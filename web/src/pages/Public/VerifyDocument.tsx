@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { PageHeader } from '../../components/Common/PageHeader';
+import { PageContainer } from '../../components/Common/PageContainer';
 import { ShieldCheck, ShieldAlert, FileText, Calendar, User, Loader2, Camera, Upload, X, RefreshCw, ScanLine } from 'lucide-react';
 import { verificationService } from '../../services/verificationService';
 import { useAuth } from '../../api/AuthContext';
@@ -293,7 +294,7 @@ const VerifyDocument = () => {
     }, [isAuthenticated, activeTab]);
 
     return (
-        <main className="flex-1 bg-bg-deep p-4 md:p-10 overflow-y-auto">
+        <PageContainer>
             <PageHeader
                 kicker="Verificador Documental y Trazabilidad"
                 icon={ShieldCheck}
@@ -303,6 +304,7 @@ const VerifyDocument = () => {
                         ? 'Consulte el recorrido documental por docente según su rol o valide códigos de trazabilidad y firma (DFRM) vía QR.'
                         : 'Ingrese el código de trazabilidad de documento o de firma (DFRM) impreso o escaneado vía QR para validar su autenticidad.'
                 }
+                className="mb-0"
             />
 
             {isAuthenticated && (
@@ -614,7 +616,7 @@ const VerifyDocument = () => {
             </section>
             </>
             )}
-        </main>
+        </PageContainer>
     );
 };
 

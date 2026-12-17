@@ -20,6 +20,8 @@ import { AuditoriaCacesModal } from './Modals/AuditoriaCacesModal';
 import { useRealtimeSync } from '../../../hooks/useRealtimeSync';
 import { GeistSelect } from '../../../components/Common/GeistSelect';
 import { PeriodoSelect } from '../../../components/Common/PeriodoSelect';
+import { PageHeader } from '../../../components/Common/PageHeader';
+import { SurfaceCard } from '../../../components/Common/SurfaceCard';
 import { 
     formatModalidad,
     isPeaPropio,
@@ -236,17 +238,11 @@ export const CoordAcadDashboard: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            {/* Encabezado Directo */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-slate-100 dark:border-zinc-800">
-                <div>
-                    <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-                        Coordinación Académica
-                    </h1>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                        Supervisión curricular institucional, aprobación CACES y agenda académica.
-                    </p>
-                </div>
-
+            <PageHeader
+                title="Coordinación Académica"
+                description="Supervisión curricular institucional, aprobación CACES y agenda académica."
+                className="mb-0"
+            >
                 <div className="flex flex-wrap items-center gap-2">
                     {periodos.length > 0 && (
                         <div className="w-60">
@@ -277,13 +273,13 @@ export const CoordAcadDashboard: React.FC = () => {
                         </div>
                     )}
                 </div>
-            </div>
+            </PageHeader>
 
             {/* Layout de 2 Columnas (Estilo Docente y Coordinador de Carrera) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 {/* Columna Izquierda: Asignaturas y Revisión Curricular */}
                 <div className="lg:col-span-7">
-                    <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 sm:p-6 shadow-xs space-y-4">
+                    <SurfaceCard padding="lg" className="space-y-4">
                         {/* Cabecera y Pestañas Minimalistas al ras */}
                         <div className="space-y-3">
                             <div className="flex items-center justify-between gap-4">
@@ -444,7 +440,7 @@ export const CoordAcadDashboard: React.FC = () => {
                                 })}
                             </div>
                         )}
-                    </div>
+                    </SurfaceCard>
                 </div>
 
                 {/* Columna Derecha: Tareas de Supervisión, Rezagados y Agenda Curricular */}
@@ -462,7 +458,7 @@ export const CoordAcadDashboard: React.FC = () => {
 
                     {/* Tarjeta Minimalista de Rezagados (Exclusiva para Administrador del Sistema) */}
                     {isAdmin && docentesRezagados.length > 0 && (
-                        <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 sm:p-6 shadow-xs space-y-3">
+                        <SurfaceCard padding="lg" className="space-y-3">
                             <div className="flex items-center justify-between">
                                 <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-100">
                                     Docentes Rezagados
@@ -483,7 +479,7 @@ export const CoordAcadDashboard: React.FC = () => {
                             >
                                 Notificar a los {docentesRezagados.length} Docentes
                             </button>
-                        </div>
+                        </SurfaceCard>
                     )}
 
                     <PortfolioPendientesWidget />

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { PageContainer } from '../../components/Common/PageContainer';
 import UserProfileModal from './components/UserProfileModal';
 import { useUsersPage } from './hooks/useUsersPage';
 import { UsersHeader, type UsersTabMode } from './components/UsersPage/UsersHeader';
@@ -52,7 +53,7 @@ const UsersPage = () => {
     const openedAtRef = React.useRef<number>(0);
 
     return (
-        <main className="flex-1 bg-bg-deep p-4 md:p-10 overflow-y-auto transition-colors duration-300">
+        <PageContainer>
             <style>{`
                 .row-last-active {
                     background-color: rgba(0, 112, 243, 0.08) !important;
@@ -128,7 +129,7 @@ const UsersPage = () => {
                 confirmDialog={confirmDialog}
                 setConfirmDialog={setConfirmDialog}
             />
-        </main>
+        </PageContainer>
     );
 };
 

@@ -7,6 +7,7 @@ import {
 } from '../../../services/carreraCurricularService';
 import { GeistSelect } from '../../../components/Common/GeistSelect';
 import { PageHeader } from '../../../components/Common/PageHeader';
+import { PageContainer } from '../../../components/Common/PageContainer';
 import { useNotifications } from '../../../api/NotificationsContext';
 import { useAuth } from '../../../api/AuthContext';
 import { PerfilYRdasTab } from './components/PerfilYRdasTab';
@@ -247,7 +248,7 @@ export const GestionCarreraPage: React.FC = () => {
     const isAutoridadesView = activeTab === 'autoridades' && canManageStructure;
 
     return (
-        <div className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        <PageContainer>
             <PageHeader
                 title={isAutoridadesView ? 'Autoridades por Período' : 'Gestión de Carrera'}
                 description={
@@ -255,6 +256,7 @@ export const GestionCarreraPage: React.FC = () => {
                         ? 'Define el Vicerrector Académico, el Coordinador Académico y los Coordinadores de Carrera vigentes por período académico.'
                         : 'Define el perfil de egreso, los resultados de aprendizaje, sus materias y los datos de la carrera.'
                 }
+                className="mb-0"
             >
                 {!isAutoridadesView && (
                     <div className="flex flex-wrap items-center gap-3">
@@ -492,7 +494,7 @@ export const GestionCarreraPage: React.FC = () => {
                     )}
                 </>
             )}
-        </div>
+        </PageContainer>
     );
 };
 

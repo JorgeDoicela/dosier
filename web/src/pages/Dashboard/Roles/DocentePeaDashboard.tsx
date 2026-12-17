@@ -11,6 +11,7 @@ import { crearPeaDesdeAsignacion } from '../../../services/peaService';
 import { useRealtimeSync } from '../../../hooks/useRealtimeSync';
 import { DocenteAgendaWidget } from './Components/DocenteAgendaWidget';
 import { DocenteActividadesPanel } from './Components/DocenteActividadesPanel';
+import { PageHeader } from '../../../components/Common/PageHeader';
 
 const SYNC_EVENTS = ['dosier-projects-changed'];
 
@@ -102,15 +103,11 @@ export const DocentePeaDashboard: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            {/* Encabezado */}
-            <div>
-                <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-                    Panel Docente
-                </h1>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                    Seguimiento de tus asignaturas, portafolio documental y agenda académica.
-                </p>
-            </div>
+            <PageHeader
+                title="Panel Docente"
+                description="Seguimiento de tus asignaturas, portafolio documental y agenda académica."
+                className="mb-0"
+            />
 
             {/* Dashboard Ejecutivo y Operativo: Actividades con Avance vs Agenda de Calendario */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

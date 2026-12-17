@@ -3,6 +3,7 @@ import type { DocenteAsignaturaDto } from '../../../../services/docenteAsignatur
 import { Loader2 } from 'lucide-react';
 import { recordRecentSubjectOpen } from '../../../../utils/recentSubjectStorage';
 import { isPeaPendienteParaRol } from '../../../Curriculum/utils/peaStatusWorkflow';
+import { SurfaceCard } from '../../../../components/Common/SurfaceCard';
 
 interface Props {
     materias: DocenteAsignaturaDto[];
@@ -167,7 +168,7 @@ export const DocenteActividadesPanel: React.FC<Props> = ({
     }, [materias]);
 
     return (
-        <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 sm:p-6 shadow-xs space-y-4">
+        <SurfaceCard padding="lg" className="space-y-4">
             {/* Cabecera del Panel */}
             <div className="flex items-center justify-between gap-3">
                 <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-100">
@@ -314,6 +315,6 @@ export const DocenteActividadesPanel: React.FC<Props> = ({
                     })}
                 </div>
             )}
-        </div>
+        </SurfaceCard>
     );
 };

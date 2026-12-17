@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { SolicitudTramiteItem } from '../types';
+import { SurfaceCard } from '../../../components/Common/SurfaceCard';
 
 interface SolicitudBentoCardProps {
     tramite: SolicitudTramiteItem;
@@ -14,10 +15,11 @@ export const SolicitudBentoCard: React.FC<SolicitudBentoCardProps> = ({
     const IconComponent = tramite.icono;
 
     return (
-        <button
-            type="button"
+        <SurfaceCard
+            interactive
+            padding="lg"
             onClick={() => onEjecutarAccion(tramite)}
-            className="w-full text-left bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-xl p-6 flex flex-col justify-between hover:border-[#0070f3] dark:hover:border-blue-500 hover:shadow-xs transition-all duration-150 cursor-pointer group"
+            className="w-full text-left flex flex-col justify-between group"
         >
             <div className="space-y-3 w-full">
                 <div className="flex items-center justify-between gap-3">
@@ -40,6 +42,6 @@ export const SolicitudBentoCard: React.FC<SolicitudBentoCardProps> = ({
                     {tramite.descripcion}
                 </p>
             </div>
-        </button>
+        </SurfaceCard>
     );
 };

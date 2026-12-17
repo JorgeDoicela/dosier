@@ -15,6 +15,7 @@ import {
     type EventoCalendario,
     CATEGORIAS_CONFIG
 } from '../../../../services/calendarioService';
+import { SurfaceCard } from '../../../../components/Common/SurfaceCard';
 
 export const DocenteAgendaWidget: React.FC = () => {
     const navigate = useNavigate();
@@ -116,7 +117,7 @@ export const DocenteAgendaWidget: React.FC = () => {
     };
 
     return (
-        <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 sm:p-6 shadow-xs h-fit space-y-4">
+        <SurfaceCard padding="lg" className="h-fit space-y-4">
             <div className="space-y-3">
                 {/* Cabecera del Widget con jerarquía */}
                 <div className="flex items-center justify-between">
@@ -207,6 +208,6 @@ export const DocenteAgendaWidget: React.FC = () => {
                     </div>
                 )}
             </div>
-        </div>
+        </SurfaceCard>
     );
 };

@@ -6,6 +6,8 @@ import {
     Loader2
 } from 'lucide-react';
 import { PageHeader } from '../../components/Common/PageHeader';
+import { PageContainer } from '../../components/Common/PageContainer';
+import { SurfaceCard } from '../../components/Common/SurfaceCard';
 import { GeistSelect } from '../../components/Common/GeistSelect';
 import { ScopeDocumentsPanel } from './components/ScopeDocumentsPanel';
 import { PeriodoSelect } from '../../components/Common/PeriodoSelect';
@@ -721,11 +723,12 @@ export const MisAsignaturasPage: React.FC = () => {
     };
 
     return (
-        <div className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        <PageContainer>
             {/* Cabecera Principal con Selector de Período Oficial y Botón de Alternancia */}
             <PageHeader
                 title="Portafolio Docente"
                 description="Gestión microcurricular, expediente de asignaturas e instrumentos oficiales del período lectivo."
+                className="mb-0"
             >
                 <div className="flex items-center gap-3 w-full sm:w-auto">
                     <div className="w-72 sm:w-80">
@@ -926,7 +929,7 @@ export const MisAsignaturasPage: React.FC = () => {
                         <p className="text-sm">Consultando distributivo académico y estado de PEAs...</p>
                     </div>
                 ) : materiasFiltradas.length === 0 ? (
-                    <div className="py-12 px-4 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-800 text-center space-y-2 bg-white dark:bg-zinc-950">
+                    <SurfaceCard variant="dashed" className="py-12 px-4 text-center space-y-2">
                         <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                             {vistaActiva === 'aprobados' ? 'No hay asignaturas aprobadas' : 'No se encontraron asignaturas'}
                         </h3>
@@ -939,7 +942,7 @@ export const MisAsignaturasPage: React.FC = () => {
                                         ? 'Todas tus asignaturas asignadas en este período ya fueron enviadas a revisión o aprobadas.'
                                         : 'No existen materias asignadas para su perfil docente en este período lectivo.'}
                         </p>
-                    </div>
+                    </SurfaceCard>
                 ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                         {materiasFiltradas.map((materia) => {
@@ -970,18 +973,11 @@ export const MisAsignaturasPage: React.FC = () => {
                             };
 
                             return (
-                                <div
+                                <SurfaceCard
                                     key={materia.id_asignacion}
-                                    role="button"
-                                    tabIndex={0}
+                                    interactive
                                     onClick={handleCardClick}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter' || e.key === ' ') {
-                                            e.preventDefault();
-                                            handleCardClick();
-                                        }
-                                    }}
-                                    className="group rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 hover:border-[#0070f3] dark:hover:border-blue-500 hover:shadow-md transition-all flex flex-col justify-between space-y-4 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0070f3] focus:ring-offset-2 dark:focus:ring-offset-zinc-950 text-left"
+                                    className="group flex flex-col justify-between space-y-4 text-left"
                                 >
                                     {/* Top: Carrera y Estado */}
                                     <div className="space-y-2">
@@ -1053,7 +1049,7 @@ export const MisAsignaturasPage: React.FC = () => {
                                             </div>
                                         </div>
                                     )}
-                                </div>
+                                </SurfaceCard>
                             );
                         })}
                     </div>
@@ -1066,7 +1062,7 @@ export const MisAsignaturasPage: React.FC = () => {
                         <p className="text-sm">Consultando instrumentos de otros docentes...</p>
                     </div>
                 ) : otrosPeasFiltrados.length === 0 ? (
-                    <div className="py-12 px-4 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-800 text-center space-y-2 bg-white dark:bg-zinc-950">
+                    <SurfaceCard variant="dashed" className="py-12 px-4 text-center space-y-2">
                         <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                             No se encontraron instrumentos de otros docentes
                         </h3>
@@ -1075,7 +1071,7 @@ export const MisAsignaturasPage: React.FC = () => {
                                 ? 'No hay instrumentos que coincidan con los filtros aplicados en el período actual.'
                                 : 'No existen instrumentos formulados por otros docentes en este período académico.'}
                         </p>
-                    </div>
+                    </SurfaceCard>
                 ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                         {otrosPeasFiltrados.map((pea) => {
@@ -1100,22 +1096,11 @@ export const MisAsignaturasPage: React.FC = () => {
                             };
 
                             return (
-                                <div
+                                <SurfaceCard
                                     key={keyIdentifier}
-                                    role={tieneAccesoColab ? 'button' : undefined}
-                                    tabIndex={tieneAccesoColab ? 0 : undefined}
-                                    onClick={handleCardClick}
-                                    onKeyDown={tieneAccesoColab ? (e) => {
-                                        if (e.key === 'Enter' || e.key === ' ') {
-                                            e.preventDefault();
-                                            handleCardClick();
-                                        }
-                                    } : undefined}
-                                    className={`group rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 flex flex-col justify-between space-y-4 text-left transition-all ${
-                                        tieneAccesoColab
-                                            ? 'hover:border-[#0070f3] dark:hover:border-blue-500 hover:shadow-md cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0070f3] focus:ring-offset-2 dark:focus:ring-offset-zinc-950'
-                                            : ''
-                                    }`}
+                                    interactive={tieneAccesoColab}
+                                    onClick={tieneAccesoColab ? handleCardClick : undefined}
+                                    className="group flex flex-col justify-between space-y-4 text-left"
                                 >
                                     {/* Top: Carrera e Indicador de Colaboración */}
                                     <div className="space-y-2">
@@ -1219,7 +1204,7 @@ export const MisAsignaturasPage: React.FC = () => {
                                             </button>
                                         )}
                                     </div>
-                                </div>
+                                </SurfaceCard>
                             );
                         })}
                     </div>
@@ -1248,7 +1233,7 @@ export const MisAsignaturasPage: React.FC = () => {
                 pea={cancelarModalPea}
                 isCanceling={isCanceling}
             />
-        </div>
+        </PageContainer>
     );
 };
 

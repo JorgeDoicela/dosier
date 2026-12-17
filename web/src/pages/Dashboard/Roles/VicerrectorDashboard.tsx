@@ -11,6 +11,7 @@ import { LegalizacionFirmaModal } from './Modals/LegalizacionFirmaModal';
 import { AuditoriaCacesModal } from './Modals/AuditoriaCacesModal';
 import { GeistSelect } from '../../../components/Common/GeistSelect';
 import { PeriodoSelect } from '../../../components/Common/PeriodoSelect';
+import { PageHeader } from '../../../components/Common/PageHeader';
 import { usePeriodosAcademicos } from '../../../hooks/usePeriodosAcademicos';
 import { useRealtimeSync } from '../../../hooks/useRealtimeSync';
 import { 
@@ -234,14 +235,11 @@ export const VicerrectorDashboard: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            {/* Encabezado Modern Enterprise Docs */}
-            <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-4 pb-3 border-b border-slate-200 dark:border-zinc-800">
-                <div>
-                    <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-                        Vicerrectorado Académico
-                    </h1>
-                </div>
-
+            <PageHeader
+                title="Vicerrectorado Académico"
+                description="Legalización institucional, firma digital oficial y archivo curricular."
+                className="mb-0"
+            >
                 <div className="flex flex-wrap items-center gap-2">
                     <button
                         type="button"
@@ -280,7 +278,7 @@ export const VicerrectorDashboard: React.FC = () => {
                         {downloadingDossier ? 'Compilando dossier...' : 'Descargar Dossier (PDF)'}
                     </button>
                 </div>
-            </div>
+            </PageHeader>
 
             {/* Barra de Filtros y Modo de Vista */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-2">

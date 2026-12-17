@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { RolSimulado } from './RoleFlowBanner';
+import { SurfaceCard } from '../../../../components/Common/SurfaceCard';
 import {
     Calendar,
     Edit3,
@@ -99,7 +100,7 @@ export const PipelineCurricularStepper: React.FC<Props> = ({ onSimularRol }) => 
     const currentFase = FASES[selectedFase];
 
     return (
-        <div className="p-6 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/50 dark:border-zinc-800 space-y-6">
+        <SurfaceCard padding="lg" className="space-y-6">
             
             {/* Encabezado Editorial Formal */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100 dark:border-zinc-800">
@@ -257,6 +258,6 @@ export const PipelineCurricularStepper: React.FC<Props> = ({ onSimularRol }) => 
 
             </div>
 
-        </div>
+        </SurfaceCard>
     );
 };

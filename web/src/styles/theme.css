@@ -19,14 +19,16 @@
     --subtle-border: rgba(255, 255, 255, 0.08);
     --subtle-hover: #161b24;
 
-    /* Delimitadores finos institucionales */
-    --border: rgba(255, 255, 255, 0.08);
-    --border-hover: rgba(255, 255, 255, 0.15);
+    /* Delimitadores finos institucionales (unificados con Tailwind zinc-800 / zinc-700) */
+    --border: #222938;
+    --border-hover: #323b4e;
 
     /* Textos secundarios y metadatos curriculares */
     --text-dim: #94a3b8;
     --accent: #f8fafc;
     --radius: 8px;
+    --radius-control: 8px;
+    --radius-surface: 12px;
 
     /* Rejilla técnica sutil y selección */
     --grid-color: rgba(255, 255, 255, 0.025);
@@ -75,7 +77,7 @@
     --subtle-border: #e2e8f0;
     --subtle-hover: #e2e8f0;
 
-    --border: rgba(226, 232, 240, 0.75);
+    --border: #e2e8f0;
     --border-hover: #cbd5e1;
     --text-dim: #64748b;
     --accent: #0f172a;

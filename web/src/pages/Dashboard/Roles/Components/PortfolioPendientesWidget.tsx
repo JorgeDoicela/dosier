@@ -7,6 +7,7 @@ import {
 } from '../../../../services/documentPortfolioService';
 import { buildWorkspacePath } from '../../../../core/documents/templateUrl';
 import { cleanTemplateTitle } from '../../../Curriculum/Expediente/expedienteUtils';
+import { SurfaceCard } from '../../../../components/Common/SurfaceCard';
 
 export const PortfolioPendientesWidget: React.FC = () => {
     const navigate = useNavigate();
@@ -42,7 +43,7 @@ export const PortfolioPendientesWidget: React.FC = () => {
     const totalDocumentos = analytics.reduce((acc, a) => acc + a.total, 0);
 
     return (
-        <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 sm:p-6 shadow-xs space-y-4">
+        <SurfaceCard padding="lg" className="space-y-4">
             <div className="flex items-center justify-between gap-3">
                 <div>
                     <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-100">
@@ -121,6 +122,6 @@ export const PortfolioPendientesWidget: React.FC = () => {
                     </button>
                 </div>
             )}
-        </div>
+        </SurfaceCard>
     );
 };

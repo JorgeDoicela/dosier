@@ -6,6 +6,8 @@ import {
 } from 'lucide-react';
 import { monitoreoService, type ProjectMonitoringDetailDto } from '../../../services/monitoreoService';
 import { useWorkflowStates } from '../../../hooks/useWorkflowStates';
+import { PageContainer } from '../../../components/Common/PageContainer';
+import { SurfaceCard } from '../../../components/Common/SurfaceCard';
 
 /**
  * ══════════════════════════════════════════════════════════════════════════════
@@ -73,9 +75,9 @@ export const MonitoringPage: React.FC = () => {
     }
 
     return (
-        <div className="flex-1 bg-[#f8fafc] dark:bg-[#0b0d11] min-h-screen text-text-main p-6 md:p-8 overflow-y-auto selection:bg-text-main selection:text-bg-deep">
+        <PageContainer className="text-text-main selection:bg-text-main selection:text-bg-deep">
             {/* Header Curricular */}
-            <header className="flex flex-col md:flex-row items-start md:items-center justify-between mb-8 gap-4 md:gap-0 sticky top-0 bg-[#f8fafc] dark:bg-[#0b0d11] z-20 pb-4 border-b border-border-thin">
+            <header className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 md:gap-0 sticky top-0 bg-[#f8fafc] dark:bg-[#0b0d11] z-20 pb-4 border-b border-slate-200 dark:border-zinc-800">
                 <div className="flex items-center gap-4">
                     <button 
                         onClick={() => navigate(-1)} 
@@ -89,7 +91,7 @@ export const MonitoringPage: React.FC = () => {
                             <Activity size={10} className="text-[#0070f3] animate-pulse" />
                             <span>Monitoreo de Instrumento Curricular · ISTPET</span>
                         </div>
-                        <h1 className="text-2xl font-semibold tracking-tight mt-0.5">{projectDetail.titulo}</h1>
+                        <h1 className="page-header-title mt-0.5">{projectDetail.titulo}</h1>
                     </div>
                 </div>
 
@@ -102,38 +104,38 @@ export const MonitoringPage: React.FC = () => {
             </header>
 
             {/* Ficha Curricular en Bento Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-6 animate-fade-up">
-                <div className="bg-surface border border-slate-200/90 dark:border-zinc-800 rounded-xl shadow-xs p-5 space-y-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 animate-fade-up">
+                <SurfaceCard className="space-y-1">
                     <span className="text-[10px] font-bold text-text-dim uppercase tracking-wider">Docente Elaborador</span>
                     <p className="text-sm font-semibold text-text-main truncate">{projectDetail.directorProyecto || 'Docente Responsable'}</p>
                     <span className="text-[10px] text-text-dim font-mono">{projectDetail.periodo || 'Período Activo'}</span>
-                </div>
+                </SurfaceCard>
 
-                <div className="bg-surface border border-slate-200/90 dark:border-zinc-800 rounded-xl shadow-xs p-5 space-y-1">
+                <SurfaceCard className="space-y-1">
                     <span className="text-[10px] font-bold text-text-dim uppercase tracking-wider">Carrera / Código</span>
                     <p className="text-sm font-semibold text-text-main truncate">{projectDetail.carrera || 'ISTPET'}</p>
                     <span className="text-[10px] text-text-dim font-mono">{projectDetail.codigo_asignatura || 'SIN_CODIGO'} · {projectDetail.modalidad || 'Presencial'}</span>
-                </div>
+                </SurfaceCard>
 
-                <div className="bg-surface border border-slate-200/90 dark:border-zinc-800 rounded-xl shadow-xs p-5 space-y-1">
+                <SurfaceCard className="space-y-1">
                     <span className="text-[10px] font-bold text-text-dim uppercase tracking-wider">Carga Horaria CES (RRA)</span>
                     <p className="text-sm font-bold text-text-main">{projectDetail.horas_totales || 0} horas ({projectDetail.creditos || 0} Créditos)</p>
                     <span className="text-[10px] text-text-dim">CD: {projectDetail.horas_docencia || 0}h | APE: {projectDetail.horas_practico_experimental || 0}h | TA: {projectDetail.horas_autonomo || 0}h</span>
-                </div>
+                </SurfaceCard>
 
-                <div className="bg-surface border border-slate-200/90 dark:border-zinc-800 rounded-xl shadow-xs p-5 space-y-1">
+                <SurfaceCard className="space-y-1">
                     <span className="text-[10px] font-bold text-text-dim uppercase tracking-wider">Circuito de Aprobaciones (CACES)</span>
                     <div className="flex items-center gap-1.5 mt-0.5">
                         <CheckCircle2 size={13} className="text-[#0070f3]" />
                         <span className="text-xs font-semibold text-text-main">{projectDetail.avancePorcentaje || 0}% de firmas</span>
                     </div>
                     <span className="text-[10px] text-text-dim block">Firma docente y aprobaciones institucionales</span>
-                </div>
+                </SurfaceCard>
             </div>
 
             {/* Contenido Principal: Unidades Temáticas y Cronograma Pedagógico */}
-            <main className="animate-fade-up [animation-delay:100ms] space-y-6">
-                <div className="bg-surface border border-slate-200/90 dark:border-zinc-800 rounded-xl shadow-xs p-6 md:p-8 space-y-6">
+            <div className="animate-fade-up [animation-delay:100ms] space-y-6">
+                <SurfaceCard padding="lg" className="md:p-8 space-y-6">
                     <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-border-thin pb-4 gap-3 sm:gap-0">
                         <div>
                             <div className="flex items-center gap-2">
@@ -200,10 +202,10 @@ export const MonitoringPage: React.FC = () => {
                             </tbody>
                         </table>
                     </div>
-                </div>
+                </SurfaceCard>
 
                 {/* Circuito de Firmas y Trazabilidad */}
-                <div className="bg-surface border border-slate-200/90 dark:border-zinc-800 rounded-xl shadow-xs p-6 md:p-8 space-y-4">
+                <SurfaceCard padding="lg" className="md:p-8 space-y-4">
                     <div className="flex items-center gap-2 border-b border-border-thin pb-4">
                         <FileCheck size={18} className="text-[#0070f3]" />
                         <h3 className="text-lg font-bold text-text-main">Circuito Colegiado de Firmas y Legalización</h3>
@@ -234,9 +236,9 @@ export const MonitoringPage: React.FC = () => {
                             <span className="text-[10px] text-text-dim block truncate">{projectDetail.firmas?.aprobado?.fecha || 'Pendiente de resolución final'}</span>
                         </div>
                     </div>
-                </div>
-            </main>
-        </div>
+                </SurfaceCard>
+            </div>
+        </PageContainer>
     );
 };
 

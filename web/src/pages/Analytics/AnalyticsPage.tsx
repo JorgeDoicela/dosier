@@ -9,6 +9,8 @@ import { SkeletonDashboard } from './components/SkeletonDashboard';
 import { AnalyticsHeader } from './components/AnalyticsHeader';
 import { AnalyticsFilters } from './components/AnalyticsFilters';
 import { AnalyticsOverviewTab } from './components/AnalyticsOverviewTab';
+import { PageContainer } from '../../components/Common/PageContainer';
+import { SurfaceCard } from '../../components/Common/SurfaceCard';
 
 export const AnalyticsPage: React.FC = () => {
     const {
@@ -33,9 +35,9 @@ export const AnalyticsPage: React.FC = () => {
 
     if (loading) {
         return (
-            <main className="flex-1 bg-[#f8fafc] dark:bg-[#0b0d11] p-6 md:p-8 overflow-y-auto space-y-6">
+            <PageContainer>
                 <SkeletonDashboard />
-            </main>
+            </PageContainer>
         );
     }
 
@@ -47,7 +49,7 @@ export const AnalyticsPage: React.FC = () => {
     } = processed;
 
     return (
-        <main className="flex-1 bg-[#f8fafc] dark:bg-[#0b0d11] p-6 md:p-8 overflow-y-auto space-y-6">
+        <PageContainer>
             {/* Cabecera Principal */}
             <AnalyticsHeader />
 
@@ -66,7 +68,7 @@ export const AnalyticsPage: React.FC = () => {
 
             {/* Contenido Ejecutivo */}
             {filteredProjects.length === 0 && !stats ? (
-                <div className="rounded-xl border border-dashed border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-16 text-center space-y-3">
+                <SurfaceCard variant="dashed" className="p-16 text-center space-y-3">
                     <FolderOpen size={36} className="text-zinc-400 mx-auto" />
                     <div className="space-y-1">
                         <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
@@ -82,7 +84,7 @@ export const AnalyticsPage: React.FC = () => {
                     >
                         Restablecer filtros
                     </button>
-                </div>
+                </SurfaceCard>
             ) : (
                 <AnalyticsOverviewTab
                     filteredProjects={filteredProjects}
@@ -96,7 +98,7 @@ export const AnalyticsPage: React.FC = () => {
                     onSelectCarrera={(c) => setCarrera(c)}
                 />
             )}
-        </main>
+        </PageContainer>
     );
 };
 

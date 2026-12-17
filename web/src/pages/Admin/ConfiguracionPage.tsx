@@ -26,15 +26,12 @@ const ConfiguracionPage: React.FC<ConfiguracionPageProps> = ({ embedded = false 
     } | null>(null);
 
     return (
-        <main className={`flex-1 ${embedded ? '' : 'bg-[#f8fafc] dark:bg-[#0b0d11] p-6 md:p-8 overflow-y-auto'}`}>
-            <header className={`flex flex-col lg:flex-row ${embedded ? 'justify-end mb-6' : 'justify-between mb-10 lg:mb-16'} items-start lg:items-end animate-fade-up gap-8 lg:gap-0`}>
+        <main className={`flex-1 ${embedded ? '' : 'bg-[#f8fafc] dark:bg-[#0b0d11] overflow-y-auto'}`}>
+            <div className={embedded ? '' : 'max-w-[1560px] mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 md:py-8'}>
+            <header className={`flex flex-col lg:flex-row ${embedded ? 'justify-end mb-6' : 'justify-between mb-8'} items-start lg:items-end animate-fade-up gap-6 lg:gap-0`}>
                 {!embedded && (
-                    <div className="space-y-2">
-                        <div className="section-label text-text-main">
-                            <Settings2 size={10} className="text-text-main animate-spin-slow" />
-                            <span>Catálogos Institucionales</span>
-                        </div>
-                        <h1 className="text-2xl md:text-3xl font-bold text-text-main tracking-tight uppercase">
+                    <div className="space-y-1.5">
+                        <h1 className="page-header-title">
                             Configuración del Sistema
                         </h1>
                         <p className="text-xs text-text-dim max-w-md leading-relaxed">
@@ -111,6 +108,7 @@ const ConfiguracionPage: React.FC<ConfiguracionPageProps> = ({ embedded = false 
                 setDetailItem={setDetailItem} 
                 hook={hook} 
             />
+            </div>
         </main>
     );
 };

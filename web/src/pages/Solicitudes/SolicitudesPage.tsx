@@ -4,6 +4,8 @@ import { useAuth } from '../../api/AuthContext';
 import { solicitudesService } from '../../services/solicitudesService';
 import { SolicitudesHeader } from './components/SolicitudesHeader';
 import { SolicitudBentoCard } from './components/SolicitudBentoCard';
+import { PageContainer } from '../../components/Common/PageContainer';
+import { SurfaceCard } from '../../components/Common/SurfaceCard';
 import type { SolicitudTramiteItem } from './types';
 
 export const SolicitudesPage: React.FC = () => {
@@ -27,17 +29,17 @@ export const SolicitudesPage: React.FC = () => {
     };
 
     return (
-        <div className="p-6 md:p-8 space-y-6 max-w-7xl mx-auto">
+        <PageContainer>
             {/* Cabecera institucional */}
             <SolicitudesHeader />
 
             {/* Catálogo de Canales y Trámites Curriculares */}
             {tramitesDisponibles.length === 0 ? (
-                <div className="p-12 text-center border border-slate-200/90 dark:border-zinc-800 rounded-xl bg-white dark:bg-zinc-950">
+                <SurfaceCard variant="dashed" className="p-12 text-center">
                     <p className="text-xs text-slate-500 dark:text-zinc-400">
                         No se encontraron canales de tramitación disponibles para su perfil curricular.
                     </p>
-                </div>
+                </SurfaceCard>
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                     {tramitesDisponibles.map(tramite => (
@@ -49,7 +51,7 @@ export const SolicitudesPage: React.FC = () => {
                     ))}
                 </div>
             )}
-        </div>
+        </PageContainer>
     );
 };
 

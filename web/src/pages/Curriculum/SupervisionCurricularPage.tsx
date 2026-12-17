@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../../components/Common/PageHeader';
+import { PageContainer } from '../../components/Common/PageContainer';
 import { PeaSupervisionTray } from './components/PeaSupervisionTray';
 import { MultiDocumentSupervisionTray } from './components/MultiDocumentSupervisionTray';
 import { ScopeDocumentsPanel } from './components/ScopeDocumentsPanel';
@@ -53,10 +54,11 @@ export const SupervisionCurricularPage: React.FC = () => {
     };
 
     return (
-        <main className="flex-1 bg-[#f8fafc] dark:bg-[#0b0d11] p-6 md:p-8 overflow-y-auto space-y-6">
+        <PageContainer>
             <PageHeader
                 title="Supervisión y Portafolio Curricular"
                 description="Supervisión de Programas de Estudio de la Asignatura (PEA), instrumentos del portafolio docente e informes de gestión de carrera."
+                className="mb-0"
             />
 
             <div className="border-b border-slate-200 dark:border-zinc-800">
@@ -107,7 +109,7 @@ export const SupervisionCurricularPage: React.FC = () => {
                     title="Documentos de Gestión de Carrera"
                 />
             )}
-        </main>
+        </PageContainer>
     );
 };
 

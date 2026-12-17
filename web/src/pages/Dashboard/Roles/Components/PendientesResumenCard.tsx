@@ -1,6 +1,7 @@
 import React from 'react';
 import type { PeaBandejaItemDto } from '../../../../services/peaService';
 import { normalizePeaStatus } from '../../../Curriculum/utils/peaStatusWorkflow';
+import { SurfaceCard } from '../../../../components/Common/SurfaceCard';
 
 interface PendientesResumenCardProps {
     revisionScopeLabel: string;
@@ -70,7 +71,7 @@ export const PendientesResumenCard: React.FC<PendientesResumenCardProps> = ({
     }, [misPendientes]);
 
     return (
-        <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 shadow-xs space-y-3">
+        <SurfaceCard padding="lg" className="space-y-3">
             <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-slate-100 dark:border-zinc-800">
                 <h2 className="text-sm font-bold text-slate-900 dark:text-zinc-100">
                     Pendientes
@@ -206,6 +207,6 @@ export const PendientesResumenCard: React.FC<PendientesResumenCardProps> = ({
                     )}
                 </div>
             )}
-        </div>
+        </SurfaceCard>
     );
 };
