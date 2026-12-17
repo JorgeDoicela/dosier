@@ -213,4 +213,60 @@ public class DocumentWorkflowServiceTests
 
         Assert.True(await sut.HasCompletedAllRequiredSignaturesAsync(inst.Uuid));
     }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "MultiDocumentWorkflow")]
+    public async Task ColaboradoresMultiDocumento_ListaInvitacionesYPermiteRetirarSoloAlPropietario()
+    {
+        await using var db = CreateContext(nameof(ColaboradoresMultiDocumento_ListaInvitacionesYPermiteRetirarSoloAlPropietario));
+
+        db.DocumentTemplates.Add(DocumentTemplate.Create(
+            code: "PLAN_ANALITICO",
+            name: "Plan Analítico 2026",
+            htmlContent: "<html></html>",
+            category: DocumentCategory.PeaCurricular
+        ));
+
+        var inst = DocumentInstance.Create(
+            templateCode: "PLAN_ANALITICO",
+            templateVersion: 1,
+            entityUuid: "exp-55",
+            createdBy: "10",
+            title: "Plan Analítico Matemáticas",
+            idCarrera: 3,
+            idDocentePropietario: "PROF-10",
+            idExpediente: 55
+        );
+        db.DocumentInstances.Add(inst);
+        await db.SaveChangesAsync();
+
+        var sut = CreateSut(db);
+
+        var invited = await sut.InviteColaboradorAsync(
+            inst.Uuid,
+            new InviteColaboradorRequest("PROF-77", "COAUTOR"),
+            idUsuario: 10,
+            idSigafi: "PROF-10",
+            roles: new[] { "dosier_docente" });
+        Assert.NotNull(invited);
+
+        var pendientes = await sut.GetMisInvitacionesColaboracionAsync("PROF-77");
+        Assert.Single(pendientes);
+        Assert.Equal("PLAN_ANALITICO", pendientes[0].TemplateCode);
+        Assert.Equal(55, pendientes[0].IdExpediente);
+
+        // Un tercero no puede retirar al colaborador
+        var removedByThird = await sut.RemoveColaboradorAsync(
+            inst.Uuid, invited!.IdColaborador, idUsuario: 88, idSigafi: "PROF-88", roles: new[] { "dosier_docente" });
+        Assert.False(removedByThird);
+
+        // El propietario sí puede retirarlo
+        var removedByOwner = await sut.RemoveColaboradorAsync(
+            inst.Uuid, invited.IdColaborador, idUsuario: 10, idSigafi: "PROF-10", roles: new[] { "dosier_docente" });
+        Assert.True(removedByOwner);
+
+        var pendientesDespues = await sut.GetMisInvitacionesColaboracionAsync("PROF-77");
+        Assert.Empty(pendientesDespues);
+    }
 }

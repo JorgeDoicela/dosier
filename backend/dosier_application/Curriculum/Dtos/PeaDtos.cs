@@ -201,6 +201,7 @@ namespace dosier_application.Curriculum.Dtos
         public int IdPea { get; set; }
         public string Uuid { get; set; } = string.Empty;
         public int? IdAsignacion { get; set; }
+        public int? IdExpediente { get; set; }
         public int IdCarrera { get; set; }
         public string NombreCarrera { get; set; } = string.Empty;
         public int IdAsignatura { get; set; }

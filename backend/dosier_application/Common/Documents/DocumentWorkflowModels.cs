@@ -161,6 +161,28 @@ public sealed record RespondColaboracionRequest(
     bool Aceptar
 );
 
+public sealed record DocumentColaboracionInvitacionDto(
+    int IdColaborador,
+    string InstanceUuid,
+    string TemplateCode,
+    string TemplateName,
+    string? Title,
+    int? IdExpediente,
+    string? NombreAsignatura,
+    string? NombreCarrera,
+    string? IdPeriodo,
+    string? NombrePropietario,
+    string RolColaboracion,
+    string EstadoInvitacion,
+    DateTime FechaInvitacion
+);
+
+public sealed record DocenteDirectorioItemDto(
+    string IdSigafi,
+    string NombreCompleto,
+    string? Correo
+);
+
 public enum DocumentAccessRole
 {
     SinAcceso = 0,

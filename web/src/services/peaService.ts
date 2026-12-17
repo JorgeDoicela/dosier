@@ -286,6 +286,7 @@ export interface PeaBandejaItemDto {
     id_pea: number;
     uuid: string;
     id_asignacion?: number;
+    id_expediente?: number | null;
     id_carrera: number;
     nombre_carrera: string;
     id_asignatura: number;

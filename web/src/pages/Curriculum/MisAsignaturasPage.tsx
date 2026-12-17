@@ -24,7 +24,12 @@ import type {
 import { crearPeaDesdeAsignacion, getPeasOtrosDocentes, solicitarColaboracion, cancelarSolicitudColaboracion } from '../../services/peaService';
 import type { PeaBandejaItemDto } from '../../services/peaService';
 import { configuracionService } from '../../services/configuracionService';
-import { documentPortfolioService } from '../../services/documentPortfolioService';
+import {
+    documentPortfolioService,
+    type DocumentColaboracionInvitacion
+} from '../../services/documentPortfolioService';
+import { buildWorkspacePath } from '../../core/documents/templateUrl';
+import { cleanTemplateTitle } from './Expediente/expedienteUtils';
 import { SolicitarColaboracionModal } from './components/SolicitarColaboracionModal';
 import { CancelarColaboracionModal } from './components/CancelarColaboracionModal';
 import {
@@ -126,6 +131,8 @@ export const MisAsignaturasPage: React.FC = () => {
 
     const [materias, setMaterias] = useState<DocenteAsignaturaDto[]>([]);
     const [otrosPeas, setOtrosPeas] = useState<PeaBandejaItemDto[]>([]);
+    const [invitacionesDoc, setInvitacionesDoc] = useState<DocumentColaboracionInvitacion[]>([]);
+    const [respondingInvId, setRespondingInvId] = useState<number | null>(null);
     const [periodos, setPeriodos] = useState<PeriodoAcademicoDto[]>([]);
     const [selectedPeriodo, setSelectedPeriodo] = useState<string>('');
     const [loading, setLoading] = useState(true);
@@ -186,12 +193,14 @@ export const MisAsignaturasPage: React.FC = () => {
         if (!periodoId) return;
         if (!silent) setRefreshing(true);
         try {
-            const [misMaterias, otros] = await Promise.all([
+            const [misMaterias, otros, invs] = await Promise.all([
                 getMisMaterias(periodoId).catch(() => []),
-                getPeasOtrosDocentes({ idPeriodo: periodoId }).catch(() => [])
+                getPeasOtrosDocentes({ idPeriodo: periodoId }).catch(() => []),
+                documentPortfolioService.getMisInvitacionesColaboracion().catch(() => [])
             ]);
             setMaterias(misMaterias);
             setOtrosPeas(otros);
+            setInvitacionesDoc(invs);
             setError(null);
         } catch (err: unknown) {
             console.error('[DOSIER] Error al actualizar materias:', err);
@@ -216,12 +225,14 @@ export const MisAsignaturasPage: React.FC = () => {
             setSelectedPeriodo(initialPeriod);
 
             if (initialPeriod) {
-                const [misMaterias, otros] = await Promise.all([
+                const [misMaterias, otros, invs] = await Promise.all([
                     getMisMaterias(initialPeriod).catch(() => []),
-                    getPeasOtrosDocentes({ idPeriodo: initialPeriod }).catch(() => [])
+                    getPeasOtrosDocentes({ idPeriodo: initialPeriod }).catch(() => []),
+                    documentPortfolioService.getMisInvitacionesColaboracion().catch(() => [])
                 ]);
                 setMaterias(misMaterias);
                 setOtrosPeas(otros);
+                setInvitacionesDoc(invs);
             }
         } catch (err: unknown) {
             console.error('[DOSIER] Error al cargar períodos y materias:', err);
@@ -394,7 +405,45 @@ export const MisAsignaturasPage: React.FC = () => {
         }
     };
 
+    const handleResponderInvitacionDoc = async (inv: DocumentColaboracionInvitacion, aceptar: boolean) => {
+        if (respondingInvId !== null) return;
+        setRespondingInvId(inv.id_colaborador);
+        try {
+            await documentPortfolioService.respondColaboracion(inv.instance_uuid, aceptar);
+            setInvitacionesDoc(prev => prev.filter(i => i.id_colaborador !== inv.id_colaborador));
+            addToast(
+                aceptar ? 'Colaboración aceptada' : 'Invitación rechazada',
+                aceptar
+                    ? `Ahora puedes colaborar en "${cleanTemplateTitle(inv.template_name)}".`
+                    : `Se rechazó la invitación para "${cleanTemplateTitle(inv.template_name)}".`,
+                aceptar ? 'success' : 'info'
+            );
+            if (aceptar) {
+                if (inv.id_expediente) {
+                    navigate(`/documentacion/expediente/${inv.id_expediente}`);
+                } else {
+                    navigate(buildWorkspacePath(inv.template_code, inv.instance_uuid, '', '/documentacion/mis-proyectos'));
+                }
+            }
+        } catch {
+            addToast('Error', 'No se pudo procesar la respuesta a la invitación.', 'error');
+        } finally {
+            setRespondingInvId(null);
+        }
+    };
+
     const handleColaborarPea = async (pea: PeaBandejaItemDto) => {
+        // Priorizar el Expediente multi-documento de la asignatura (PEA, Plan Analítico, Proyecto, Tutorías, Acompañamiento)
+        if (pea.id_expediente) {
+            recordRecentSubjectOpen({
+                id_asignacion: pea.id_asignacion || pea.id_pea,
+                uuid_pea: pea.uuid,
+                id_pea: pea.id_pea
+            });
+            navigate(`/documentacion/expediente/${pea.id_expediente}`);
+            return;
+        }
+
         if (pea.id_pea && pea.id_pea > 0 && pea.uuid) {
             recordRecentSubjectOpen({
                 id_asignacion: pea.id_asignacion || pea.id_pea,
@@ -872,6 +921,12 @@ export const MisAsignaturasPage: React.FC = () => {
                         }`}>
                             {otrosPeas.length}
                         </span>
+                        {invitacionesDoc.length > 0 && (
+                            <span
+                                className="w-1.5 h-1.5 rounded-full bg-[#0070f3]"
+                                title={`${invitacionesDoc.length} invitación(es) pendiente(s)`}
+                            />
+                        )}
                     </button>
                 </nav>
             </div>
@@ -1135,8 +1190,65 @@ export const MisAsignaturasPage: React.FC = () => {
                     />
                 )
             ) : (
-                /* Vista de Colaboración con Otros Docentes */
-                loadingOtros ? (
+                /* Vista de Colaboración con Otros Docentes (Multi-Documento / Expediente) */
+                <div className="space-y-6">
+                {invitacionesDoc.length > 0 && (
+                    <section aria-label="Invitaciones de colaboración recibidas" className="space-y-2.5">
+                        <div className="flex items-center justify-between">
+                            <h2 className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                                Invitaciones recibidas por documento
+                            </h2>
+                            <span className="text-xs font-mono text-[#0070f3] dark:text-blue-400 tabular-nums">
+                                {invitacionesDoc.length} pendiente{invitacionesDoc.length === 1 ? '' : 's'}
+                            </span>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 divide-y divide-slate-100 dark:divide-zinc-800 overflow-hidden">
+                            {invitacionesDoc.map((inv) => {
+                                const isBusy = respondingInvId === inv.id_colaborador;
+                                return (
+                                    <div
+                                        key={inv.id_colaborador}
+                                        className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                                    >
+                                        <div className="min-w-0 space-y-0.5">
+                                            <div className="flex items-center gap-2">
+                                                <span className="w-2 h-2 rounded-full bg-[#0070f3] shrink-0" />
+                                                <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100 truncate">
+                                                    {cleanTemplateTitle(inv.template_name)}
+                                                </span>
+                                            </div>
+                                            <div className="text-xs text-slate-500 dark:text-zinc-400 pl-4 truncate">
+                                                {[inv.nombre_asignatura, inv.nombre_carrera, inv.nombre_propietario ? `Titular: ${inv.nombre_propietario}` : null]
+                                                    .filter(Boolean)
+                                                    .join(' · ')}
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-2 shrink-0 pl-4 sm:pl-0">
+                                            <button
+                                                type="button"
+                                                disabled={isBusy}
+                                                onClick={() => handleResponderInvitacionDoc(inv, false)}
+                                                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer disabled:opacity-40"
+                                            >
+                                                Rechazar
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={isBusy}
+                                                onClick={() => handleResponderInvitacionDoc(inv, true)}
+                                                className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] hover:bg-[#005bb5] text-white transition-colors cursor-pointer disabled:opacity-40"
+                                            >
+                                                {isBusy ? 'Procesando...' : 'Aceptar'}
+                                            </button>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </section>
+                )}
+
+                {loadingOtros ? (
                     <div className="py-20 flex flex-col items-center justify-center text-zinc-400 space-y-3">
                         <Loader2 className="w-8 h-8 animate-spin text-zinc-500" />
                         <p className="text-sm">Consultando instrumentos de otros docentes...</p>
@@ -1246,9 +1358,11 @@ export const MisAsignaturasPage: React.FC = () => {
                                                         <span>
                                                             {isCreating
                                                                 ? 'Inicializando...'
-                                                                : tienePea
-                                                                    ? (pea.estado === 'Aprobado' ? 'Ver documento' : 'Colaborar')
-                                                                    : 'Iniciar y Colaborar'}
+                                                                : pea.id_expediente
+                                                                    ? 'Abrir expediente'
+                                                                    : tienePea
+                                                                        ? (pea.estado === 'Aprobado' ? 'Ver documento' : 'Colaborar')
+                                                                        : 'Iniciar y Colaborar'}
                                                         </span>
                                                     </button>
                                                 ) : estadoColab === 'Pendiente' ? (
@@ -1295,7 +1409,8 @@ export const MisAsignaturasPage: React.FC = () => {
                             </div>
                         )}
                     />
-                )
+                )}
+                </div>
             )}
             </>
             )}

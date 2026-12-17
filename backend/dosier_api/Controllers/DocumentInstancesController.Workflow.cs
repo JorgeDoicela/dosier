@@ -169,4 +169,40 @@ public partial class DocumentInstancesController
         if (!ok) return NotFound(new { message = "Invitación de colaboración no encontrada." });
         return Ok(new { message = request.Aceptar ? "Colaboración aceptada." : "Colaboración rechazada." });
     }
+
+    [HttpDelete("{uuid}/colaboradores/{idColaborador:int}")]
+    [Authorize]
+    public async Task<IActionResult> RemoveColaborador(string uuid, int idColaborador, CancellationToken ct)
+    {
+        var workflow = HttpContext.RequestServices.GetRequiredService<IDocumentWorkflowService>();
+        var (idUsuario, idSigafi, roles) = await ResolveCallerAsync(ct);
+        if (!idUsuario.HasValue) return Unauthorized();
+
+        var ok = await workflow.RemoveColaboradorAsync(uuid, idColaborador, idUsuario.Value, idSigafi, roles, ct);
+        if (!ok) return Forbid();
+        return Ok(new { message = "Colaborador retirado correctamente." });
+    }
+
+    [HttpGet("colaboradores/mis-invitaciones")]
+    [Authorize]
+    public async Task<IActionResult> GetMisInvitacionesColaboracion(CancellationToken ct)
+    {
+        var workflow = HttpContext.RequestServices.GetRequiredService<IDocumentWorkflowService>();
+        var (_, idSigafi, _) = await ResolveCallerAsync(ct);
+        if (string.IsNullOrWhiteSpace(idSigafi)) return Ok(Array.Empty<DocumentColaboracionInvitacionDto>());
+
+        var items = await workflow.GetMisInvitacionesColaboracionAsync(idSigafi, ct);
+        return Ok(items);
+    }
+
+    [HttpGet("colaboradores/directorio")]
+    [Authorize]
+    public async Task<IActionResult> GetDocentesDirectorio([FromQuery] string? q = null, CancellationToken ct = default)
+    {
+        var workflow = HttpContext.RequestServices.GetRequiredService<IDocumentWorkflowService>();
+        var (_, idSigafi, _) = await ResolveCallerAsync(ct);
+
+        var items = await workflow.GetDocentesDirectorioAsync(q, idSigafi, ct);
+        return Ok(items);
+    }
 }

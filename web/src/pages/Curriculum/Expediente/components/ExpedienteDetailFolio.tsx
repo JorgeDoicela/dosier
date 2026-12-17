@@ -21,6 +21,7 @@ interface ExpedienteDetailFolioProps {
     syncingUuid: string | null;
     onCreateDocument: (tpl: TemplateCatalogItem) => void;
     onOpenInstance: (doc: PortfolioDocumentSummary) => void;
+    onManageColaboradores?: (doc: PortfolioDocumentSummary, displayTitle: string) => void;
     onSyncFromParent: (doc: PortfolioDocumentSummary) => void;
     onSelectStep: (nextIndex: number) => void;
 }
@@ -35,6 +36,7 @@ export const ExpedienteDetailFolio: React.FC<ExpedienteDetailFolioProps> = ({
     syncingUuid,
     onCreateDocument,
     onOpenInstance,
+    onManageColaboradores,
     onSyncFromParent,
     onSelectStep,
 }) => {
@@ -67,19 +69,30 @@ export const ExpedienteDetailFolio: React.FC<ExpedienteDetailFolioProps> = ({
             const isApproved = stateLower === 'aprobado' || stateLower === 'publicado';
 
             return (
-                <button
-                    type="button"
-                    onClick={() => onOpenInstance(singleInst)}
-                    className={
-                        isObserved
-                            ? 'px-4 py-2 text-xs font-semibold rounded-lg bg-amber-600 hover:bg-amber-700 text-white transition-colors shadow-xs cursor-pointer shrink-0'
-                            : isApproved
-                                ? 'px-4 py-2 text-xs font-medium rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0'
-                                : 'px-4 py-2 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-[#005bb5] active:bg-[#004ca3] transition-colors shadow-xs cursor-pointer shrink-0'
-                    }
-                >
-                    {isObserved ? 'Corregir' : isApproved ? 'Ver documento' : 'Continuar'}
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                    {onManageColaboradores && (
+                        <button
+                            type="button"
+                            onClick={() => onManageColaboradores(singleInst, displayTitle)}
+                            className="px-3.5 py-2 text-xs font-medium rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                        >
+                            Colaboradores
+                        </button>
+                    )}
+                    <button
+                        type="button"
+                        onClick={() => onOpenInstance(singleInst)}
+                        className={
+                            isObserved
+                                ? 'px-4 py-2 text-xs font-semibold rounded-lg bg-amber-600 hover:bg-amber-700 text-white transition-colors shadow-xs cursor-pointer shrink-0'
+                                : isApproved
+                                    ? 'px-4 py-2 text-xs font-medium rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0'
+                                    : 'px-4 py-2 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-[#005bb5] active:bg-[#004ca3] transition-colors shadow-xs cursor-pointer shrink-0'
+                        }
+                    >
+                        {isObserved ? 'Corregir' : isApproved ? 'Ver documento' : 'Continuar'}
+                    </button>
+                </div>
             );
         }
 
@@ -210,6 +223,20 @@ export const ExpedienteDetailFolio: React.FC<ExpedienteDetailFolioProps> = ({
                                                     className="text-xs font-medium text-amber-700 dark:text-amber-400 underline cursor-pointer disabled:opacity-50"
                                                 >
                                                     {syncingUuid === inst.uuid ? 'Sincronizando...' : 'Sincronizar'}
+                                                </button>
+                                            )}
+                                            {onManageColaboradores && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        onManageColaboradores(
+                                                            inst,
+                                                            inst.title || `${displayTitle} #${inst.sequence_number}`
+                                                        )
+                                                    }
+                                                    className="px-3 py-1.5 text-xs font-medium rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                                                >
+                                                    Colaboradores
                                                 </button>
                                             )}
                                             <button

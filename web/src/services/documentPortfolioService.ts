@@ -133,6 +133,28 @@ export interface DocumentColaborador {
     fecha_respuesta?: string | null;
 }
 
+export interface DocumentColaboracionInvitacion {
+    id_colaborador: number;
+    instance_uuid: string;
+    template_code: string;
+    template_name: string;
+    title?: string | null;
+    id_expediente?: number | null;
+    nombre_asignatura?: string | null;
+    nombre_carrera?: string | null;
+    id_periodo?: string | null;
+    nombre_propietario?: string | null;
+    rol_colaboracion: string;
+    estado_invitacion: string;
+    fecha_invitacion: string;
+}
+
+export interface DocenteDirectorioItem {
+    id_sigafi: string;
+    nombre_completo: string;
+    correo?: string | null;
+}
+
 export interface PortfolioTrayItem {
     uuid: string;
     template_code: string;
@@ -254,6 +276,22 @@ export const documentPortfolioService = {
 
     async respondColaboracion(uuid: string, aceptar: boolean): Promise<void> {
         await api.patch(`/documents/instances/${uuid}/colaboradores/responder`, { aceptar });
+    },
+
+    async removeColaborador(uuid: string, idColaborador: number): Promise<void> {
+        await api.delete(`/documents/instances/${uuid}/colaboradores/${idColaborador}`);
+    },
+
+    async getMisInvitacionesColaboracion(): Promise<DocumentColaboracionInvitacion[]> {
+        const res = await api.get('/documents/instances/colaboradores/mis-invitaciones');
+        return Array.isArray(res.data) ? res.data : [];
+    },
+
+    async getDocentesDirectorio(query?: string): Promise<DocenteDirectorioItem[]> {
+        const res = await api.get('/documents/instances/colaboradores/directorio', {
+            params: query?.trim() ? { q: query.trim() } : undefined,
+        });
+        return Array.isArray(res.data) ? res.data : [];
     },
 
     async getPortfolioTray(params?: {

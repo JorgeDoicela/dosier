@@ -3269,7 +3269,39 @@ namespace dosier_infrastructure.Curriculum
                 .GroupBy(p => $"{p.IdAsignatura}_{p.IdDocenteElaborador}")
                 .ToDictionary(g => g.Key, g => g.OrderByDescending(p => p.Version).First());
 
-            // 5. La colaboración vive directamente en doc_pea (columnas idDocenteColaborador / colaboradoresJson)
+            // 5. Resolver expedientes curriculares del período y colaboraciones multi-documento en doc_documento_colaboradores
+            var expedientesPeriodo = await _context.DocExpedientesCurriculares.AsNoTracking()
+                .Where(e => e.IdPeriodo == targetPeriodo)
+                .ToListAsync(cancellationToken);
+
+            var expPorAsignacion = expedientesPeriodo
+                .Where(e => e.IdAsignacion.HasValue)
+                .GroupBy(e => e.IdAsignacion!.Value)
+                .ToDictionary(g => g.Key, g => g.First().IdExpediente);
+
+            var expPorCarreraMateria = expedientesPeriodo
+                .GroupBy(e => $"{e.IdCarrera}_{e.IdAsignatura}")
+                .ToDictionary(g => g.Key, g => g.First().IdExpediente);
+
+            // Colaboraciones multi-documento del docente actual sobre instancias de estos expedientes
+            var misColabsMultiDoc = !string.IsNullOrWhiteSpace(idSigafi)
+                ? await _context.DocDocumentoColaboradores.AsNoTracking()
+                    .Where(c => c.IdSigafiDocente == idSigafi && (c.EstadoInvitacion == "Aceptado" || c.EstadoInvitacion == "Pendiente"))
+                    .Join(
+                        _context.DocumentInstances.AsNoTracking().Where(i => i.IdExpediente.HasValue),
+                        c => c.InstanceUuid,
+                        i => i.Uuid,
+                        (c, i) => new { IdExpediente = i.IdExpediente!.Value, c.EstadoInvitacion, c.InstanceUuid }
+                    )
+                    .ToListAsync(cancellationToken)
+                : new();
+
+            var colabMultiPorExpediente = misColabsMultiDoc
+                .GroupBy(x => x.IdExpediente)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.Any(x => x.EstadoInvitacion == "Aceptado") ? "Aprobada" : "Pendiente"
+                );
 
             var resultado = new List<PeaBandejaItemDto>();
 
@@ -3291,6 +3323,21 @@ namespace dosier_infrastructure.Curriculum
 
 
 
+                // Resolver expediente curricular multi-documento (si existe)
+                int? idExpedienteResuelto = null;
+                if (expPorAsignacion.TryGetValue(asig.IdAsignacion, out var expByAsig))
+                {
+                    idExpedienteResuelto = expByAsig;
+                }
+                else if (expPorCarreraMateria.TryGetValue($"{carrera.IdCarrera}_{asignatura.IdAsignatura}", out var expByMat))
+                {
+                    idExpedienteResuelto = expByMat;
+                }
+
+                string? estadoColabMulti = (idExpedienteResuelto.HasValue && colabMultiPorExpediente.TryGetValue(idExpedienteResuelto.Value, out var stMulti))
+                    ? stMulti
+                    : null;
+
                 // Buscar si existe un PEA para esta asignación institucional
                 DocPea? pea = null;
                 if (peasPorAsignacion.TryGetValue(asig.IdAsignacion, out var pAsig))
@@ -3304,11 +3351,17 @@ namespace dosier_infrastructure.Curriculum
 
                 if (pea != null)
                 {
+                    var estadoColabPea = pea.IdDocenteColaborador == idSigafi ? pea.EstadoColaboracion : null;
+                    var estadoColabFinal = estadoColabMulti == "Aprobada" || estadoColabPea == "Aprobada"
+                        ? "Aprobada"
+                        : (estadoColabPea ?? estadoColabMulti);
+
                     resultado.Add(new PeaBandejaItemDto
                     {
                         IdPea = pea.IdPea,
                         Uuid = pea.Uuid,
                         IdAsignacion = asig.IdAsignacion,
+                        IdExpediente = pea.IdExpediente ?? idExpedienteResuelto,
                         IdCarrera = carrera.IdCarrera,
                         NombreCarrera = carrera.Nombre ?? "Carrera ISTPET",
                         IdAsignatura = asignatura.IdAsignatura,
@@ -3328,7 +3381,7 @@ namespace dosier_infrastructure.Curriculum
                         Estado = pea.Estado,
                         Version = pea.Version,
                         FechaModificacion = pea.FechaModificacion,
-                        EstadoColaboracion = pea.IdDocenteColaborador == idSigafi ? pea.EstadoColaboracion : null,
+                        EstadoColaboracion = estadoColabFinal,
                         UuidColaboracion = pea.IdDocenteColaborador == idSigafi ? pea.Uuid : null,
                         FirmaDocente = !string.IsNullOrEmpty(pea.FirmaElaboradoDocente),
                         FechaElaborado = pea.FechaElaborado,
@@ -3349,6 +3402,7 @@ namespace dosier_infrastructure.Curriculum
                         IdPea = 0,
                         Uuid = string.Empty,
                         IdAsignacion = asig.IdAsignacion,
+                        IdExpediente = idExpedienteResuelto,
                         IdCarrera = carrera.IdCarrera,
                         NombreCarrera = carrera.Nombre ?? "Carrera ISTPET",
                         IdAsignatura = asignatura.IdAsignatura,
@@ -3368,7 +3422,7 @@ namespace dosier_infrastructure.Curriculum
                         Estado = "NoIniciado",
                         Version = 1,
                         FechaModificacion = null,
-                        EstadoColaboracion = null,
+                        EstadoColaboracion = estadoColabMulti,
                         UuidColaboracion = null,
                         FirmaDocente = false,
                         FirmaCoord = false,

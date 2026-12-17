@@ -56,6 +56,8 @@ vi.mock('../../../services/documentPortfolioService', () => ({
         getTemplateCatalog: vi.fn().mockResolvedValue([
             { code: 'INF_DOCENTE', name: 'Informe Docente', scope_type: 'DOCENTE', cardinality: 'SINGLE' },
         ]),
+        getMisInvitacionesColaboracion: vi.fn().mockResolvedValue([]),
+        respondColaboracion: vi.fn().mockResolvedValue(undefined),
     },
 }));
 

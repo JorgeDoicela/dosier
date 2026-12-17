@@ -65,6 +65,23 @@ public interface IDocumentWorkflowService
         string? idSigafi,
         CancellationToken cancellationToken = default);
 
+    Task<bool> RemoveColaboradorAsync(
+        string instanceUuid,
+        int idColaborador,
+        int idUsuario,
+        string? idSigafi,
+        IReadOnlyCollection<string> roles,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<DocumentColaboracionInvitacionDto>> GetMisInvitacionesColaboracionAsync(
+        string? idSigafi,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<DocenteDirectorioItemDto>> GetDocentesDirectorioAsync(
+        string? query,
+        string? excludeIdSigafi,
+        CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Evalúa cuántas firmas obligatorias de la política de la plantilla se han completado
     /// para la instancia indicada y determina si el documento debe pasar a estado Signed/Aprobado.

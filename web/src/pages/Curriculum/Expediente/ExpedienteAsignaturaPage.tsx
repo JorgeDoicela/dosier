@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { PageContainer } from '../../../components/Common/PageContainer';
 import { SurfaceCard } from '../../../components/Common/SurfaceCard';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -16,6 +17,7 @@ import {
 } from './expedienteUtils';
 import { ExpedienteRail } from './components/ExpedienteRail';
 import { ExpedienteDetailFolio } from './components/ExpedienteDetailFolio';
+import { DocumentoColaboradoresModal } from './components/DocumentoColaboradoresModal';
 
 export const ExpedienteAsignaturaPage: React.FC = () => {
     const { idExpediente } = useParams<{ idExpediente: string }>();
@@ -27,6 +29,7 @@ export const ExpedienteAsignaturaPage: React.FC = () => {
     const [selectedCode, setSelectedCode] = useState<string>('');
     const [busyCode, setBusyCode] = useState<string | null>(null);
     const [syncingUuid, setSyncingUuid] = useState<string | null>(null);
+    const [colabTarget, setColabTarget] = useState<{ uuid: string; title: string } | null>(null);
 
     const parsedId = Number(idExpediente);
 
@@ -212,10 +215,19 @@ export const ExpedienteAsignaturaPage: React.FC = () => {
 
     return (
         <PageContainer>
-            {/* Cabecera sobria y retorno */}
-            <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="space-y-1">
-                    <p className="text-xs text-slate-500 dark:text-zinc-400">
+            {/* Cabecera sobria con retorno en esquina superior izquierda (estándar WorkspaceHeader) */}
+            <div className="flex items-center gap-3">
+                <button
+                    type="button"
+                    onClick={() => navigate('/documentacion/mis-proyectos')}
+                    aria-label="Volver a Portafolio Docente"
+                    title="Volver a Portafolio Docente"
+                    className="p-2 rounded-lg text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
+                >
+                    <ArrowLeft size={18} />
+                </button>
+                <div className="space-y-0.5 min-w-0">
+                    <p className="text-xs text-slate-500 dark:text-zinc-400 truncate">
                         {[
                             portfolio.nombre_carrera || 'Carrera institucional',
                             `Período ${portfolio.id_periodo || 'Activo'}`,
@@ -228,14 +240,6 @@ export const ExpedienteAsignaturaPage: React.FC = () => {
                         {portfolio.nombre_asignatura || `Asignatura #${portfolio.id_asignatura}`}
                     </h1>
                 </div>
-
-                <button
-                    type="button"
-                    onClick={() => navigate('/documentacion/mis-proyectos')}
-                    className="px-3.5 py-1.5 text-xs font-medium rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                >
-                    Volver a Portafolio Docente
-                </button>
             </div>
 
             {/* Folio Unificado con Riel Conectado */}
@@ -296,6 +300,7 @@ export const ExpedienteAsignaturaPage: React.FC = () => {
                             syncingUuid={syncingUuid}
                             onCreateDocument={handleCreateDocument}
                             onOpenInstance={openInstance}
+                            onManageColaboradores={(doc, title) => setColabTarget({ uuid: doc.uuid, title })}
                             onSyncFromParent={handleSyncFromParent}
                             onSelectStep={(nextIdx) => {
                                 const target = orderedTemplates[nextIdx];
@@ -305,6 +310,14 @@ export const ExpedienteAsignaturaPage: React.FC = () => {
                     </div>
                 )}
             </SurfaceCard>
+
+            <DocumentoColaboradoresModal
+                isOpen={colabTarget !== null}
+                onClose={() => setColabTarget(null)}
+                instanceUuid={colabTarget?.uuid ?? null}
+                documentTitle={colabTarget?.title ?? ''}
+                asignaturaNombre={portfolio.nombre_asignatura}
+            />
         </PageContainer>
     );
 };
