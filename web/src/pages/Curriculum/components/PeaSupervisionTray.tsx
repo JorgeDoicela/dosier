@@ -32,6 +32,13 @@ import {
     recordRecentSubjectOpen,
     sortSubjectsByRecentOpen
 } from '../../../utils/recentSubjectStorage';
+import {
+    extractSemesterOptions,
+    groupItemsBySemester,
+    matchesSemesterFilter,
+    normalizeSemesterInfo
+} from '../utils/semesterGrouping';
+import { SemesterSectionList } from './SemesterSectionGroup';
 
 export const PeaSupervisionTray: React.FC = () => {
     const navigate = useNavigate();
@@ -41,6 +48,8 @@ export const PeaSupervisionTray: React.FC = () => {
     const [periodos, setPeriodos] = useState<PeriodoAcademicoDto[]>([]);
     const [selectedPeriodo, setSelectedPeriodo] = useState<string>('');
     const [selectedCarrera, setSelectedCarrera] = useState<string>('todas');
+    const [selectedSemestre, setSelectedSemestre] = useState<string>('todos');
+    const [selectedModalidad, setSelectedModalidad] = useState<string>('todas');
     const [selectedEstado, setSelectedEstado] = useState<string>('todos');
     // Tab por defecto: 'por_revisar' para que las autoridades vean directamente su bandeja de trabajo operativo pendiente
     const [workflowTab, setWorkflowTab] = useState<'por_revisar' | 'en_redaccion' | 'aprobados' | 'todos'>('por_revisar');
@@ -146,6 +155,33 @@ export const PeaSupervisionTray: React.FC = () => {
     // Los Coordinadores de Carrera tienen jurisdicción exclusiva sobre su propia carrera; no requieren filtro redundante
     const puedeFiltrarCarreras = !isCoordCarrera && carrerasDisponibles.length > 1;
 
+    // Semestres disponibles ordenados cronológicamente
+    const semestresDisponibles = useMemo(
+        () => extractSemesterOptions(peas, p => ({ raw: p.semestre_nivel })),
+        [peas]
+    );
+
+    useEffect(() => {
+        if (selectedSemestre !== 'todos' && !semestresDisponibles.some(s => s.value === selectedSemestre)) {
+            setSelectedSemestre('todos');
+        }
+    }, [semestresDisponibles, selectedSemestre]);
+
+    const modalidadesDisponibles = useMemo(() => {
+        const unique = new Set<string>();
+        peas.forEach(p => {
+            const mod = formatModalidad(p.modalidad);
+            if (mod) unique.add(mod);
+        });
+        return Array.from(unique).sort();
+    }, [peas]);
+
+    useEffect(() => {
+        if (selectedModalidad !== 'todas' && !modalidadesDisponibles.includes(selectedModalidad)) {
+            setSelectedModalidad('todas');
+        }
+    }, [modalidadesDisponibles, selectedModalidad]);
+
     // Contexto de roles institucional para las reglas unificadas de dominio
     const roleContext = useMemo(() => ({
         isAdmin,
@@ -165,17 +201,23 @@ export const PeaSupervisionTray: React.FC = () => {
         };
     }, [peas, roleContext, user]);
 
-    // Filtrado en memoria por búsqueda, carrera y estado, ordenando por apertura reciente del usuario
+    // Filtrado en memoria por búsqueda, carrera, semestre y estado, ordenando por apertura reciente del usuario
     const filteredPeas = useMemo(() => {
         const list = peas.filter(p => {
             const query = search.trim().toLowerCase();
+            const semInfo = normalizeSemesterInfo(p.semestre_nivel);
             const matchSearch = !query ||
                 (p.nombre_asignatura && p.nombre_asignatura.toLowerCase().includes(query)) ||
                 (p.codigo_asignatura && p.codigo_asignatura.toLowerCase().includes(query)) ||
                 (p.nombre_docente_elaborador && p.nombre_docente_elaborador.toLowerCase().includes(query)) ||
-                (p.nombre_carrera && p.nombre_carrera.toLowerCase().includes(query));
+                (p.nombre_carrera && p.nombre_carrera.toLowerCase().includes(query)) ||
+                (p.semestre_nivel && p.semestre_nivel.toLowerCase().includes(query)) ||
+                semInfo.label.toLowerCase().includes(query);
 
             const matchCarrera = selectedCarrera === 'todas' || String(p.id_carrera) === selectedCarrera;
+            const matchSemestre = matchesSemesterFilter(selectedSemestre, p.semestre_nivel);
+            const matchModalidad = selectedModalidad === 'todas' ||
+                formatModalidad(p.modalidad).toLowerCase() === selectedModalidad.toLowerCase();
 
             let matchWorkflow = true;
             if (workflowTab === 'por_revisar') {
@@ -189,11 +231,16 @@ export const PeaSupervisionTray: React.FC = () => {
             const matchEstado = selectedEstado === 'todos' ||
                 normalizePeaStatus(p.estado) === normalizePeaStatus(selectedEstado);
 
-            return matchSearch && matchCarrera && matchWorkflow && matchEstado;
+            return matchSearch && matchCarrera && matchSemestre && matchModalidad && matchWorkflow && matchEstado;
         });
 
         return sortSubjectsByRecentOpen(list);
-    }, [peas, search, selectedCarrera, selectedEstado, workflowTab, recentsVersion, roleContext]);
+    }, [peas, search, selectedCarrera, selectedSemestre, selectedModalidad, selectedEstado, workflowTab, recentsVersion, roleContext]);
+
+    const peasPorSemestre = useMemo(
+        () => groupItemsBySemester(filteredPeas, p => ({ raw: p.semestre_nivel })),
+        [filteredPeas]
+    );
 
     const handleAbrirPea = (item: PeaBandejaItemDto | string) => {
         const uuid = typeof item === 'string' ? item : item.uuid;
@@ -265,6 +312,36 @@ export const PeaSupervisionTray: React.FC = () => {
                         </div>
                     )}
 
+                    {/* Filtro de Semestre */}
+                    {semestresDisponibles.length > 0 && (
+                        <div className="w-44 sm:w-48">
+                            <GeistSelect
+                                value={selectedSemestre}
+                                onChange={val => setSelectedSemestre(String(val))}
+                                options={[
+                                    { value: 'todos', label: 'Todos los Semestres' },
+                                    ...semestresDisponibles.map(s => ({ value: s.value, label: s.label }))
+                                ]}
+                                placeholder="Semestre..."
+                            />
+                        </div>
+                    )}
+
+                    {/* Filtro de Modalidad */}
+                    {modalidadesDisponibles.length > 1 && (
+                        <div className="w-44">
+                            <GeistSelect
+                                value={selectedModalidad}
+                                onChange={val => setSelectedModalidad(String(val))}
+                                options={[
+                                    { value: 'todas', label: 'Todas las Modalidades' },
+                                    ...modalidadesDisponibles.map(m => ({ value: m, label: m }))
+                                ]}
+                                placeholder="Modalidad..."
+                            />
+                        </div>
+                    )}
+
                     {/* Filtro de Estado Específico */}
                     <div className="w-44 sm:w-48">
                         <GeistSelect
@@ -307,11 +384,13 @@ export const PeaSupervisionTray: React.FC = () => {
                         />
                     </div>
 
-                    {(search || (puedeFiltrarCarreras && selectedCarrera !== 'todas') || selectedEstado !== 'todos') && (
+                    {(search || (puedeFiltrarCarreras && selectedCarrera !== 'todas') || selectedSemestre !== 'todos' || selectedModalidad !== 'todas' || selectedEstado !== 'todos') && (
                         <button
                             onClick={() => {
                                 setSearch('');
                                 setSelectedCarrera('todas');
+                                setSelectedSemestre('todos');
+                                setSelectedModalidad('todas');
                                 setSelectedEstado('todos');
                             }}
                             className="text-[11px] text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 underline cursor-pointer px-1"
@@ -432,191 +511,200 @@ export const PeaSupervisionTray: React.FC = () => {
                     )}
                 </div>
             ) : viewMode === 'grid' ? (
-                /* ── MODO CUADROS / TARJETAS ── */
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-4">
-                    {filteredPeas.map(pea => {
-                        const descriptor = getPeaStatusDescriptor(pea.estado, { esSupervisor: true });
-                        const esBorrador = isPeaBorrador(pea.estado);
-                        const esEnRevision = isPeaEnRevision(pea.estado);
-                        const esAutorOAdmin = puedeEditarDocumento(pea);
+                /* ── MODO CUADROS / TARJETAS AGRUPADOS POR SEMESTRE ── */
+                <SemesterSectionList
+                    groups={peasPorSemestre}
+                    className="pt-4"
+                    renderGroupContent={(groupPeas) => (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                            {groupPeas.map(pea => {
+                                const descriptor = getPeaStatusDescriptor(pea.estado, { esSupervisor: true });
 
-                        return (
-                            <div
-                                key={pea.uuid}
-                                role="button"
-                                tabIndex={0}
-                                onClick={() => handleAbrirPea(pea)}
-                                onKeyDown={e => {
-                                    if (e.key === 'Enter' || e.key === ' ') {
-                                        e.preventDefault();
-                                        handleAbrirPea(pea);
-                                    }
-                                }}
-                                className="group rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 hover:border-[#0070f3] dark:hover:border-blue-500 hover:shadow-md transition-all flex flex-col justify-between space-y-4 text-left cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0070f3] focus:ring-offset-2 dark:focus:ring-offset-zinc-950"
-                            >
-                                {/* Encabezado de la Tarjeta */}
-                                <div className="space-y-2">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <div className="text-xs text-zinc-500 dark:text-zinc-400 font-medium truncate">
-                                            <span className="truncate">{pea.nombre_carrera}</span>
+                                return (
+                                    <div
+                                        key={pea.uuid}
+                                        role="button"
+                                        tabIndex={0}
+                                        onClick={() => handleAbrirPea(pea)}
+                                        onKeyDown={e => {
+                                            if (e.key === 'Enter' || e.key === ' ') {
+                                                e.preventDefault();
+                                                handleAbrirPea(pea);
+                                            }
+                                        }}
+                                        className="group rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 hover:border-[#0070f3] dark:hover:border-blue-500 hover:shadow-md transition-all flex flex-col justify-between space-y-4 text-left cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0070f3] focus:ring-offset-2 dark:focus:ring-offset-zinc-950"
+                                    >
+                                        {/* Encabezado de la Tarjeta */}
+                                        <div className="space-y-2">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <div className="text-xs text-zinc-500 dark:text-zinc-400 font-medium truncate">
+                                                    <span className="truncate">{pea.nombre_carrera}</span>
+                                                </div>
+                                                <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${descriptor.textClass} shrink-0`}>
+                                                    <span className={`w-1.5 h-1.5 rounded-full ${descriptor.dotClass}`} />
+                                                    {descriptor.label}
+                                                </span>
+                                            </div>
+
+                                            {/* Nombre de la Asignatura */}
+                                            <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-[#0070f3] dark:group-hover:text-blue-400 transition-colors leading-snug line-clamp-2">
+                                                {pea.nombre_asignatura}
+                                            </h3>
+
+                                            {/* Docente Elaborador */}
+                                            <div className="text-xs text-zinc-600 dark:text-zinc-400 pt-0.5 truncate">
+                                                <span>{pea.nombre_docente_elaborador || 'Docente Responsable'}</span>
+                                            </div>
+
+                                            {/* Metadatos Curriculares: Nivel y Modalidad según BD */}
+                                            <div className="flex items-center justify-between gap-2 pt-0.5">
+                                                <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                                                    {pea.semestre_nivel && <span>{pea.semestre_nivel}</span>}
+                                                    {pea.semestre_nivel && <span className="text-zinc-300 dark:text-zinc-700">·</span>}
+                                                    <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                                                        {formatModalidad(pea.modalidad)}
+                                                    </span>
+                                                </div>
+                                                {pea.total_observaciones_pendientes > 0 && pea.estado === 'Observado' && (
+                                                    <span className="text-[11px] font-medium text-rose-600 dark:text-rose-400 inline-flex items-center gap-1 shrink-0">
+                                                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                                        {pea.total_observaciones_pendientes} Obs.
+                                                    </span>
+                                                )}
+                                            </div>
                                         </div>
-                                        <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${descriptor.textClass} shrink-0`}>
-                                            <span className={`w-1.5 h-1.5 rounded-full ${descriptor.dotClass}`} />
-                                            {descriptor.label}
-                                        </span>
                                     </div>
-
-                                    {/* Nombre de la Asignatura */}
-                                    <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-[#0070f3] dark:group-hover:text-blue-400 transition-colors leading-snug line-clamp-2">
-                                        {pea.nombre_asignatura}
-                                    </h3>
-
-                                    {/* Docente Elaborador */}
-                                    <div className="text-xs text-zinc-600 dark:text-zinc-400 pt-0.5 truncate">
-                                        <span>{pea.nombre_docente_elaborador || 'Docente Responsable'}</span>
-                                    </div>
-
-                                    {/* Metadatos Curriculares: Nivel y Modalidad según BD */}
-                                    <div className="flex items-center justify-between gap-2 pt-0.5">
-                                        <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-                                            {pea.semestre_nivel && <span>{pea.semestre_nivel}</span>}
-                                            {pea.semestre_nivel && <span className="text-zinc-300 dark:text-zinc-700">·</span>}
-                                            <span className="font-medium text-zinc-700 dark:text-zinc-300">
-                                                {formatModalidad(pea.modalidad)}
-                                            </span>
-                                        </div>
-                                        {pea.total_observaciones_pendientes > 0 && pea.estado === 'Observado' && (
-                                            <span className="text-[11px] font-medium text-rose-600 dark:text-rose-400 inline-flex items-center gap-1 shrink-0">
-                                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                                                {pea.total_observaciones_pendientes} Obs.
-                                            </span>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                        );
-                    })}
-                </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                />
             ) : (
-                /* ── MODO LISTA TABULAR ── */
-                <div className="space-y-2.5">
-                    {filteredPeas.map(pea => {
-                        const descriptor = getPeaStatusDescriptor(pea.estado, { esSupervisor: true });
-                        const esBorrador = isPeaBorrador(pea.estado);
-                        const esEnRevision = isPeaEnRevision(pea.estado);
-                        const esAutorOAdmin = puedeEditarDocumento(pea);
+                /* ── MODO LISTA TABULAR AGRUPADO POR SEMESTRE ── */
+                <SemesterSectionList
+                    groups={peasPorSemestre}
+                    className="pt-4"
+                    renderGroupContent={(groupPeas) => (
+                        <div className="space-y-2.5">
+                            {groupPeas.map(pea => {
+                                const descriptor = getPeaStatusDescriptor(pea.estado, { esSupervisor: true });
+                                const esBorrador = isPeaBorrador(pea.estado);
+                                const esEnRevision = isPeaEnRevision(pea.estado);
+                                const esAutorOAdmin = puedeEditarDocumento(pea);
 
-                        return (
-                            <div
-                                key={pea.uuid}
-                                role="button"
-                                tabIndex={0}
-                                onClick={() => handleAbrirPea(pea)}
-                                onKeyDown={e => {
-                                    if (e.key === 'Enter' || e.key === ' ') {
-                                        e.preventDefault();
-                                        handleAbrirPea(pea);
-                                    }
-                                }}
-                                className="group bg-white dark:bg-zinc-950 hover:bg-slate-50 dark:hover:bg-zinc-900/60 hover:border-[#0070f3] dark:hover:border-blue-500 p-4 rounded-xl border border-slate-200 dark:border-zinc-800 transition-all flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0070f3]"
-                            >
-                                {/* Bloque de Asignatura y Carrera */}
-                                <div className="space-y-1.5 flex-1 min-w-0">
-                                    <div className="flex flex-wrap items-center gap-2.5">
-                                        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 group-hover:text-[#0070f3] dark:group-hover:text-blue-400 transition-colors tracking-tight truncate">
-                                            {pea.nombre_asignatura}
-                                        </h3>
-                                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-medium rounded-md border ${descriptor.borderClass} ${descriptor.badgeBgClass} ${descriptor.textClass}`}>
-                                            <span className={`w-1.5 h-1.5 rounded-full ${descriptor.dotClass}`} />
-                                            {descriptor.label}
-                                        </span>
-                                        {pea.total_observaciones_pendientes > 0 && pea.estado === 'Observado' && (
-                                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
-                                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                                                {pea.total_observaciones_pendientes} Obs. Pendiente{pea.total_observaciones_pendientes > 1 ? 's' : ''}
-                                            </span>
-                                        )}
-                                    </div>
+                                return (
+                                    <div
+                                        key={pea.uuid}
+                                        role="button"
+                                        tabIndex={0}
+                                        onClick={() => handleAbrirPea(pea)}
+                                        onKeyDown={e => {
+                                            if (e.key === 'Enter' || e.key === ' ') {
+                                                e.preventDefault();
+                                                handleAbrirPea(pea);
+                                            }
+                                        }}
+                                        className="group bg-white dark:bg-zinc-950 hover:bg-slate-50 dark:hover:bg-zinc-900/60 hover:border-[#0070f3] dark:hover:border-blue-500 p-4 rounded-xl border border-slate-200 dark:border-zinc-800 transition-all flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0070f3]"
+                                    >
+                                        {/* Bloque de Asignatura y Carrera */}
+                                        <div className="space-y-1.5 flex-1 min-w-0">
+                                            <div className="flex flex-wrap items-center gap-2.5">
+                                                <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 group-hover:text-[#0070f3] dark:group-hover:text-blue-400 transition-colors tracking-tight truncate">
+                                                    {pea.nombre_asignatura}
+                                                </h3>
+                                                <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-medium rounded-md border ${descriptor.borderClass} ${descriptor.badgeBgClass} ${descriptor.textClass}`}>
+                                                    <span className={`w-1.5 h-1.5 rounded-full ${descriptor.dotClass}`} />
+                                                    {descriptor.label}
+                                                </span>
+                                                {pea.total_observaciones_pendientes > 0 && pea.estado === 'Observado' && (
+                                                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
+                                                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                                        {pea.total_observaciones_pendientes} Obs. Pendiente{pea.total_observaciones_pendientes > 1 ? 's' : ''}
+                                                    </span>
+                                                )}
+                                            </div>
 
-                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400">
-                                        <span className="font-medium text-zinc-800 dark:text-zinc-200">
-                                            {pea.nombre_carrera}
-                                        </span>
-                                        <span>·</span>
-                                        <span>
-                                            {pea.nombre_docente_elaborador || 'Docente Responsable'}
-                                        </span>
-                                        <span>·</span>
-                                        <span className="font-mono">
-                                            {pea.total_horas_asignatura}h ({pea.creditos} Créditos)
-                                        </span>
-                                        {pea.semestre_nivel && (
-                                            <>
+                                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400">
+                                                <span className="font-medium text-zinc-800 dark:text-zinc-200">
+                                                    {pea.nombre_carrera}
+                                                </span>
                                                 <span>·</span>
-                                                <span>{pea.semestre_nivel}</span>
-                                            </>
-                                        )}
+                                                <span>
+                                                    {pea.nombre_docente_elaborador || 'Docente Responsable'}
+                                                </span>
+                                                <span>·</span>
+                                                <span className="font-mono">
+                                                    {pea.total_horas_asignatura}h ({pea.creditos} Créditos)
+                                                </span>
+                                                {pea.semestre_nivel && (
+                                                    <>
+                                                        <span>·</span>
+                                                        <span>{pea.semestre_nivel}</span>
+                                                    </>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        {/* Acciones (Solo Texto) */}
+                                        <div className="flex items-center gap-2 shrink-0">
+                                            {esAutorOAdmin && esBorrador && (
+                                                <button
+                                                    type="button"
+                                                    onClick={e => {
+                                                        e.stopPropagation();
+                                                        handleAbrirEditor(pea);
+                                                    }}
+                                                    className="h-8 px-2.5 text-xs rounded-md font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer border border-zinc-200 dark:border-zinc-800"
+                                                    title="Editar contenido curricular del PEA"
+                                                >
+                                                    Editar
+                                                </button>
+                                            )}
+
+                                            {esBorrador ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={e => {
+                                                        e.stopPropagation();
+                                                        handleAbrirPea(pea);
+                                                    }}
+                                                    className="h-8 px-3 text-xs rounded-md font-medium text-slate-700 dark:text-zinc-300 bg-white hover:bg-slate-50 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-800 transition-colors cursor-pointer shadow-2xs"
+                                                    title="Consultar avance de redacción docente (lectura previa a envío formal)"
+                                                >
+                                                    Consultar avance
+                                                </button>
+                                            ) : esEnRevision ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={e => {
+                                                        e.stopPropagation();
+                                                        handleAbrirPea(pea);
+                                                    }}
+                                                    className="h-8 px-3.5 text-xs rounded-md font-semibold text-white bg-[#0070f3] hover:bg-[#005bb5] transition-colors cursor-pointer shadow-xs"
+                                                    title="Realizar revisión técnica curricular"
+                                                >
+                                                    Revisión Técnica
+                                                </button>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    onClick={e => {
+                                                        e.stopPropagation();
+                                                        handleAbrirPea(pea);
+                                                    }}
+                                                    className="h-8 px-3 text-xs rounded-md font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 hover:bg-emerald-100/70 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 transition-colors cursor-pointer shadow-2xs"
+                                                    title="Ver expediente curricular aprobado"
+                                                >
+                                                    Ver expediente
+                                                </button>
+                                            )}
+                                        </div>
                                     </div>
-                                </div>
-
-                                {/* Acciones (Solo Texto) */}
-                                <div className="flex items-center gap-2 shrink-0">
-                                    {esAutorOAdmin && esBorrador && (
-                                        <button
-                                            type="button"
-                                            onClick={e => {
-                                                e.stopPropagation();
-                                                handleAbrirEditor(pea);
-                                            }}
-                                            className="h-8 px-2.5 text-xs rounded-md font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer border border-zinc-200 dark:border-zinc-800"
-                                            title="Editar contenido curricular del PEA"
-                                        >
-                                            Editar
-                                        </button>
-                                    )}
-
-                                    {esBorrador ? (
-                                        <button
-                                            type="button"
-                                            onClick={e => {
-                                                e.stopPropagation();
-                                                handleAbrirPea(pea);
-                                            }}
-                                            className="h-8 px-3 text-xs rounded-md font-medium text-slate-700 dark:text-zinc-300 bg-white hover:bg-slate-50 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-800 transition-colors cursor-pointer shadow-2xs"
-                                            title="Consultar avance de redacción docente (lectura previa a envío formal)"
-                                        >
-                                            Consultar avance
-                                        </button>
-                                    ) : esEnRevision ? (
-                                        <button
-                                            type="button"
-                                            onClick={e => {
-                                                e.stopPropagation();
-                                                handleAbrirPea(pea);
-                                            }}
-                                            className="h-8 px-3.5 text-xs rounded-md font-semibold text-white bg-[#0070f3] hover:bg-[#005bb5] transition-colors cursor-pointer shadow-xs"
-                                            title="Realizar revisión técnica curricular"
-                                        >
-                                            Revisión Técnica
-                                        </button>
-                                    ) : (
-                                        <button
-                                            type="button"
-                                            onClick={e => {
-                                                e.stopPropagation();
-                                                handleAbrirPea(pea);
-                                            }}
-                                            className="h-8 px-3 text-xs rounded-md font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 hover:bg-emerald-100/70 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 transition-colors cursor-pointer shadow-2xs"
-                                            title="Ver expediente curricular aprobado"
-                                        >
-                                            Ver expediente
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
-                        );
-                    })}
-                </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                />
             )}
         </div>
     );
