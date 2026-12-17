@@ -50,9 +50,15 @@ export function SemesterSectionList<T>({
                     >
                         {/* Cabecera editorial sobria Modern Enterprise Docs (sin cápsulas ni iconos decorativos) */}
                         <div className="flex items-center gap-3">
-                            <div className="flex items-baseline gap-2 shrink-0">
+                            <div className="flex items-baseline gap-2.5 shrink-0">
                                 {group.badgeNumber !== '--' && (
-                                    <span className="font-mono text-[11px] font-semibold text-[#0070f3] dark:text-blue-400 tabular-nums">
+                                    <span
+                                        className={
+                                            isCompact
+                                                ? 'font-mono text-xs font-semibold text-[#0070f3] dark:text-blue-400 tabular-nums'
+                                                : 'font-mono text-sm font-semibold text-[#0070f3] dark:text-blue-400 tabular-nums'
+                                        }
+                                    >
                                         {group.badgeNumber}
                                     </span>
                                 )}
@@ -60,8 +66,8 @@ export function SemesterSectionList<T>({
                                     id={headingId}
                                     className={
                                         isCompact
-                                            ? 'text-xs font-semibold text-slate-900 dark:text-zinc-100 tracking-tight'
-                                            : 'text-sm font-semibold text-slate-900 dark:text-zinc-100 tracking-tight'
+                                            ? 'text-sm font-semibold text-slate-900 dark:text-zinc-100 tracking-tight'
+                                            : 'text-base sm:text-lg font-bold text-slate-900 dark:text-zinc-100 tracking-tight'
                                     }
                                 >
                                     {group.label}
@@ -73,7 +79,7 @@ export function SemesterSectionList<T>({
                                 aria-hidden="true"
                             />
 
-                            <span className="text-[11px] font-mono text-slate-400 dark:text-zinc-500 tabular-nums shrink-0">
+                            <span className="text-xs font-mono text-slate-400 dark:text-zinc-500 tabular-nums shrink-0">
                                 {countLabel}
                             </span>
                         </div>

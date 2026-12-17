@@ -570,18 +570,27 @@ export const MisAsignaturasPage: React.FC = () => {
     }, [semestresDisponibles, filterSemestre]);
 
     const estadosDisponibles = useMemo(() => {
-        const unique = new Set<string>();
+        const baseStates = vistaActiva === 'aprobados'
+            ? ['Aprobado']
+            : ['SinIniciar', 'EnProgreso', 'EnRevision', 'Observado', 'NoAplica'];
+
+        const ordered = new Map<string, string>();
+        baseStates.forEach(estado => {
+            ordered.set(estado.toLowerCase(), estado);
+        });
+
         materiasVistaActual.forEach(m => {
             const st = getPortfolioStatus(m);
-            if (st) unique.add(st);
+            if (st && !ordered.has(st.toLowerCase())) {
+                ordered.set(st.toLowerCase(), st);
+            }
         });
-        return Array.from(unique)
-            .map(estado => ({
-                value: estado,
-                label: getEstadoLabel(estado)
-            }))
-            .sort((a, b) => a.label.localeCompare(b.label));
-    }, [materiasVistaActual, getEstadoLabel, getPortfolioStatus]);
+
+        return Array.from(ordered.values()).map(estado => ({
+            value: estado,
+            label: getEstadoLabel(estado)
+        }));
+    }, [vistaActiva, materiasVistaActual, getEstadoLabel, getPortfolioStatus]);
 
     // Resetear filtros si la selección previa ya no existe en el conjunto disponible
     useEffect(() => {
