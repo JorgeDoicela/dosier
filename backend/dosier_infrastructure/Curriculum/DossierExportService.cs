@@ -27,7 +27,7 @@ namespace dosier_infrastructure.Curriculum
         private readonly IDocumentDataOrchestrator _orchestrator;
         private readonly IDocumentEngine _documentEngine;
         private readonly IFileStorageService _storage;
-        private readonly IPeriodoInstitucionalResolver? _periodoResolver;
+        private readonly IPeriodoInstitucionalResolver _periodoResolver;
         private readonly ILogger<DossierExportService> _logger;
 
         public DossierExportService(
@@ -45,7 +45,9 @@ namespace dosier_infrastructure.Curriculum
             _documentEngine = documentEngine;
             _storage = storage;
             _logger = logger;
-            _periodoResolver = periodoResolver;
+            _periodoResolver = periodoResolver ?? new dosier_infrastructure.Academico.PeriodoInstitucionalResolver(
+                context,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<dosier_infrastructure.Academico.PeriodoInstitucionalResolver>.Instance);
         }
 
         public async Task<DossierPdfResult> CompilarDossierPeriodoAsync(
@@ -57,27 +59,14 @@ namespace dosier_infrastructure.Curriculum
             var targetPeriodo = idPeriodo?.Trim();
             if (string.IsNullOrWhiteSpace(targetPeriodo))
             {
-                targetPeriodo = _periodoResolver != null
-                    ? await _periodoResolver.GetIdPeriodoActivoAsync(cancellationToken)
-                    : await _context.Periodos
-                        .AsNoTracking()
-                        .Where(p => p.EsConduccion == 0 || p.EsConduccion == null)
-                        .OrderByDescending(p => p.Periodoactivoinstituto == 1)
-                        .ThenByDescending(p => p.FechaInicial)
-                        .Select(p => p.IdPeriodo)
-                        .FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
+                targetPeriodo = await _periodoResolver.GetIdPeriodoActivoAsync(cancellationToken);
             }
 
             if (string.IsNullOrWhiteSpace(targetPeriodo))
                 throw new ArgumentException("Debe especificar un período académico válido para compilar el dossier.");
 
-            var periodoDb = await _context.Periodos
-                .AsNoTracking()
-                .FirstOrDefaultAsync(p => p.IdPeriodo == targetPeriodo, cancellationToken);
-
-            var nombrePeriodo = !string.IsNullOrWhiteSpace(periodoDb?.Detalle)
-                ? periodoDb.Detalle.Trim()
-                : targetPeriodo;
+            var nombrePeriodo = await _periodoResolver.GetNombrePeriodoAsync(targetPeriodo, cancellationToken)
+                ?? targetPeriodo;
 
             var queryPeas = _context.DocPeas
                 .AsNoTracking()

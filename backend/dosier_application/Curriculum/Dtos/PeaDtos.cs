@@ -44,6 +44,7 @@ namespace dosier_application.Curriculum.Dtos
         public string Estado { get; set; } = "Borrador";
         public int Version { get; set; } = 1;
         public bool Activo { get; set; } = true;
+        public bool EsPeriodoHistorico { get; set; }
         public int? IdExpediente { get; set; }
         public string? FirmaElaboradoDocente { get; set; }
         public DateTime? FechaElaborado { get; set; }

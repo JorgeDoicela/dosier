@@ -13,6 +13,11 @@ namespace dosier_application.Academico;
 public interface IPeriodoInstitucionalResolver
 {
     /// <summary>
+    /// Límite canónico institucional de períodos académicos visibles en listados y selectores (los 3 más recientes).
+    /// </summary>
+    const int MaxPeriodosVisibles = 3;
+
+    /// <summary>
     /// Resuelve el único período académico activo oficial del instituto ISTPET.
     /// </summary>
     Task<PeriodoAcademicoDto?> GetPeriodoActivoAsync(CancellationToken cancellationToken = default);
@@ -25,8 +30,36 @@ public interface IPeriodoInstitucionalResolver
     /// <summary>
     /// Obtiene la lista oficial de períodos académicos del instituto ISTPET,
     /// asegurando que exactamente un período tenga EsActivo = true.
+    /// Por defecto excluye períodos futuros pre-creados posteriores al período activo oficial.
     /// </summary>
     Task<List<PeriodoAcademicoDto>> GetPeriodosInstitucionalesAsync(int? limite = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Obtiene la lista oficial de períodos académicos del instituto ISTPET con control explícito
+    /// sobre la inclusión de períodos futuros pre-creados (ej. administración/activación de períodos).
+    /// </summary>
+    Task<List<PeriodoAcademicoDto>> GetPeriodosInstitucionalesAsync(int? limite, bool incluirFuturos, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Obtiene un período académico institucional por su identificador desde la caché SSOT.
+    /// </summary>
+    Task<PeriodoAcademicoDto?> GetPeriodoByIdAsync(string? idPeriodo, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Resuelve el nombre descriptivo oficial (`Detalle`) de un período institucional desde la caché SSOT.
+    /// Retorna null si el período no existe o no posee detalle registrado.
+    /// </summary>
+    Task<string?> GetNombrePeriodoAsync(string? idPeriodo, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Retorna un diccionario indexado por `IdPeriodo` (case-insensitive) con todos los períodos institucionales en caché.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, PeriodoAcademicoDto>> GetPeriodosMapAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Verifica si el identificador corresponde a un período académico institucional válido (excluye Conducción).
+    /// </summary>
+    Task<bool> ExistePeriodoInstitucionalAsync(string? idPeriodo, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Invalida la caché en memoria de períodos institucionales tras cualquier mutación administrativa.

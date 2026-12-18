@@ -1279,9 +1279,10 @@ namespace dosier_tests.Curriculum
             );
             await ctx.SaveChangesAsync();
 
-            var periodoMock = new Moq.Mock<dosier_application.Academico.IPeriodoInstitucionalResolver>();
-            periodoMock.Setup(p => p.GetIdPeriodoActivoAsync(Moq.It.IsAny<System.Threading.CancellationToken>())).ReturnsAsync("ENE2027");
-            var autResolver = new AutoridadCurricularResolver(ctx, periodoMock.Object);
+            var periodoResolver = new dosier_infrastructure.Academico.PeriodoInstitucionalResolver(
+                ctx,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<dosier_infrastructure.Academico.PeriodoInstitucionalResolver>.Instance);
+            var autResolver = new AutoridadCurricularResolver(ctx, periodoResolver);
             var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
             var rbac = new dosier_infrastructure.Security.RbacService(ctx, config, autResolver);
 

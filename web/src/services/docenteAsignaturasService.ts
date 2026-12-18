@@ -61,6 +61,10 @@ export interface DocenteAsignaturaDto {
     documentos_observados?: number;
     documentos_en_revision?: number;
 
+    es_periodo_historico?: boolean;
+    es_referencia_historica?: boolean;
+    nombre_docente_titular?: string | null;
+
     advertencias_contexto: string[];
 }
 

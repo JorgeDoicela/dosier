@@ -57,6 +57,7 @@ namespace dosier_api.Controllers
         }
 
         [HttpPost("periodos")]
+        [Authorize(Roles = "dosier_admin,DOSIER_ADMIN")]
         public async Task<IActionResult> CreatePeriodo([FromBody] PeriodoMutationDto model)
         {
             var result = await _catalogsService.CreatePeriodoAsync(model);
@@ -64,6 +65,7 @@ namespace dosier_api.Controllers
         }
 
         [HttpPut("periodos/{id}")]
+        [Authorize(Roles = "dosier_admin,DOSIER_ADMIN")]
         public async Task<IActionResult> UpdatePeriodo(string id, [FromBody] PeriodoMutationDto model)
         {
             var result = await _catalogsService.UpdatePeriodoAsync(id, model);
@@ -72,6 +74,7 @@ namespace dosier_api.Controllers
         }
 
         [HttpDelete("periodos/{id}")]
+        [Authorize(Roles = "dosier_admin,DOSIER_ADMIN")]
         public async Task<IActionResult> TogglePeriodo(string id)
         {
             var result = await _catalogsService.TogglePeriodoAsync(id);

@@ -33,17 +33,25 @@ public class PeriodoInstitucionalResolver : IPeriodoInstitucionalResolver
 
     public async Task<PeriodoAcademicoDto?> GetPeriodoActivoAsync(CancellationToken cancellationToken = default)
     {
-        var periodos = await GetPeriodosInstitucionalesAsync(limite: null, cancellationToken);
+        var periodos = await GetPeriodosInstitucionalesAsync(limite: null, incluirFuturos: true, cancellationToken);
         return periodos.FirstOrDefault(p => p.EsActivo) ?? periodos.FirstOrDefault();
     }
 
     public async Task<string> GetIdPeriodoActivoAsync(CancellationToken cancellationToken = default)
     {
         var activo = await GetPeriodoActivoAsync(cancellationToken);
-        return activo?.IdPeriodo ?? "OCT2026";
+        if (activo == null || string.IsNullOrWhiteSpace(activo.IdPeriodo))
+        {
+            _logger.LogWarning("No se encontró ningún período académico institucional activo en SIGAFI.");
+            return string.Empty;
+        }
+        return activo.IdPeriodo;
     }
 
-    public async Task<List<PeriodoAcademicoDto>> GetPeriodosInstitucionalesAsync(int? limite = null, CancellationToken cancellationToken = default)
+    public Task<List<PeriodoAcademicoDto>> GetPeriodosInstitucionalesAsync(int? limite = null, CancellationToken cancellationToken = default)
+        => GetPeriodosInstitucionalesAsync(limite, incluirFuturos: false, cancellationToken);
+
+    public async Task<List<PeriodoAcademicoDto>> GetPeriodosInstitucionalesAsync(int? limite, bool incluirFuturos, CancellationToken cancellationToken = default)
     {
         List<PeriodoAcademicoDto> listaCompleta;
 
@@ -60,12 +68,56 @@ public class PeriodoInstitucionalResolver : IPeriodoInstitucionalResolver
             }
         }
 
-        if (limite.HasValue && limite.Value > 0)
+        IEnumerable<PeriodoAcademicoDto> filtrados = listaCompleta;
+        if (!incluirFuturos)
         {
-            return listaCompleta.Take(limite.Value).ToList();
+            var activo = listaCompleta.FirstOrDefault(p => p.EsActivo);
+            if (activo?.FechaInicial != null)
+            {
+                var fechaActivo = activo.FechaInicial.Value;
+                filtrados = listaCompleta.Where(p =>
+                    p.EsActivo || !p.FechaInicial.HasValue || p.FechaInicial.Value <= fechaActivo);
+            }
         }
 
-        return listaCompleta;
+        if (limite.HasValue && limite.Value > 0)
+        {
+            return filtrados.Take(limite.Value).ToList();
+        }
+
+        return filtrados.ToList();
+    }
+
+    public async Task<PeriodoAcademicoDto?> GetPeriodoByIdAsync(string? idPeriodo, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(idPeriodo)) return null;
+        var map = await GetPeriodosMapAsync(cancellationToken);
+        return map.TryGetValue(idPeriodo.Trim(), out var periodo) ? periodo : null;
+    }
+
+    public async Task<string?> GetNombrePeriodoAsync(string? idPeriodo, CancellationToken cancellationToken = default)
+    {
+        var periodo = await GetPeriodoByIdAsync(idPeriodo, cancellationToken);
+        return string.IsNullOrWhiteSpace(periodo?.Detalle) ? null : periodo.Detalle;
+    }
+
+    public async Task<IReadOnlyDictionary<string, PeriodoAcademicoDto>> GetPeriodosMapAsync(CancellationToken cancellationToken = default)
+    {
+        var periodos = await GetPeriodosInstitucionalesAsync(limite: null, incluirFuturos: true, cancellationToken);
+        var map = new Dictionary<string, PeriodoAcademicoDto>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in periodos)
+        {
+            if (!string.IsNullOrWhiteSpace(p.IdPeriodo))
+            {
+                map[p.IdPeriodo.Trim()] = p;
+            }
+        }
+        return map;
+    }
+
+    public async Task<bool> ExistePeriodoInstitucionalAsync(string? idPeriodo, CancellationToken cancellationToken = default)
+    {
+        return await GetPeriodoByIdAsync(idPeriodo, cancellationToken) != null;
     }
 
     public void InvalidateCache()

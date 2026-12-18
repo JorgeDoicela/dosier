@@ -351,7 +351,7 @@ export const useSidebar = ({ isCollapsed, onCollapse, onExpand }: UseSidebarProp
         { name: 'Revisión Curricular', icon: ClipboardList, path: '/documentacion', roles: ['dosier_admin', 'dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector'], group: 1, hasChevron: true },
         { name: 'Portafolio Docente', icon: BookOpen, path: '/documentacion/mis-proyectos', roles: ['dosier_docente', 'dosier_admin'], group: 1, hasChevron: true },
         ...(!canEditTemplates ? [
-            { name: 'Formatos', icon: FileText, path: '/plantillas', roles: ['ANY'], group: 1 }
+            { name: 'Formatos', icon: FileText, path: '/plantillas', roles: ['dosier_coord_carrera'], group: 1 }
         ] : []),
         // ── Resultados, evidencias y observabilidad ─────────────────────────
         { name: 'Verificación', icon: ShieldCheck, path: '/verificacion', roles: ['ANY'], group: 2 },

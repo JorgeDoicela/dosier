@@ -3,10 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { useNotifications } from '../../../api/NotificationsContext';
 import {
     docenteAsignaturasService,
-    getPeriodosAcademicos,
-    type DocenteAsignaturaDto,
-    type PeriodoAcademicoDto
+    type DocenteAsignaturaDto
 } from '../../../services/docenteAsignaturasService';
+import { usePeriodosAcademicos } from '../../../hooks/usePeriodosAcademicos';
 import { crearPeaDesdeAsignacion } from '../../../services/peaService';
 import { useRealtimeSync } from '../../../hooks/useRealtimeSync';
 import { DocenteAgendaWidget } from './Components/DocenteAgendaWidget';
@@ -19,8 +18,8 @@ export const DocentePeaDashboard: React.FC = () => {
     const navigate = useNavigate();
     const { addToast } = useNotifications();
 
+    const { periodoActivo, loading: loadingPeriodos } = usePeriodosAcademicos();
     const [materias, setMaterias] = useState<DocenteAsignaturaDto[]>([]);
-    const [periodos, setPeriodos] = useState<PeriodoAcademicoDto[]>([]);
     const [selectedPeriodo, setSelectedPeriodo] = useState<string>('');
     const [loading, setLoading] = useState<boolean>(true);
     const [creatingPeaId, setCreatingPeaId] = useState<number | null>(null);
@@ -38,30 +37,35 @@ export const DocentePeaDashboard: React.FC = () => {
         }
     }, [addToast]);
 
-    const cargarDatos = useCallback(async () => {
-        setLoading(true);
-        try {
-            const periodosList = await getPeriodosAcademicos();
-            setPeriodos(periodosList);
-            const periodoActivo = periodosList.find(p => p.es_activo) ?? periodosList[0];
-            const targetPeriodo = periodoActivo?.id_periodo || '';
-            setSelectedPeriodo(targetPeriodo);
-
-            if (targetPeriodo) {
-                const data = await docenteAsignaturasService.getMisMaterias(targetPeriodo);
-                setMaterias(data || []);
-            }
-        } catch (err) {
-            console.error('[DOSIER Docente] Error al cargar distributivo:', err);
-            addToast('Error de Conexión', 'No se pudieron consultar sus asignaturas asignadas.', 'error');
-        } finally {
-            setLoading(false);
-        }
-    }, [addToast]);
-
     useEffect(() => {
-        cargarDatos();
-    }, [cargarDatos]);
+        if (loadingPeriodos) return;
+        const targetPeriodo = periodoActivo?.id_periodo || '';
+        setSelectedPeriodo(targetPeriodo);
+
+        if (!targetPeriodo) {
+            setMaterias([]);
+            setLoading(false);
+            return;
+        }
+
+        let mounted = true;
+        setLoading(true);
+        docenteAsignaturasService.getMisMaterias(targetPeriodo)
+            .then(data => {
+                if (mounted) setMaterias(data || []);
+            })
+            .catch(err => {
+                console.error('[DOSIER Docente] Error al cargar distributivo:', err);
+                if (mounted) {
+                    addToast('Error de Conexión', 'No se pudieron consultar sus asignaturas asignadas.', 'error');
+                }
+            })
+            .finally(() => {
+                if (mounted) setLoading(false);
+            });
+
+        return () => { mounted = false; };
+    }, [loadingPeriodos, periodoActivo, addToast]);
 
     // Sincronización continua en tiempo real (SignalR, visibilidad de pestaña y heartbeat pasivo)
     useRealtimeSync({

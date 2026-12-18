@@ -4,6 +4,7 @@ import {
     getPeriodosAcademicos,
     getPeriodoActivo,
     invalidatePeriodosCache,
+    MAX_PERIODOS_VISIBLES,
     PERIODOS_CHANGED_EVENT
 } from '../periodosService';
 import emailService from '../emailService';
@@ -84,5 +85,22 @@ describe('periodosService — SSOT y caché compartida', () => {
         expect(periodosEmail).toHaveLength(1);
         expect(periodosEmail[0].idPeriodo).toBe('OCT2026');
         expect(periodosEmail[0].activo).toBe(true);
+    });
+
+    it('acota el catálogo visible a un máximo de 3 períodos más recientes y excluye períodos futuros', async () => {
+        (api.get as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+            data: [
+                { id_periodo: 'OCT2026', detalle: 'OCTUBRE 2026 - MARZO 2027', es_activo: true, fecha_inicial: '2026-10-02' },
+                { id_periodo: 'ABR2027', detalle: 'ABRIL - SEPTIEMBRE 2027', es_activo: false, fecha_inicial: '2027-03-21' },
+                { id_periodo: 'ABR2026', detalle: 'ABRIL - SEPTIEMBRE 2026', es_activo: false, fecha_inicial: '2026-04-27' },
+                { id_periodo: 'OCT2025', detalle: 'OCTUBRE 2025 - MARZO 2026', es_activo: false, fecha_inicial: '2025-10-20' },
+                { id_periodo: 'ABR2025', detalle: 'ABRIL - SEPTIEMBRE 2025', es_activo: false, fecha_inicial: '2025-04-21' }
+            ]
+        });
+
+        const lista = await getPeriodosAcademicos();
+        expect(MAX_PERIODOS_VISIBLES).toBe(3);
+        expect(lista).toHaveLength(3);
+        expect(lista.map(p => p.id_periodo)).toEqual(['OCT2026', 'ABR2026', 'OCT2025']);
     });
 });

@@ -12,10 +12,16 @@ namespace Dosier.Infrastructure.Common.Documents.Providers;
 public class ExpedienteDocumentDataProvider : IDocumentDataProvider
 {
     private readonly DosierContext _db;
+    private readonly dosier_application.Academico.IPeriodoInstitucionalResolver _periodoResolver;
 
-    public ExpedienteDocumentDataProvider(DosierContext db)
+    public ExpedienteDocumentDataProvider(
+        DosierContext db,
+        dosier_application.Academico.IPeriodoInstitucionalResolver? periodoResolver = null)
     {
         _db = db;
+        _periodoResolver = periodoResolver ?? new dosier_infrastructure.Academico.PeriodoInstitucionalResolver(
+            db,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<dosier_infrastructure.Academico.PeriodoInstitucionalResolver>.Instance);
     }
 
     public bool CanHandle(string entityType) =>
@@ -47,12 +53,7 @@ public class ExpedienteDocumentDataProvider : IDocumentDataProvider
                 .Select(a => new { a.Asignatura1, a.Codigo })
                 .FirstOrDefaultAsync(ct);
 
-            var periodoDetalle = !string.IsNullOrWhiteSpace(exp.IdPeriodo)
-                ? await _db.Periodos.AsNoTracking()
-                    .Where(p => p.IdPeriodo == exp.IdPeriodo)
-                    .Select(p => p.Detalle)
-                    .FirstOrDefaultAsync(ct)
-                : null;
+            var periodoDetalle = await _periodoResolver.GetNombrePeriodoAsync(exp.IdPeriodo, ct);
 
             var docenteNombre = !string.IsNullOrWhiteSpace(exp.IdDocenteResponsable)
                 ? await _db.Profesores.AsNoTracking()
@@ -142,12 +143,7 @@ public class ExpedienteDocumentDataProvider : IDocumentDataProvider
                 .FirstOrDefaultAsync(ct)
             : null;
 
-        var perName = !string.IsNullOrWhiteSpace(inst.IdPeriodo)
-            ? await _db.Periodos.AsNoTracking()
-                .Where(p => p.IdPeriodo == inst.IdPeriodo)
-                .Select(p => p.Detalle)
-                .FirstOrDefaultAsync(ct)
-            : null;
+        var perName = await _periodoResolver.GetNombrePeriodoAsync(inst.IdPeriodo, ct);
 
         var docName = !string.IsNullOrWhiteSpace(inst.IdDocentePropietario)
             ? await _db.Profesores.AsNoTracking()

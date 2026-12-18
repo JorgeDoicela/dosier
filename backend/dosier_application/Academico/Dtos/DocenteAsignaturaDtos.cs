@@ -66,6 +66,11 @@ public class DocenteAsignaturaDto
     public int DocumentosObservados { get; set; }
     public int DocumentosEnRevision { get; set; }
 
+    // Consulta histórica y modo solo lectura para períodos concluidos
+    public bool EsPeriodoHistorico { get; set; }
+    public bool EsReferenciaHistorica { get; set; }
+    public string? NombreDocenteTitular { get; set; }
+
     public List<string> AdvertenciasContexto { get; set; } = new();
 }
 

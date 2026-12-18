@@ -41,6 +41,12 @@ namespace dosier_infrastructure.Curriculum
             _catalogoResolver = catalogoResolver ?? carreraResolver as ICatalogoAcademicoResolver;
         }
 
+        private IPeriodoInstitucionalResolver GetPeriodoResolver() =>
+            _periodoResolver ?? new dosier_infrastructure.Academico.PeriodoInstitucionalResolver(
+                _context,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<dosier_infrastructure.Academico.PeriodoInstitucionalResolver>.Instance,
+                _cache);
+
         private ICatalogoAcademicoResolver GetCatalogoResolver() =>
             _catalogoResolver ?? new dosier_infrastructure.Academico.CatalogoAcademicoResolver(_context, _cache);
 
@@ -1521,11 +1527,10 @@ namespace dosier_infrastructure.Curriculum
             var periodoActivo = await ResolverIdPeriodoActivoAsync();
             var targetPeriodo = string.IsNullOrWhiteSpace(idPeriodo) ? periodoActivo : idPeriodo.Trim();
 
-            var periodoDb = await _context.Periodos
-                .AsNoTracking()
-                .FirstOrDefaultAsync(p => p.IdPeriodo == targetPeriodo);
+            var periodosMap = await GetPeriodoResolver().GetPeriodosMapAsync();
+            periodosMap.TryGetValue(targetPeriodo, out var periodoDb);
 
-            if (!string.IsNullOrWhiteSpace(idPeriodo) && periodoDb == null && await _context.Periodos.AnyAsync())
+            if (!string.IsNullOrWhiteSpace(idPeriodo) && periodoDb == null && periodosMap.Count > 0)
                 throw new KeyNotFoundException($"No se encontró el período académico '{targetPeriodo}' en SIGAFI.");
 
             var explicitasPeriodo = await _context.DocAutoridadesCurriculares
@@ -1621,10 +1626,10 @@ namespace dosier_infrastructure.Curriculum
             var periodoActivo = await ResolverIdPeriodoActivoAsync();
             var targetPeriodo = string.IsNullOrWhiteSpace(request.IdPeriodo) ? periodoActivo : request.IdPeriodo.Trim();
 
-            if (!string.IsNullOrWhiteSpace(request.IdPeriodo) && await _context.Periodos.AnyAsync())
+            if (!string.IsNullOrWhiteSpace(request.IdPeriodo))
             {
-                var existePeriodo = await _context.Periodos.AsNoTracking().AnyAsync(p => p.IdPeriodo == targetPeriodo);
-                if (!existePeriodo)
+                var periodosMap = await GetPeriodoResolver().GetPeriodosMapAsync();
+                if (periodosMap.Count > 0 && !periodosMap.ContainsKey(targetPeriodo))
                     throw new KeyNotFoundException($"No se encontró el período académico '{targetPeriodo}' en SIGAFI.");
             }
 
@@ -1901,17 +1906,12 @@ namespace dosier_infrastructure.Curriculum
             if (string.Equals(origen, destino, StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("El período origen y el período destino deben ser diferentes.");
 
-            if (await _context.Periodos.AnyAsync())
+            var periodosMap = await GetPeriodoResolver().GetPeriodosMapAsync();
+            if (periodosMap.Count > 0)
             {
-                var existen = await _context.Periodos
-                    .AsNoTracking()
-                    .Where(p => p.IdPeriodo == origen || p.IdPeriodo == destino)
-                    .Select(p => p.IdPeriodo)
-                    .ToListAsync();
-
-                if (!existen.Any(p => string.Equals(p, origen, StringComparison.OrdinalIgnoreCase)))
+                if (!periodosMap.ContainsKey(origen))
                     throw new KeyNotFoundException($"No se encontró el período origen '{origen}' en SIGAFI.");
-                if (!existen.Any(p => string.Equals(p, destino, StringComparison.OrdinalIgnoreCase)))
+                if (!periodosMap.ContainsKey(destino))
                     throw new KeyNotFoundException($"No se encontró el período destino '{destino}' en SIGAFI.");
             }
 
@@ -2364,20 +2364,8 @@ namespace dosier_infrastructure.Curriculum
                 "Está reemplazando su propia designación de Vicerrector Académico en el período activo. Confirme explícitamente la transferencia del cargo para revocar su rol actual y asignarlo al nuevo titular.");
         }
 
-        private async Task<string> ResolverIdPeriodoActivoAsync()
-        {
-            if (_periodoResolver != null)
-                return await _periodoResolver.GetIdPeriodoActivoAsync();
-
-            var periodo = await _context.Periodos
-                .AsNoTracking()
-                .Where(p => p.EsConduccion == 0 || p.EsConduccion == null)
-                .OrderByDescending(p => p.Periodoactivoinstituto == 1)
-                .ThenByDescending(p => p.FechaInicial)
-                .FirstOrDefaultAsync();
-
-            return periodo?.IdPeriodo ?? "OCT2026";
-        }
+        private Task<string> ResolverIdPeriodoActivoAsync() =>
+            GetPeriodoResolver().GetIdPeriodoActivoAsync();
 
         private async Task<List<DocAutoridadCurricular>> ResolverAutoridadesVigentesAsync(string? idPeriodo = null)
         {

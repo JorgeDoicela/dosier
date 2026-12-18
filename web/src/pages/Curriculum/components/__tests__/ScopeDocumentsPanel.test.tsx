@@ -108,4 +108,31 @@ describe('ScopeDocumentsPanel', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Elaborar' }));
         await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Error al crear documento' })));
     });
+
+    it('en modo readOnly oculta Elaborar y muestra Ver documento / Solo lectura', async () => {
+        (documentPortfolioService.getTemplateCatalog as ReturnType<typeof vi.fn>).mockResolvedValueOnce([
+            { code: 'TPL_HIST', name: 'Plantilla Histórica', scope_type: 'DOCENTE', cardinality: 'SINGLE' },
+            { code: 'TPL_EMPTY', name: 'Plantilla Sin Registro', scope_type: 'DOCENTE', cardinality: 'SINGLE' },
+        ]);
+        (documentPortfolioService.getScopeDocuments as ReturnType<typeof vi.fn>).mockResolvedValueOnce([
+            {
+                uuid: 'doc-hist-1',
+                template_code: 'TPL_HIST',
+                workflow_state: 'Borrador',
+                firmas_completadas: 0,
+                firmas_requeridas: 1,
+            },
+        ]);
+
+        render(
+            <MemoryRouter>
+                <ScopeDocumentsPanel scopeType="DOCENTE" title="Gestión Docente" readOnly />
+            </MemoryRouter>
+        );
+
+        await waitFor(() => expect(screen.getByText('Plantilla Histórica')).toBeInTheDocument());
+        expect(screen.getByRole('button', { name: 'Ver documento' })).toBeInTheDocument();
+        expect(screen.getByText('Solo lectura')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Elaborar' })).not.toBeInTheDocument();
+    });
 });

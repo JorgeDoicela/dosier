@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { MisAsignaturasPage } from '../MisAsignaturasPage';
-import { getMisMaterias, getPeriodosAcademicos } from '../../../services/docenteAsignaturasService';
+import { getMisMaterias } from '../../../services/docenteAsignaturasService';
+import { getPeriodosAcademicos } from '../../../services/periodosService';
 import { getPeasOtrosDocentes } from '../../../services/peaService';
 import { configuracionService } from '../../../services/configuracionService';
 import { documentPortfolioService } from '../../../services/documentPortfolioService';
@@ -34,8 +35,16 @@ vi.mock('../../../hooks/useRealtimeSync', () => ({
 
 vi.mock('../../../services/docenteAsignaturasService', () => ({
     getMisMaterias: vi.fn(),
-    getPeriodosAcademicos: vi.fn(),
 }));
+
+vi.mock('../../../services/periodosService', async () => {
+    const actual = await vi.importActual<typeof import('../../../services/periodosService')>('../../../services/periodosService');
+    return {
+        ...actual,
+        getCachedPeriodosAcademicos: vi.fn(() => null),
+        getPeriodosAcademicos: vi.fn(),
+    };
+});
 
 vi.mock('../../../services/peaService', () => ({
     crearPeaDesdeAsignacion: vi.fn(),

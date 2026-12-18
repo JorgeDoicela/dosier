@@ -11,6 +11,7 @@ import {
 } from '../../../services/documentPortfolioService';
 import { buildWorkspacePath } from '../../../core/documents/templateUrl';
 import { useNotifications } from '../../../api/NotificationsContext';
+import { usePeriodosAcademicos } from '../../../hooks/usePeriodosAcademicos';
 import {
     getTemplateSummaryState,
     sortExpedienteTemplates,
@@ -30,6 +31,7 @@ export const ExpedienteAsignaturaPage: React.FC = () => {
     const [busyCode, setBusyCode] = useState<string | null>(null);
     const [syncingUuid, setSyncingUuid] = useState<string | null>(null);
     const [colabTarget, setColabTarget] = useState<{ uuid: string; title: string } | null>(null);
+    const { periodoActivo } = usePeriodosAcademicos();
 
     const parsedId = Number(idExpediente);
 
@@ -212,6 +214,11 @@ export const ExpedienteAsignaturaPage: React.FC = () => {
     const totalAprobados = orderedTemplates.filter((tpl) =>
         getTemplateSummaryState(tpl, docsByCode.get(tpl.code) || []).isApproved
     ).length;
+    const esPeriodoHistorico = Boolean(
+        portfolio.id_periodo &&
+        periodoActivo?.id_periodo &&
+        portfolio.id_periodo.trim().toUpperCase() !== periodoActivo.id_periodo.trim().toUpperCase()
+    );
 
     return (
         <PageContainer>
@@ -232,6 +239,7 @@ export const ExpedienteAsignaturaPage: React.FC = () => {
                             portfolio.nombre_carrera || 'Carrera institucional',
                             `Período ${portfolio.id_periodo || 'Activo'}`,
                             portfolio.codigo_asignatura || null,
+                            esPeriodoHistorico ? 'Solo lectura' : null,
                         ]
                             .filter(Boolean)
                             .join(' · ')}
@@ -298,6 +306,7 @@ export const ExpedienteAsignaturaPage: React.FC = () => {
                             }
                             busyCode={busyCode}
                             syncingUuid={syncingUuid}
+                            readOnly={esPeriodoHistorico}
                             onCreateDocument={handleCreateDocument}
                             onOpenInstance={openInstance}
                             onManageColaboradores={(doc, title) => setColabTarget({ uuid: doc.uuid, title })}

@@ -422,14 +422,19 @@ export const DocumentWorkspace: React.FC = () => {
             estadoActual === 'NoIniciado' ||
             estadoActual === 'SinIniciar';
 
-        const isReadOnly = currentProject
-            ? (typeof currentProject.puedeEditar === 'boolean'
-                ? !currentProject.puedeEditar
-                : estadoActual === 'Finalizado' || estadoActual === 'Aprobado')
-            : false;
-        const readOnlyReason: 'state' | 'membership' | 'review' = isReadOnly
-            ? (!esEstadoSubsanable ? 'state' : 'membership')
-            : 'state';
+        const esPeriodoHistorico = Boolean(currentProject?.esPeriodoHistorico);
+        const isReadOnly = esPeriodoHistorico
+            ? true
+            : currentProject
+                ? (typeof currentProject.puedeEditar === 'boolean'
+                    ? !currentProject.puedeEditar
+                    : estadoActual === 'Finalizado' || estadoActual === 'Aprobado')
+                : false;
+        const readOnlyReason: 'period' | 'state' | 'membership' | 'review' = esPeriodoHistorico
+            ? 'period'
+            : isReadOnly
+                ? (!esEstadoSubsanable ? 'state' : 'membership')
+                : 'state';
 
         const canSignDocument = currentProject.puedeFirmar;
         const isCollaborativeDoc = Boolean(

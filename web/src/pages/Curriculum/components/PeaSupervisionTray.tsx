@@ -12,10 +12,7 @@ import { PeriodoSelect } from '../../../components/Common/PeriodoSelect';
 import { useAuth } from '../../../api/AuthContext';
 import { useRealtimeSync } from '../../../hooks/useRealtimeSync';
 import { getBandejaPeas, type PeaBandejaItemDto } from '../../../services/peaService';
-import {
-    getPeriodosAcademicos,
-    type PeriodoAcademicoDto
-} from '../../../services/periodosService';
+import { usePeriodosAcademicos } from '../../../hooks/usePeriodosAcademicos';
 import {
     normalizePeaStatus,
     isPeaBorrador,
@@ -44,8 +41,8 @@ export const PeaSupervisionTray: React.FC = () => {
     const navigate = useNavigate();
     const { user, isAdmin, isCoordCarrera, isCoordAcad, isVicerrector } = useAuth();
 
+    const { periodos, periodoActivo, loading: loadingPeriodos } = usePeriodosAcademicos();
     const [peas, setPeas] = useState<PeaBandejaItemDto[]>([]);
-    const [periodos, setPeriodos] = useState<PeriodoAcademicoDto[]>([]);
     const [selectedPeriodo, setSelectedPeriodo] = useState<string>('');
     const [selectedCarrera, setSelectedCarrera] = useState<string>('todas');
     const [selectedSemestre, setSelectedSemestre] = useState<string>('todos');
@@ -81,31 +78,18 @@ export const PeaSupervisionTray: React.FC = () => {
         }
     }, []);
 
-    // Cargar períodos y lista inicial
-    const cargarDatos = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const periodosList = await getPeriodosAcademicos();
-
-            setPeriodos(periodosList);
-            const periodoActivo = periodosList.find(p => p.es_activo) ?? periodosList[0];
-            const initialPeriod = periodoActivo?.id_periodo || '';
+    // Inicializar período activo oficial desde el SSOT y cargar PEAs
+    useEffect(() => {
+        if (loadingPeriodos) return;
+        const initialPeriod = selectedPeriodo || periodoActivo?.id_periodo || '';
+        if (initialPeriod && !selectedPeriodo) {
             setSelectedPeriodo(initialPeriod);
-
-            await recargarPeas(initialPeriod, false);
-        } catch (err: any) {
-            console.error('[DOSIER] Error al inicializar bandeja de PEAs:', err);
-            setError('No se pudo cargar la información de supervisión de PEAs. Verifique la conexión con el servidor.');
-            setLoading(false);
         }
-    }, [recargarPeas]);
+        recargarPeas(initialPeriod, false);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [loadingPeriodos, periodoActivo]);
 
     const [recentsVersion, setRecentsVersion] = useState<number>(0);
-
-    useEffect(() => {
-        cargarDatos();
-    }, [cargarDatos]);
 
     // Listener para reordenamiento reactivo cuando se abre una asignatura en cualquier pestaña o modal
     useEffect(() => {

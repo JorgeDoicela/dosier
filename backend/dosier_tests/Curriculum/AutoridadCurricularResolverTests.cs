@@ -189,7 +189,10 @@ namespace dosier_tests.Curriculum
             );
             await ctx.SaveChangesAsync();
 
-            var resolver = new AutoridadCurricularResolver(ctx, CrearMockPeriodoActivo("OCT2026").Object);
+            var periodoResolver = new dosier_infrastructure.Academico.PeriodoInstitucionalResolver(
+                ctx,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<dosier_infrastructure.Academico.PeriodoInstitucionalResolver>.Instance);
+            var resolver = new AutoridadCurricularResolver(ctx, periodoResolver);
 
             // ABR2025 es anterior a OCT2026 y ENE2027: no debe heredar autoridades de períodos futuros
             var viceHistorico = await resolver.GetVicerrectorAsync("ABR2025");

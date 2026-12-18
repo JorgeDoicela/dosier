@@ -188,5 +188,6 @@ public enum DocumentAccessRole
     SinAcceso = 0,
     Propietario = 1,
     Colaborador = 2,
-    Revisor = 3
+    Revisor = 3,
+    Lector = 4
 }

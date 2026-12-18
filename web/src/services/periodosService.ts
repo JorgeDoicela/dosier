@@ -11,6 +11,7 @@ export interface PeriodoAcademicoDto {
 }
 
 export const PERIODOS_CHANGED_EVENT = 'dosier-periodos-changed';
+export const MAX_PERIODOS_VISIBLES = 3;
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
@@ -112,7 +113,13 @@ export const getPeriodosAcademicos = async (options?: {
         .get('/docente-asignaturas/periodos')
         .then(res => {
             const rawList = Array.isArray(res.data) ? (res.data as Record<string, unknown>[]) : [];
-            const normalized = rawList.map(normalizePeriodo);
+            const mapped = rawList.map(normalizePeriodo);
+            const activo = mapped.find(p => p.es_activo);
+            const fechaActivo = activo?.fecha_inicial ? activo.fecha_inicial.slice(0, 10) : null;
+            const sinFuturos = fechaActivo
+                ? mapped.filter(p => p.es_activo || !p.fecha_inicial || p.fecha_inicial.slice(0, 10) <= fechaActivo)
+                : mapped;
+            const normalized = sinFuturos.slice(0, MAX_PERIODOS_VISIBLES);
             cachedPeriodos = normalized;
             cachedAt = Date.now();
             return normalized;

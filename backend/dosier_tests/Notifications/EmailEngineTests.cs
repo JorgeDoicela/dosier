@@ -75,6 +75,8 @@ namespace dosier_tests.Notifications
             {
                 IdPeriodo = "ABR2026",
                 Detalle = "ABRIL - SEPTIEMBRE 2026",
+                EsInstituto = 1,
+                Periodoactivoinstituto = 1,
                 Activo = true
             });
             context.DocPeas.Add(new DocPea
@@ -154,6 +156,8 @@ namespace dosier_tests.Notifications
                 Detalle = "OCTUBRE 2026 - MARZO 2027",
                 FechaInicial = new DateOnly(2026, 10, 12),
                 FechaFinal = new DateOnly(2027, 3, 19),
+                EsInstituto = 1,
+                Periodoactivoinstituto = 1,
                 Activo = true,
                 Cerrado = false
             });

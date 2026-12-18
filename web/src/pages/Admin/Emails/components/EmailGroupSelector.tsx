@@ -9,6 +9,7 @@ import type {
 } from '../emailEngineTypes';
 import { ROLE_OPTIONS } from './RecipientPicker';
 import { GeistSelect } from '../../../../components/Common/GeistSelect';
+import { PeriodoSelect } from '../../../../components/Common/PeriodoSelect';
 
 const PEA_ESTADO_OPTIONS = [
     { value: '', label: 'Cualquier estado de PEA' },
@@ -417,19 +418,20 @@ export const EmailGroupSelector: React.FC<EmailGroupSelectorProps> = ({
                     <label className="text-xs font-medium text-text-dim">
                         Período académico del PEA (opcional)
                     </label>
-                    <GeistSelect
+                    <PeriodoSelect
                         size="sm"
+                        includeAllOption
+                        allOptionLabel="Todos los períodos"
+                        showCode
                         placeholder="Todos los períodos"
                         value={selectedPeriodoFiltro}
-                        onChange={val => onSelectedPeriodoFiltro(String(val))}
-                    >
-                        <option value="">Todos los períodos</option>
-                        {periodos.map(p => (
-                            <option key={p.idPeriodo} value={p.idPeriodo}>
-                                [{p.idPeriodo}] {p.detalle}{p.activo ? ' (Activo)' : ''}
-                            </option>
-                        ))}
-                    </GeistSelect>
+                        periodos={periodos.map(p => ({
+                            id_periodo: p.idPeriodo,
+                            detalle: p.detalle,
+                            es_activo: Boolean(p.activo)
+                        }))}
+                        onChange={val => onSelectedPeriodoFiltro(val)}
+                    />
                 </div>
             )}
 

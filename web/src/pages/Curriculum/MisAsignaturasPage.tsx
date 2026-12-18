@@ -13,14 +13,9 @@ import { ScopeDocumentsPanel } from './components/ScopeDocumentsPanel';
 import { PeriodoSelect } from '../../components/Common/PeriodoSelect';
 import { useNotifications } from '../../api/NotificationsContext';
 import { useAuth } from '../../api/AuthContext';
-import {
-    getMisMaterias,
-    getPeriodosAcademicos
-} from '../../services/docenteAsignaturasService';
-import type {
-    DocenteAsignaturaDto,
-    PeriodoAcademicoDto
-} from '../../services/docenteAsignaturasService';
+import { getMisMaterias } from '../../services/docenteAsignaturasService';
+import type { DocenteAsignaturaDto } from '../../services/docenteAsignaturasService';
+import { usePeriodosAcademicos } from '../../hooks/usePeriodosAcademicos';
 import { crearPeaDesdeAsignacion, getPeasOtrosDocentes, solicitarColaboracion, cancelarSolicitudColaboracion } from '../../services/peaService';
 import type { PeaBandejaItemDto } from '../../services/peaService';
 import { configuracionService } from '../../services/configuracionService';
@@ -129,12 +124,17 @@ export const MisAsignaturasPage: React.FC = () => {
         setSearchParams(newParams, { replace: true });
     }, [searchParams, setSearchParams]);
 
+    const { periodos, periodoActivo, loading: loadingPeriodos } = usePeriodosAcademicos();
     const [materias, setMaterias] = useState<DocenteAsignaturaDto[]>([]);
     const [otrosPeas, setOtrosPeas] = useState<PeaBandejaItemDto[]>([]);
     const [invitacionesDoc, setInvitacionesDoc] = useState<DocumentColaboracionInvitacion[]>([]);
     const [respondingInvId, setRespondingInvId] = useState<number | null>(null);
-    const [periodos, setPeriodos] = useState<PeriodoAcademicoDto[]>([]);
     const [selectedPeriodo, setSelectedPeriodo] = useState<string>('');
+    const esPeriodoHistorico = Boolean(
+        selectedPeriodo &&
+        periodoActivo?.id_periodo &&
+        selectedPeriodo.trim().toUpperCase() !== periodoActivo.id_periodo.trim().toUpperCase()
+    );
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [loadingOtros, setLoadingOtros] = useState(false);
@@ -212,30 +212,25 @@ export const MisAsignaturasPage: React.FC = () => {
         }
     }, []);
 
-    const cargarPeriodosYDatos = useCallback(async () => {
+    const cargarDatosPeriodo = useCallback(async (targetPeriodo: string) => {
         setLoading(true);
         setError(null);
         try {
-            const periodosList = await getPeriodosAcademicos();
-
-            setPeriodos(periodosList);
-
-            const periodoActivo = periodosList.find(p => p.es_activo) ?? periodosList[0];
-            const initialPeriod = periodoActivo?.id_periodo || '';
-            setSelectedPeriodo(initialPeriod);
-
-            if (initialPeriod) {
+            if (targetPeriodo) {
                 const [misMaterias, otros, invs] = await Promise.all([
-                    getMisMaterias(initialPeriod).catch(() => []),
-                    getPeasOtrosDocentes({ idPeriodo: initialPeriod }).catch(() => []),
+                    getMisMaterias(targetPeriodo).catch(() => []),
+                    getPeasOtrosDocentes({ idPeriodo: targetPeriodo }).catch(() => []),
                     documentPortfolioService.getMisInvitacionesColaboracion().catch(() => [])
                 ]);
                 setMaterias(misMaterias);
                 setOtrosPeas(otros);
                 setInvitacionesDoc(invs);
+            } else {
+                setMaterias([]);
+                setOtrosPeas([]);
             }
         } catch (err: unknown) {
-            console.error('[DOSIER] Error al cargar períodos y materias:', err);
+            console.error('[DOSIER] Error al cargar materias:', err);
             setError('No se pudo cargar la información curricular institucional. Verifique la conexión con el servidor.');
         } finally {
             setLoading(false);
@@ -243,8 +238,14 @@ export const MisAsignaturasPage: React.FC = () => {
     }, []);
 
     useEffect(() => {
-        cargarPeriodosYDatos();
-    }, [cargarPeriodosYDatos]);
+        if (loadingPeriodos) return;
+        const initialPeriod = selectedPeriodo || periodoActivo?.id_periodo || '';
+        if (initialPeriod && !selectedPeriodo) {
+            setSelectedPeriodo(initialPeriod);
+        }
+        cargarDatosPeriodo(initialPeriod);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [loadingPeriodos, periodoActivo, cargarDatosPeriodo]);
 
     // Sincronización continua en tiempo real (SignalR, visibilidad de pestaña y heartbeat pasivo)
     useRealtimeSync({
@@ -931,6 +932,15 @@ export const MisAsignaturasPage: React.FC = () => {
                 </nav>
             </div>
 
+            {/* Aviso sobrio de modo solo lectura en períodos anteriores */}
+            {esPeriodoHistorico && (
+                <div className="px-4 py-2.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 text-xs text-slate-600 dark:text-zinc-300 flex items-center justify-between gap-3">
+                    <span>
+                        Período anterior en modo <strong className="font-semibold text-slate-900 dark:text-zinc-100">solo lectura</strong>. Se muestran las asignaturas históricas o de referencia para consulta.
+                    </span>
+                </div>
+            )}
+
             {/* Mensaje de Error si ocurre */}
             {error && (
                 <div className="p-4 rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 text-sm flex items-center gap-3">
@@ -944,6 +954,7 @@ export const MisAsignaturasPage: React.FC = () => {
                     scopeType="DOCENTE"
                     idPeriodo={selectedPeriodo}
                     title="Documentos de Gestión Docente"
+                    readOnly={esPeriodoHistorico}
                 />
             ) : (
             <>
@@ -1100,6 +1111,12 @@ export const MisAsignaturasPage: React.FC = () => {
                                         }
                                         if (tienePea) {
                                             handleContinuarPea(materia);
+                                        } else if (esPeriodoHistorico) {
+                                            addToast(
+                                                'Período histórico (solo lectura)',
+                                                'No existen documentos registrados para esta asignatura en el período seleccionado.',
+                                                'info'
+                                            );
                                         } else {
                                             handleCrearPea(materia);
                                         }
@@ -1145,6 +1162,11 @@ export const MisAsignaturasPage: React.FC = () => {
                                                         {formatModalidad(materia.nombre_modalidad, materia.id_modalidad)}
                                                     </span>
                                                 </div>
+                                                {materia.es_referencia_historica && materia.nombre_docente_titular && (
+                                                    <p className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
+                                                        Referencia histórica · {materia.nombre_docente_titular}
+                                                    </p>
+                                                )}
                                             </div>
 
                                             {/* Barra de Acciones (solo para casos sin expediente multi-documento) */}
@@ -1164,8 +1186,12 @@ export const MisAsignaturasPage: React.FC = () => {
                                                                 }}
                                                                 className="bg-[#0070f3] group-hover:bg-[#0060df] text-white shadow-xs inline-flex items-center px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer"
                                                             >
-                                                                <span>{isPeaAprobadoParaRol(materia.estado_pea, 'dosier_docente') ? 'Ver PEA' : 'Continuar PEA'}</span>
+                                                                <span>{(esPeriodoHistorico || isPeaAprobadoParaRol(materia.estado_pea, 'dosier_docente')) ? 'Ver PEA' : 'Continuar PEA'}</span>
                                                             </button>
+                                                        ) : esPeriodoHistorico ? (
+                                                            <span className="text-xs text-zinc-400 dark:text-zinc-500">
+                                                                Sin documento
+                                                            </span>
                                                         ) : (
                                                             <button
                                                                 type="button"
@@ -1345,7 +1371,28 @@ export const MisAsignaturasPage: React.FC = () => {
 
                                             {/* Botón de Acción Principal - Con aislamiento de eventos */}
                                             <div className="pt-2 flex items-center justify-end border-t border-slate-100 dark:border-zinc-900">
-                                                {estadoColab === 'Aprobada' ? (
+                                                {esPeriodoHistorico ? (
+                                                    (pea.id_expediente || tienePea) ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                if (pea.id_expediente) {
+                                                                    navigate(`/documentacion/expediente/${pea.id_expediente}`);
+                                                                } else if (pea.uuid) {
+                                                                    navigate(`/documentacion/mis-proyectos/workspace/pea-oficial/${pea.uuid}?edit=pea-oficial`);
+                                                                }
+                                                            }}
+                                                            className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 inline-flex items-center px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer"
+                                                        >
+                                                            <span>{pea.id_expediente ? 'Ver expediente' : 'Ver PEA'}</span>
+                                                        </button>
+                                                    ) : (
+                                                        <span className="text-xs text-zinc-400 dark:text-zinc-500">
+                                                            Solo lectura
+                                                        </span>
+                                                    )
+                                                ) : estadoColab === 'Aprobada' ? (
                                                     <button
                                                         type="button"
                                                         onClick={(e) => {

@@ -19,6 +19,7 @@ interface ExpedienteDetailFolioProps {
     parentName?: string;
     busyCode: string | null;
     syncingUuid: string | null;
+    readOnly?: boolean;
     onCreateDocument: (tpl: TemplateCatalogItem) => void;
     onOpenInstance: (doc: PortfolioDocumentSummary) => void;
     onManageColaboradores?: (doc: PortfolioDocumentSummary, displayTitle: string) => void;
@@ -34,6 +35,7 @@ export const ExpedienteDetailFolio: React.FC<ExpedienteDetailFolioProps> = ({
     parentName,
     busyCode,
     syncingUuid,
+    readOnly = false,
     onCreateDocument,
     onOpenInstance,
     onManageColaboradores,
@@ -51,6 +53,7 @@ export const ExpedienteDetailFolio: React.FC<ExpedienteDetailFolioProps> = ({
 
     const renderPrimaryAction = () => {
         if (isMultiple) {
+            if (readOnly) return null;
             return (
                 <button
                     type="button"
@@ -67,10 +70,11 @@ export const ExpedienteDetailFolio: React.FC<ExpedienteDetailFolioProps> = ({
             const stateLower = singleInst.workflow_state.toLowerCase();
             const isObserved = stateLower === 'observado';
             const isApproved = stateLower === 'aprobado' || stateLower === 'publicado';
+            const viewOnly = readOnly || isApproved;
 
             return (
                 <div className="flex items-center gap-2 shrink-0">
-                    {onManageColaboradores && (
+                    {!readOnly && onManageColaboradores && (
                         <button
                             type="button"
                             onClick={() => onManageColaboradores(singleInst, displayTitle)}
@@ -83,16 +87,24 @@ export const ExpedienteDetailFolio: React.FC<ExpedienteDetailFolioProps> = ({
                         type="button"
                         onClick={() => onOpenInstance(singleInst)}
                         className={
-                            isObserved
-                                ? 'px-4 py-2 text-xs font-semibold rounded-lg bg-amber-600 hover:bg-amber-700 text-white transition-colors shadow-xs cursor-pointer shrink-0'
-                                : isApproved
-                                    ? 'px-4 py-2 text-xs font-medium rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0'
+                            viewOnly
+                                ? 'px-4 py-2 text-xs font-medium rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0'
+                                : isObserved
+                                    ? 'px-4 py-2 text-xs font-semibold rounded-lg bg-amber-600 hover:bg-amber-700 text-white transition-colors shadow-xs cursor-pointer shrink-0'
                                     : 'px-4 py-2 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-[#005bb5] active:bg-[#004ca3] transition-colors shadow-xs cursor-pointer shrink-0'
                         }
                     >
-                        {isObserved ? 'Corregir' : isApproved ? 'Ver documento' : 'Continuar'}
+                        {readOnly ? 'Ver documento' : isObserved ? 'Corregir' : isApproved ? 'Ver documento' : 'Continuar'}
                     </button>
                 </div>
+            );
+        }
+
+        if (readOnly) {
+            return (
+                <span className="text-xs text-slate-400 dark:text-zinc-500 shrink-0">
+                    Sin registro en este período
+                </span>
             );
         }
 

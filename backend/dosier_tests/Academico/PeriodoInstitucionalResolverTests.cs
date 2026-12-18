@@ -155,5 +155,214 @@ public class PeriodoInstitucionalResolverTests
         Assert.Single(periodosTrasToggle, p => p.EsActivo);
         Assert.Equal("ENE2027", await resolver.GetIdPeriodoActivoAsync());
     }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "PeriodoInstitucional")]
+    public async Task MetodosLookupSsot_ResuelvenDesdeCacheYAislanConduccion()
+    {
+        await using var context = CreateInMemoryContext(Guid.NewGuid().ToString());
+        context.Periodos.AddRange(
+            new Periodo
+            {
+                IdPeriodo = "ENC2027",
+                Detalle = "CONDUCCION 2027",
+                EsConduccion = 1,
+                EsInstituto = 0,
+                Periodoactivoinstituto = 0,
+                Activo = true,
+                FechaInicial = new DateOnly(2027, 1, 9)
+            },
+            new Periodo
+            {
+                IdPeriodo = "OCT2026",
+                Detalle = "  OCTUBRE 2026 - MARZO 2027  ",
+                EsConduccion = 0,
+                EsInstituto = 1,
+                Periodoactivoinstituto = 1,
+                Activo = true,
+                FechaInicial = new DateOnly(2026, 10, 2)
+            }
+        );
+        await context.SaveChangesAsync();
+
+        var resolver = new PeriodoInstitucionalResolver(context, NullLogger<PeriodoInstitucionalResolver>.Instance);
+
+        Assert.True(await resolver.ExistePeriodoInstitucionalAsync("oct2026"));
+        Assert.False(await resolver.ExistePeriodoInstitucionalAsync("ENC2027"));
+        Assert.Equal("OCTUBRE 2026 - MARZO 2027", await resolver.GetNombrePeriodoAsync("OCT2026"));
+        Assert.Null(await resolver.GetNombrePeriodoAsync("ENC2027"));
+
+        var map = await resolver.GetPeriodosMapAsync();
+        Assert.Single(map);
+        Assert.True(map.ContainsKey("OCT2026"));
+        Assert.False(map.ContainsKey("ENC2027"));
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "PeriodoInstitucional")]
+    public async Task CreatePeriodoAsync_ConActivoTrue_MantieneInvarianteUnicoActivo()
+    {
+        await using var context = CreateInMemoryContext(Guid.NewGuid().ToString());
+        context.Periodos.Add(new Periodo
+        {
+            IdPeriodo = "OCT2026",
+            Detalle = "OCTUBRE 2026 - MARZO 2027",
+            EsConduccion = 0,
+            EsInstituto = 1,
+            Periodoactivoinstituto = 1,
+            Activo = true,
+            FechaInicial = new DateOnly(2026, 10, 1)
+        });
+        await context.SaveChangesAsync();
+
+        using var memoryCache = new Microsoft.Extensions.Caching.Memory.MemoryCache(
+            new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
+        var resolver = new PeriodoInstitucionalResolver(context, NullLogger<PeriodoInstitucionalResolver>.Instance, memoryCache);
+        var catalogsService = new dosier_infrastructure.Common.CatalogsService(context, resolver);
+
+        // Calentar caché
+        Assert.Equal("OCT2026", await resolver.GetIdPeriodoActivoAsync());
+
+        // Crear nuevo período marcado como activo
+        await catalogsService.CreatePeriodoAsync(new dosier_application.Common.Dtos.PeriodoMutationDto
+        {
+            IdPeriodo = "ABR2027",
+            Detalle = "ABRIL - SEPTIEMBRE 2027",
+            FechaInicial = new DateOnly(2027, 4, 1),
+            FechaFinal = new DateOnly(2027, 9, 30),
+            Activo = true
+        });
+
+        var periodos = await resolver.GetPeriodosInstitucionalesAsync();
+        Assert.Single(periodos, p => p.EsActivo);
+        Assert.Equal("ABR2027", await resolver.GetIdPeriodoActivoAsync());
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "PeriodoInstitucional")]
+    public async Task LimiteMaxPeriodosVisibles_RetornaSoloLos3MasRecientes_YPreservaLookupHistorico()
+    {
+        await using var context = CreateInMemoryContext(Guid.NewGuid().ToString());
+        context.Periodos.AddRange(
+            new Periodo { IdPeriodo = "ABR2027", Detalle = "ABRIL - SEPTIEMBRE 2027", EsConduccion = 0, EsInstituto = 1, Periodoactivoinstituto = 0, FechaInicial = new DateOnly(2027, 4, 1) },
+            new Periodo { IdPeriodo = "OCT2026", Detalle = "OCTUBRE 2026 - MARZO 2027", EsConduccion = 0, EsInstituto = 1, Periodoactivoinstituto = 1, FechaInicial = new DateOnly(2026, 10, 1) },
+            new Periodo { IdPeriodo = "ABR2026", Detalle = "ABRIL - SEPTIEMBRE 2026", EsConduccion = 0, EsInstituto = 1, Periodoactivoinstituto = 0, FechaInicial = new DateOnly(2026, 4, 1) },
+            new Periodo { IdPeriodo = "OCT2025", Detalle = "OCTUBRE 2025 - MARZO 2026", EsConduccion = 0, EsInstituto = 1, Periodoactivoinstituto = 0, FechaInicial = new DateOnly(2025, 10, 1) },
+            new Periodo { IdPeriodo = "ABR2025", Detalle = "ABRIL - SEPTIEMBRE 2025", EsConduccion = 0, EsInstituto = 1, Periodoactivoinstituto = 0, FechaInicial = new DateOnly(2025, 4, 1) }
+        );
+        await context.SaveChangesAsync();
+
+        var resolver = new PeriodoInstitucionalResolver(context, NullLogger<PeriodoInstitucionalResolver>.Instance);
+        var catalogsService = new dosier_infrastructure.Common.CatalogsService(context, resolver);
+
+        // Los listados visibles operativos excluyen períodos futuros (ABR2027) y devuelven el activo + los 2 anteriores
+        var visibles = await resolver.GetPeriodosInstitucionalesAsync(
+            limite: dosier_application.Academico.IPeriodoInstitucionalResolver.MaxPeriodosVisibles);
+        var visiblesCatalogo = await catalogsService.GetPeriodosAsync();
+
+        Assert.Equal(3, visibles.Count);
+        Assert.Equal(new[] { "OCT2026", "ABR2026", "OCT2025" }, visibles.Select(p => p.IdPeriodo).ToArray());
+        Assert.DoesNotContain(visibles, p => p.IdPeriodo == "ABR2027");
+
+        // En el catálogo administrativo sí se incluyen períodos futuros pre-creados para poder activarlos
+        Assert.Equal(3, visiblesCatalogo.Count);
+        Assert.Equal(new[] { "OCT2026", "ABR2027", "ABR2026" }, visiblesCatalogo.Select(p => p.IdPeriodo).ToArray());
+
+        // Los lookups históricos y futuros por ID siguen resolviendo períodos fuera del top 3
+        Assert.Equal("ABRIL - SEPTIEMBRE 2027", await resolver.GetNombrePeriodoAsync("ABR2027"));
+        Assert.Equal("OCTUBRE 2025 - MARZO 2026", await resolver.GetNombrePeriodoAsync("OCT2025"));
+        Assert.Equal("ABRIL - SEPTIEMBRE 2025", await resolver.GetNombrePeriodoAsync("ABR2025"));
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "PeriodoInstitucional")]
+    public async Task PeriodoHistorico_DocenteNuevoVeReferenciaHistoricaYSoloLecturaEnMotorDocumental()
+    {
+        await using var context = CreateInMemoryContext(Guid.NewGuid().ToString());
+        context.Periodos.AddRange(
+            new Periodo { IdPeriodo = "OCT2026", Detalle = "OCTUBRE 2026 - MARZO 2027", EsConduccion = 0, EsInstituto = 1, Periodoactivoinstituto = 1, FechaInicial = new DateOnly(2026, 10, 1) },
+            new Periodo { IdPeriodo = "ABR2026", Detalle = "ABRIL - SEPTIEMBRE 2026", EsConduccion = 0, EsInstituto = 1, Periodoactivoinstituto = 0, FechaInicial = new DateOnly(2026, 4, 1) }
+        );
+        context.Carreras.Add(new Carrera { IdCarrera = 9, Carrera1 = "Desarrollo de Software", AliasCarrera = "TDS", EsInstituto = 1, Activa = true });
+        context.Cursos.Add(new Curso { IdNivel = 1, IdCarrera = 9, Nivel = "PRIMERO" });
+        context.Mallas.Add(new Malla { IdMalla = 1, IdCarrera = 9, Activa = true, Vigencia = 2026, Descripcion = "Malla 2026" });
+        context.TiposAsignatura.Add(new TipoAsignatura { IdTipoAsignatura = 1, TipoAsignatura1 = "BASICA", Activo = 1 });
+        context.Asignaturas.Add(new Asignatura { IdAsignatura = 101, Asignatura1 = "Programación I", Codigo = "TDS-101" });
+        context.DetalleMallas.Add(new DetalleMalla { IdDetalleMalla = 10, IdMalla = 1, IdAsignatura = 101, IdNivel = 1, IdTipoAsignatura = 1, Creditos = 3, Horas = 144 });
+        context.Modalidades.Add(new Modalidad { IdModalidad = 1, Modalidad1 = "PRESENCIAL", Sufijo = "P" });
+        context.Profesores.Add(new Profesore { IdProfesor = "DOC-ANT", Nombres = "Carlos", Apellidos = "Mendoza", Activo = 1 });
+        context.AsignacionesProfesores.AddRange(
+            new AsignacionesProfesore { IdAsignacion = 500, IdProfesor = "DOC-ANT", IdPeriodo = "ABR2026", IdNivel = 1, IdAsignatura = 101, IdModalidad = 1, Paralelo = "A", Activo = 1 },
+            new AsignacionesProfesore { IdAsignacion = 600, IdProfesor = "DOC-NUEVO", IdPeriodo = "OCT2026", IdNivel = 1, IdAsignatura = 101, IdModalidad = 1, Paralelo = "A", Activo = 1 }
+        );
+        var expAnt = new dosier_domain.Curriculum.Entities.DocExpedienteCurricular
+        {
+            IdExpediente = 70,
+            Uuid = Guid.NewGuid().ToString(),
+            CodigoExpediente = "EXP-70",
+            IdAsignacion = 500,
+            IdPeriodo = "ABR2026",
+            IdCarrera = 9,
+            IdAsignatura = 101,
+            IdDocenteResponsable = "DOC-ANT"
+        };
+        context.DocExpedientesCurriculares.Add(expAnt);
+        var docHist = Dosier.Domain.Common.Documents.DocumentInstance.Create(
+            "PLAN_ANALITICO", 1, expAnt.Uuid, "DOC-ANT", "Plan Analítico Histórico", "PLAN_ANALITICO",
+            idExpediente: 70, idPeriodo: "ABR2026", idCarrera: 9, idAsignatura: 101, idAsignacion: 500, idDocentePropietario: "DOC-ANT");
+        context.DocumentInstances.Add(docHist);
+        context.DocumentTemplates.Add(Dosier.Domain.Common.Documents.DocumentTemplate.Create(
+            code: "PLAN_ANALITICO",
+            name: "Plan Analítico",
+            htmlContent: "<html></html>",
+            category: Dosier.Domain.Common.Documents.DocumentCategory.PeaCurricular,
+            scopeType: "ASIGNATURA",
+            cardinality: "SINGLE"));
+        await context.SaveChangesAsync();
+
+        var resolver = new PeriodoInstitucionalResolver(context, NullLogger<PeriodoInstitucionalResolver>.Instance);
+        var serviceProviderMock = new Moq.Mock<IServiceProvider>();
+        var asigService = new AsignaturasDocenteService(
+            context,
+            resolver,
+            serviceProviderMock.Object,
+            NullLogger<AsignaturasDocenteService>.Instance);
+
+        // 1. Docente nuevo consultando período anterior ABR2026 ve su asignatura por referencia histórica en solo lectura
+        var listaHist = await asigService.GetMisAsignaturasAsync("DOC-NUEVO", "ABR2026");
+        var itemHist = Assert.Single(listaHist);
+        Assert.True(itemHist.EsPeriodoHistorico);
+        Assert.True(itemHist.EsReferenciaHistorica);
+        Assert.Equal("Carlos Mendoza", itemHist.NombreDocenteTitular);
+        Assert.Equal(70, itemHist.IdExpediente);
+
+        // 2. El motor documental bloquea creación de nuevos documentos en ABR2026
+        var portfolioService = new Dosier.Infrastructure.Common.Documents.DocumentPortfolioService(context, resolver);
+        var createBlocked = await portfolioService.CreatePortfolioInstanceAsync(
+            new Dosier.Application.Common.Documents.CreatePortfolioInstanceRequest("PLAN_ANALITICO", IdExpediente: 70),
+            idUsuario: 99,
+            idSigafi: "DOC-NUEVO");
+        Assert.False(createBlocked.Success);
+
+        // 3. AccessPolicy concede rol Lector al docente nuevo y WorkflowService bloquea edición/firma aunque esté en Borrador
+        var accessPolicy = new Dosier.Infrastructure.Common.Documents.DocumentAccessPolicy(context, resolver);
+        var accessRole = await accessPolicy.ResolveAccessRoleAsync(docHist.Uuid, 99, "DOC-NUEVO", new[] { "dosier_docente" });
+        Assert.Equal(Dosier.Application.Common.Documents.DocumentAccessRole.Lector, accessRole);
+
+        var workflow = new Dosier.Infrastructure.Common.Documents.DocumentWorkflowService(
+            context,
+            accessPolicy,
+            Array.Empty<Dosier.Application.Common.Documents.IDocumentValidator>(),
+            resolver);
+        var caps = await workflow.GetCapabilitiesAsync(docHist.Uuid, 99, "DOC-NUEVO", new[] { "dosier_docente" });
+        Assert.NotNull(caps);
+        Assert.False(caps!.PuedeEditar);
+        Assert.False(caps.PuedeFirmar);
+        Assert.False(caps.PuedeEnviarRevision);
+    }
 }
 

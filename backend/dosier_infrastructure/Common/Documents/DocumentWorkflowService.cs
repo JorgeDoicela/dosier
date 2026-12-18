@@ -4,7 +4,10 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Dosier.Application.Common.Documents;
 using Dosier.Domain.Common.Documents;
+using dosier_application.Academico;
+using dosier_infrastructure.Academico;
 using dosier_infrastructure.data.models;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Dosier.Infrastructure.Common.Documents;
 
@@ -13,6 +16,7 @@ public class DocumentWorkflowService : IDocumentWorkflowService
     private readonly DosierContext _db;
     private readonly IDocumentAccessPolicy _accessPolicy;
     private readonly IEnumerable<IDocumentValidator> _validators;
+    private readonly IPeriodoInstitucionalResolver _periodoResolver;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -22,11 +26,42 @@ public class DocumentWorkflowService : IDocumentWorkflowService
     public DocumentWorkflowService(
         DosierContext db,
         IDocumentAccessPolicy accessPolicy,
-        IEnumerable<IDocumentValidator> validators)
+        IEnumerable<IDocumentValidator> validators,
+        IPeriodoInstitucionalResolver? periodoResolver = null)
     {
         _db = db;
         _accessPolicy = accessPolicy;
         _validators = validators;
+        _periodoResolver = periodoResolver ?? new PeriodoInstitucionalResolver(
+            db,
+            NullLogger<PeriodoInstitucionalResolver>.Instance);
+    }
+
+    private async Task<bool> EsInstanciaPeriodoHistoricoAsync(DocumentInstance instance, CancellationToken ct)
+    {
+        var idPeriodo = instance.IdPeriodo;
+        if (string.IsNullOrWhiteSpace(idPeriodo) && instance.IdExpediente.HasValue)
+        {
+            idPeriodo = await _db.DocExpedientesCurriculares.AsNoTracking()
+                .Where(e => e.IdExpediente == instance.IdExpediente.Value)
+                .Select(e => e.IdPeriodo)
+                .FirstOrDefaultAsync(ct);
+        }
+        if (string.IsNullOrWhiteSpace(idPeriodo) &&
+            string.Equals(instance.TemplateCode, "PEA_OFICIAL", StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(instance.EntityUuid))
+        {
+            idPeriodo = await _db.DocPeas.AsNoTracking()
+                .Where(p => p.Uuid == instance.EntityUuid && p.Activo)
+                .Select(p => p.IdPeriodo)
+                .FirstOrDefaultAsync(ct);
+        }
+
+        if (string.IsNullOrWhiteSpace(idPeriodo)) return false;
+        var periodoActivo = await _periodoResolver.GetIdPeriodoActivoAsync(ct);
+        if (string.IsNullOrWhiteSpace(periodoActivo)) return false;
+
+        return !string.Equals(idPeriodo.Trim(), periodoActivo.Trim(), StringComparison.OrdinalIgnoreCase);
     }
 
     public async Task<DocumentCapabilitiesDto?> GetCapabilitiesAsync(
@@ -62,20 +97,25 @@ public class DocumentWorkflowService : IDocumentWorkflowService
 
         var (etapaActual, nextStep) = ResolveCurrentAndNextStep(workflow, instance.WorkflowState);
 
+        bool esPeriodoHistorico = await EsInstanciaPeriodoHistoricoAsync(instance, cancellationToken);
+
         bool inEditableState = instance.WorkflowState.Equals("Borrador", StringComparison.OrdinalIgnoreCase)
                                || instance.WorkflowState.Equals("Observado", StringComparison.OrdinalIgnoreCase)
                                || instance.WorkflowState.Equals("Corregido", StringComparison.OrdinalIgnoreCase);
 
         bool puedeEditar = !esAprobado
+                           && !esPeriodoHistorico
                            && inEditableState
                            && (accessRole is DocumentAccessRole.Propietario or DocumentAccessRole.Colaborador || isAdmin);
 
         bool puedeEnviarRevision = !esAprobado
+                                   && !esPeriodoHistorico
                                    && inEditableState
                                    && nextStep != null
                                    && (accessRole == DocumentAccessRole.Propietario || isAdmin || HasRole(normalizedRoles, nextStep.Role));
 
         bool puedeObservar = !esAprobado
+                             && !esPeriodoHistorico
                              && !inEditableState
                              && nextStep != null
                              && nextStep.CanObserve
@@ -97,6 +137,7 @@ public class DocumentWorkflowService : IDocumentWorkflowService
                 string.Equals(f.FirmanteRol, slot.Label, StringComparison.OrdinalIgnoreCase)));
 
         bool puedeFirmar = !esAprobado
+                           && !esPeriodoHistorico
                            && nextSlot != null
                            && (isAdmin || HasRole(normalizedRoles, nextSlot.Role)
                                || (nextSlot.Order == 1 && accessRole == DocumentAccessRole.Propietario));
@@ -141,6 +182,9 @@ public class DocumentWorkflowService : IDocumentWorkflowService
 
         if (string.Equals(instance.WorkflowState, "Aprobado", StringComparison.OrdinalIgnoreCase))
             return new TransitionWorkflowResult(false, "El documento ya se encuentra aprobado e inmutable.", instance.WorkflowState, instance.WorkflowState, true);
+
+        if (await EsInstanciaPeriodoHistoricoAsync(instance, cancellationToken))
+            return new TransitionWorkflowResult(false, "El documento pertenece a un período académico anterior y es de solo lectura.", instance.WorkflowState, instance.WorkflowState, false);
 
         var template = await _db.DocumentTemplates
             .AsNoTracking()

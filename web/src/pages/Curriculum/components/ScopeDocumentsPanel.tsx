@@ -14,6 +14,7 @@ interface ScopeDocumentsPanelProps {
     idPeriodo?: string | null;
     idCarrera?: number | null;
     title: string;
+    readOnly?: boolean;
 }
 
 const getStatusStyle = (state: string) => {
@@ -31,6 +32,7 @@ export const ScopeDocumentsPanel: React.FC<ScopeDocumentsPanelProps> = ({
     idPeriodo,
     idCarrera,
     title,
+    readOnly = false,
 }) => {
     const navigate = useNavigate();
     const { showToast } = useNotifications();
@@ -173,8 +175,12 @@ export const ScopeDocumentsPanel: React.FC<ScopeDocumentsPanelProps> = ({
                                                     }
                                                     className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-[#005bb5] transition-colors cursor-pointer"
                                                 >
-                                                    Continuar
+                                                    {readOnly ? 'Ver documento' : 'Continuar'}
                                                 </button>
+                                            ) : readOnly ? (
+                                                <span className="text-xs text-slate-400 dark:text-zinc-500">
+                                                    Solo lectura
+                                                </span>
                                             ) : (
                                                 <button
                                                     type="button"

@@ -65,6 +65,7 @@ namespace Dosier.Infrastructure.Common.Documents
         private readonly ImageResourceLoader _imageLoader;
         private readonly DosierContext _db;
         private readonly dosier_application.Common.IAppUrlService _appUrlService;
+        private readonly dosier_application.Academico.IPeriodoInstitucionalResolver _periodoResolver;
 
         // Stateless engines: safe to share across requests
         private static readonly HandlebarsTemplateEngine _handlebarsEngine = new();
@@ -82,7 +83,8 @@ namespace Dosier.Infrastructure.Common.Documents
             IConfiguration configuration,
             IHostEnvironment environment,
             DosierContext db,
-            dosier_application.Common.IAppUrlService appUrlService)
+            dosier_application.Common.IAppUrlService appUrlService,
+            dosier_application.Academico.IPeriodoInstitucionalResolver? periodoResolver = null)
         {
             _templateRepository = templateRepository;
             _auditRepository = auditRepository;
@@ -92,6 +94,9 @@ namespace Dosier.Infrastructure.Common.Documents
             _imageLoader = new ImageResourceLoader(environment);
             _db = db;
             _appUrlService = appUrlService;
+            _periodoResolver = periodoResolver ?? new dosier_infrastructure.Academico.PeriodoInstitucionalResolver(
+                db,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<dosier_infrastructure.Academico.PeriodoInstitucionalResolver>.Instance);
         }
 
         public async Task<DocumentResult> GenerateAsync(
@@ -586,10 +591,8 @@ namespace Dosier.Infrastructure.Common.Documents
                             var materiaNombre = asignatura?.Asignatura1 ?? "Asignatura ISTPET";
                             var carreraNombre = carrera?.Carrera1 ?? "Carrera ISTPET";
 
-                            var periodo = !string.IsNullOrEmpty(pea.IdPeriodo)
-                                ? await _db.Periodos.AsNoTracking().FirstOrDefaultAsync(p => p.IdPeriodo == pea.IdPeriodo, cancellationToken)
-                                : null;
-                            var periodoNombre = !string.IsNullOrWhiteSpace(periodo?.Detalle) ? periodo.Detalle : (pea.IdPeriodo ?? "");
+                            var periodoNombre = await _periodoResolver.GetNombrePeriodoAsync(pea.IdPeriodo, cancellationToken)
+                                ?? (pea.IdPeriodo ?? "");
 
                             void Put(string k, object? v)
                             {

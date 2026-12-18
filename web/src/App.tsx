@@ -267,7 +267,7 @@ function App() {
                             <Route path="/parametros-normativos" element={<Navigate to="/configuracion?tab=parametros" replace />} />
                              <Route path="/emails" element={<RoleRoute allowedRoles={['dosier_admin', 'dosier_coord_acad', 'dosier_vicerrector', 'dosier_coord_carrera']}><EmailEnginePage /></RoleRoute>} />
                              <Route path="/admin/documentos" element={<AdminRoute><DocumentMaintenancePage /></AdminRoute>} />
-                             <Route path="/plantillas" element={<RoleRoute allowedRoles={['ANY']}><DocumentTemplatesPage /></RoleRoute>} />
+                             <Route path="/plantillas" element={<RoleRoute allowedRoles={['dosier_admin', 'dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector']}><DocumentTemplatesPage /></RoleRoute>} />
                              <Route path="/formatos" element={<RedirectPreserveSearch to="/plantillas" />} />
                              <Route path="/formatos-oficiales" element={<RedirectPreserveSearch to="/plantillas" />} />
                              <Route path="/admin/plantillas" element={<RedirectPreserveSearch to="/plantillas" />} />

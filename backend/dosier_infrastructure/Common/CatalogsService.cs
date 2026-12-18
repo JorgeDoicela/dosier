@@ -134,7 +134,9 @@ namespace dosier_infrastructure.Common
 
         public async Task<List<PeriodoCatalogoDto>> GetPeriodosAsync()
         {
-            var periodos = await _periodoResolver.GetPeriodosInstitucionalesAsync();
+            var periodos = await _periodoResolver.GetPeriodosInstitucionalesAsync(
+                limite: IPeriodoInstitucionalResolver.MaxPeriodosVisibles,
+                incluirFuturos: true);
 
             return periodos.Select(p => new PeriodoCatalogoDto
             {
@@ -162,7 +164,7 @@ namespace dosier_infrastructure.Common
                 Detalle = model.Detalle.Trim(),
                 FechaInicial = model.FechaInicial,
                 FechaFinal = model.FechaFinal,
-                Activo = model.Activo ?? false,
+                Activo = false,
                 Cerrado = model.Cerrado ?? false,
                 EsInstituto = 1,
                 EsConduccion = 0,
@@ -170,6 +172,10 @@ namespace dosier_infrastructure.Common
             };
 
             _context.Periodos.Add(entity);
+            if (model.Activo == true)
+            {
+                await ActivarUnicoPeriodoInstitucionalAsync(entity);
+            }
             await _context.SaveChangesAsync();
             _periodoResolver.InvalidateCache();
 
@@ -188,7 +194,8 @@ namespace dosier_infrastructure.Common
 
         public async Task<PeriodoCatalogoDto?> UpdatePeriodoAsync(string id, PeriodoMutationDto model)
         {
-            var existing = await _context.Periodos.FirstOrDefaultAsync(p => p.IdPeriodo == id && p.EsInstituto == 1);
+            var existing = await _context.Periodos.FirstOrDefaultAsync(p =>
+                p.IdPeriodo == id && (p.EsConduccion == 0 || p.EsConduccion == null));
             if (existing == null) return null;
 
             existing.Detalle = model.Detalle;
@@ -227,7 +234,8 @@ namespace dosier_infrastructure.Common
 
         public async Task<PeriodoCatalogoDto?> TogglePeriodoAsync(string id)
         {
-            var existing = await _context.Periodos.FirstOrDefaultAsync(p => p.IdPeriodo == id && p.EsInstituto == 1);
+            var existing = await _context.Periodos.FirstOrDefaultAsync(p =>
+                p.IdPeriodo == id && (p.EsConduccion == 0 || p.EsConduccion == null));
             if (existing == null) return null;
 
             var actualmenteActivo = existing.Periodoactivoinstituto == 1 || (existing.Activo ?? false);

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Filter, Download } from 'lucide-react';
 import { GeistSelect } from '../../../components/Common/GeistSelect';
+import { PeriodoSelect } from '../../../components/Common/PeriodoSelect';
 
 export interface AnalyticsFiltersProps {
     period: string;
@@ -19,7 +20,7 @@ export const AnalyticsFilters: React.FC<AnalyticsFiltersProps> = ({
     setPeriod,
     carrera,
     setCarrera,
-    dbPeriods,
+    dbPeriods: _dbPeriods,
     dbCareers,
     exporting = false,
     exportError = null,
@@ -36,15 +37,14 @@ export const AnalyticsFilters: React.FC<AnalyticsFiltersProps> = ({
                     <span className="text-xs font-medium">Filtrar:</span>
                 </div>
 
-                {/* Select Periodo */}
-                <div className="w-48">
-                    <GeistSelect
+                {/* Select Periodo (SSOT) */}
+                <div className="w-60">
+                    <PeriodoSelect
                         value={period}
-                        onChange={(val) => setPeriod(String(val))}
-                        options={[
-                            { value: 'TODOS', label: 'Todos los períodos' },
-                            ...dbPeriods.map(p => ({ value: p, label: p }))
-                        ]}
+                        onChange={setPeriod}
+                        includeAllOption
+                        allOptionValue="TODOS"
+                        allOptionLabel="Todos los períodos"
                         placeholder="Período..."
                     />
                 </div>

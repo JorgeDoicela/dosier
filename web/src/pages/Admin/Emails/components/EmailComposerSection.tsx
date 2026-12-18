@@ -7,6 +7,7 @@ import type { Carrera, PeaContextItem, PeriodoAcademicoItem, EmailTemplate, Emai
 import RecipientPicker from './RecipientPicker';
 import { getTokenLabel } from '../emailEngineConfig';
 import { GeistSelect } from '../../../../components/Common/GeistSelect';
+import { PeriodoSelect } from '../../../../components/Common/PeriodoSelect';
 import { ENABLE_P12_ELECTRONIC_SIGNATURE } from '../../../../config/featureFlags';
 
 export interface EmailComposerSectionProps {
@@ -145,33 +146,36 @@ export const EmailComposerSection: React.FC<EmailComposerSectionProps> = ({
                             <option value="Periodo">Período académico</option>
                         </GeistSelect>
 
-                        {contextType && (
+                        {contextType === 'PEA' && (
                             <GeistSelect
                                 size="sm"
-                                placeholder={
-                                    contextType === 'PEA'
-                                        ? 'Seleccione un PEA...'
-                                        : 'Seleccione un período...'
-                                }
+                                placeholder="Seleccione un PEA..."
                                 value={selectedEntityUuid}
                                 onChange={val => setSelectedEntityUuid(String(val))}
                             >
-                                <option value="">
-                                    {contextType === 'PEA'
-                                        ? '— Ningún PEA seleccionado —'
-                                        : '— Ningún período seleccionado —'}
-                                </option>
-                                {contextType === 'PEA' && peas.map(p => (
+                                <option value="">— Ningún PEA seleccionado —</option>
+                                {peas.map(p => (
                                     <option key={p.uuid} value={p.uuid}>
                                         {p.codigoAsignatura ? `[${p.codigoAsignatura}] ` : ''}{p.nombreAsignatura}{p.carrera ? ` — ${p.carrera}` : ''}
                                     </option>
                                 ))}
-                                {contextType === 'Periodo' && periodos.map(per => (
-                                    <option key={per.idPeriodo} value={per.idPeriodo}>
-                                        [{per.idPeriodo}] {per.detalle}{per.activo ? ' (Activo)' : ''}
-                                    </option>
-                                ))}
                             </GeistSelect>
+                        )}
+                        {contextType === 'Periodo' && (
+                            <PeriodoSelect
+                                size="sm"
+                                includeAllOption
+                                allOptionLabel="— Ningún período seleccionado —"
+                                showCode
+                                placeholder="Seleccione un período..."
+                                value={selectedEntityUuid}
+                                periodos={periodos.map(per => ({
+                                    id_periodo: per.idPeriodo,
+                                    detalle: per.detalle,
+                                    es_activo: Boolean(per.activo)
+                                }))}
+                                onChange={val => setSelectedEntityUuid(val)}
+                            />
                         )}
                     </div>
                 </div>

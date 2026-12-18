@@ -517,7 +517,9 @@ const DOSIERBuilderShell: React.FC<DOSIERBuilderShellProps> = (props) => {
                                                     <div className="flex items-center gap-2.5 px-3.5 py-2.5 mb-6 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-700 dark:text-amber-400">
                                                         <Shield size={14} className="shrink-0" />
                                                         <span>
-                                                            {readOnlyReason === 'state'
+                                                            {readOnlyReason === 'period'
+                                                                ? 'Período académico anterior: documento en modo solo lectura para consulta.'
+                                                                : readOnlyReason === 'state'
                                                                 ? `Documento en modo solo lectura (Estado: ${projectStatus || 'En Revisión'}). No se admiten modificaciones.`
                                                                 : readOnlyReason === 'review'
                                                                 ? 'Documento en modo solo lectura para revisión académica.'

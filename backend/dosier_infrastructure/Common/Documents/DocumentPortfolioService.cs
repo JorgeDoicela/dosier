@@ -2,7 +2,10 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Dosier.Application.Common.Documents;
 using Dosier.Domain.Common.Documents;
+using dosier_application.Academico;
+using dosier_infrastructure.Academico;
 using dosier_infrastructure.data.models;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Dosier.Infrastructure.Common.Documents;
 
@@ -11,15 +14,19 @@ public class DocumentPortfolioService : IDocumentPortfolioService
     private sealed record ParentVersionInfo(string Uuid, string TemplateCode, int ContentVersion);
 
     private readonly DosierContext _db;
+    private readonly IPeriodoInstitucionalResolver _periodoResolver;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true
     };
 
-    public DocumentPortfolioService(DosierContext db)
+    public DocumentPortfolioService(DosierContext db, IPeriodoInstitucionalResolver? periodoResolver = null)
     {
         _db = db;
+        _periodoResolver = periodoResolver ?? new PeriodoInstitucionalResolver(
+            db,
+            NullLogger<PeriodoInstitucionalResolver>.Instance);
     }
 
     public async Task<IReadOnlyList<TemplateCatalogItemDto>> GetTemplateCatalogAsync(
@@ -214,6 +221,19 @@ public class DocumentPortfolioService : IDocumentPortfolioService
                 {
                     entityUuid = existingPeaUuid;
                 }
+            }
+        }
+
+        // Bloquear creación de nuevos documentos en períodos académicos históricos (solo lectura)
+        if (!string.IsNullOrWhiteSpace(idPeriodo))
+        {
+            var periodoActivo = await _periodoResolver.GetIdPeriodoActivoAsync(cancellationToken);
+            if (!string.IsNullOrWhiteSpace(periodoActivo) &&
+                !string.Equals(idPeriodo.Trim(), periodoActivo.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return new CreatePortfolioInstanceResult(
+                    false,
+                    $"No se pueden crear documentos nuevos en el período '{idPeriodo}' porque ya concluyó (solo lectura).");
             }
         }
 

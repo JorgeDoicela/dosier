@@ -9,13 +9,10 @@ import {
     type PeaBandejaItemDto 
 } from '../../../services/peaService';
 import { 
-    docenteAsignaturasService, 
-    type PeriodoAcademicoDto 
-} from '../../../services/docenteAsignaturasService';
-import { 
     curriculumProjectService, 
     type DocenteCarreraDto 
 } from '../../../services/curriculumProjectService';
+import { usePeriodosAcademicos } from '../../../hooks/usePeriodosAcademicos';
 import { ObservacionesDisciplinarModal } from './Modals/ObservacionesDisciplinarModal';
 import { RecordatorioDocentesModal, type DocenteRezagadoItem } from './Modals/RecordatorioDocentesModal';
 import { useRealtimeSync } from '../../../hooks/useRealtimeSync';
@@ -62,9 +59,10 @@ export const CoordCarreraDashboard: React.FC = () => {
     // Catálogos institucionales
     const [carreras, setCarreras] = useState<DocenteCarreraDto[]>([]);
     const [selectedCarreraId, setSelectedCarreraId] = useState<number | 'todas'>('todas');
-    const [periodos, setPeriodos] = useState<PeriodoAcademicoDto[]>([]);
+    const { periodoActivo, loading: loadingPeriodos } = usePeriodosAcademicos();
     const [selectedPeriodo, setSelectedPeriodo] = useState<string>('');
-    const [catalogsLoaded, setCatalogsLoaded] = useState<boolean>(false);
+    const [carrerasLoaded, setCarrerasLoaded] = useState<boolean>(false);
+    const catalogsLoaded = carrerasLoaded && !loadingPeriodos;
 
     // Datos del workflow
     const [peas, setPeas] = useState<PeaBandejaItemDto[]>([]);
@@ -85,14 +83,13 @@ export const CoordCarreraDashboard: React.FC = () => {
             user?.roles?.includes('dosier_coord_acad'));
     }, [user]);
 
-    // Cargar catálogos iniciales
+    // Cargar catálogos iniciales de carreras
     useEffect(() => {
         let isMounted = true;
         Promise.all([
             curriculumProjectService.getDocenteCarreras().catch(() => []),
-            curriculumProjectService.getCarrerasInstitucionales().catch(() => []),
-            docenteAsignaturasService.getPeriodosAcademicos().catch(() => [])
-        ]).then(([misCarrerasList, todasCarrerasList, periodosList]) => {
+            curriculumProjectService.getCarrerasInstitucionales().catch(() => [])
+        ]).then(([misCarrerasList, todasCarrerasList]) => {
             if (!isMounted) return;
 
             const carrerasDisponibles = (!esSuperAutoridad && misCarrerasList.length > 0)
@@ -100,28 +97,25 @@ export const CoordCarreraDashboard: React.FC = () => {
                 : (todasCarrerasList.length > 0 ? todasCarrerasList : misCarrerasList);
 
             setCarreras(carrerasDisponibles);
-            setPeriodos(periodosList);
 
-            let initialCarrera: number | 'todas' = 'todas';
             if (carrerasDisponibles.length > 0) {
                 const primerId = carrerasDisponibles[0].id_carrera ?? carrerasDisponibles[0].idCarrera;
                 if (primerId) {
-                    initialCarrera = primerId;
                     setSelectedCarreraId(primerId);
                 }
             }
 
-            const activo = periodosList.find(p => p.es_activo) || periodosList[0];
-            let initialPeriodo = '';
-            if (activo) {
-                initialPeriodo = activo.id_periodo;
-                setSelectedPeriodo(activo.id_periodo);
-            }
-
-            setCatalogsLoaded(true);
+            setCarrerasLoaded(true);
         });
         return () => { isMounted = false; };
     }, [esSuperAutoridad]);
+
+    // Sincronizar período activo oficial desde el SSOT
+    useEffect(() => {
+        if (periodoActivo?.id_periodo && !selectedPeriodo) {
+            setSelectedPeriodo(periodoActivo.id_periodo);
+        }
+    }, [periodoActivo, selectedPeriodo]);
 
     // Cargar PEAs de la bandeja según filtros
     const fetchPeas = useCallback(async (isSilent = false) => {

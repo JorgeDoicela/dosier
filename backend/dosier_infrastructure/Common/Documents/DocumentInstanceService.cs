@@ -443,6 +443,39 @@ namespace Dosier.Infrastructure.Common.Documents
                 throw new KeyNotFoundException($"La instancia o proyecto '{uuid}' no existe.");
             }
 
+            // Bloquear guardado si la instancia pertenece a un período académico anterior (solo lectura)
+            var instancePeriodo = instance.IdPeriodo;
+            if (string.IsNullOrWhiteSpace(instancePeriodo) && instance.IdExpediente.HasValue)
+            {
+                instancePeriodo = await _context.DocExpedientesCurriculares.AsNoTracking()
+                    .Where(e => e.IdExpediente == instance.IdExpediente.Value)
+                    .Select(e => e.IdPeriodo)
+                    .FirstOrDefaultAsync(ct);
+            }
+            if (string.IsNullOrWhiteSpace(instancePeriodo) &&
+                string.Equals(instance.TemplateCode, "PEA_OFICIAL", StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrWhiteSpace(instance.EntityUuid))
+            {
+                instancePeriodo = await _context.DocPeas.AsNoTracking()
+                    .Where(p => p.Uuid == instance.EntityUuid && p.Activo)
+                    .Select(p => p.IdPeriodo)
+                    .FirstOrDefaultAsync(ct);
+            }
+            if (!string.IsNullOrWhiteSpace(instancePeriodo))
+            {
+                var periodoResolver = _serviceProvider.GetService<dosier_application.Academico.IPeriodoInstitucionalResolver>()
+                    ?? new dosier_infrastructure.Academico.PeriodoInstitucionalResolver(
+                        _context,
+                        Microsoft.Extensions.Logging.Abstractions.NullLogger<dosier_infrastructure.Academico.PeriodoInstitucionalResolver>.Instance);
+                var periodoActivo = await periodoResolver.GetIdPeriodoActivoAsync(ct);
+                if (!string.IsNullOrWhiteSpace(periodoActivo) &&
+                    !string.Equals(instancePeriodo.Trim(), periodoActivo.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    Console.WriteLine($"[DOSIER] [UpdateMetadataAsync] Instancia '{instance.Uuid}' en período histórico '{instancePeriodo}'. Omitiendo guardado en modo solo lectura.");
+                    return instance;
+                }
+            }
+
             // Para PEA_OFICIAL, validar estado normativo del PEA antes de mutar o clonar instancias
             if (instance.TemplateCode == "PEA_OFICIAL" && !string.IsNullOrWhiteSpace(instance.EntityUuid))
             {
@@ -806,10 +839,12 @@ namespace Dosier.Infrastructure.Common.Documents
 
                     var docenteNombre = docente != null ? $"{docente.Nombres} {docente.Apellidos}".Trim() : "";
 
-                    var periodo = !string.IsNullOrEmpty(pea.IdPeriodo)
-                        ? await _context.Periodos.AsNoTracking().FirstOrDefaultAsync(p => p.IdPeriodo == pea.IdPeriodo, ct)
-                        : null;
-                    var periodoNombre = !string.IsNullOrWhiteSpace(periodo?.Detalle) ? periodo.Detalle : (pea.IdPeriodo ?? "");
+                    var periodoResolver = _serviceProvider.GetService<dosier_application.Academico.IPeriodoInstitucionalResolver>()
+                        ?? new dosier_infrastructure.Academico.PeriodoInstitucionalResolver(
+                            _context,
+                            Microsoft.Extensions.Logging.Abstractions.NullLogger<dosier_infrastructure.Academico.PeriodoInstitucionalResolver>.Instance);
+                    var periodoNombre = await periodoResolver.GetNombrePeriodoAsync(pea.IdPeriodo, ct)
+                        ?? (pea.IdPeriodo ?? "");
 
                     // Resolver autoridades curriculares oficiales para el período del PEA
                     var autResolver = _serviceProvider.GetService<IAutoridadCurricularResolver>();

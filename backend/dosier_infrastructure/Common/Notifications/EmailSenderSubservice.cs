@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using dosier_application.Academico;
 using dosier_application.Common;
 using dosier_application.Common.Notifications;
 using dosier_application.Curriculum.Interfaces;
@@ -1101,15 +1102,16 @@ namespace dosier_infrastructure.Common.Notifications
                             .FirstOrDefaultAsync(a => a.IdAsignatura == pea.IdAsignatura);
                         var carrera = await _context.Carreras.AsNoTracking()
                             .FirstOrDefaultAsync(c => c.IdCarrera == pea.IdCarrera);
-                        var periodo = await _context.Periodos.AsNoTracking()
-                            .FirstOrDefaultAsync(p => p.IdPeriodo == pea.IdPeriodo);
+                        var periodoResolver = _serviceProvider.GetService<IPeriodoInstitucionalResolver>()
+                            ?? new dosier_infrastructure.Academico.PeriodoInstitucionalResolver(
+                                _context,
+                                Microsoft.Extensions.Logging.Abstractions.NullLogger<dosier_infrastructure.Academico.PeriodoInstitucionalResolver>.Instance);
 
                         string nombreAsignatura = asignatura?.Asignatura1?.Trim() ?? $"Asignatura #{pea.IdAsignatura}";
                         string codigoAsignatura = asignatura?.Codigo?.Trim() ?? $"PEA-{pea.IdAsignatura}";
                         string nombreCarrera = carrera?.Carrera1?.Trim() ?? "Carrera Institucional";
-                        string nombrePeriodo = !string.IsNullOrWhiteSpace(periodo?.Detalle)
-                            ? periodo.Detalle.Trim()
-                            : pea.IdPeriodo;
+                        string nombrePeriodo = await periodoResolver.GetNombrePeriodoAsync(pea.IdPeriodo)
+                            ?? pea.IdPeriodo;
 
                         string nombreDocente = "Docente Elaborador";
                         string emailDocente = "";
@@ -1155,8 +1157,12 @@ namespace dosier_infrastructure.Common.Notifications
                 }
                 else if (request.EntityType.Equals("Periodo", StringComparison.OrdinalIgnoreCase))
                 {
-                    var periodo = await _context.Periodos.AsNoTracking()
-                        .FirstOrDefaultAsync(p => p.IdPeriodo == request.EntityUuid);
+                    var periodoResolver = _serviceProvider.GetService<IPeriodoInstitucionalResolver>()
+                        ?? new dosier_infrastructure.Academico.PeriodoInstitucionalResolver(
+                            _context,
+                            Microsoft.Extensions.Logging.Abstractions.NullLogger<dosier_infrastructure.Academico.PeriodoInstitucionalResolver>.Instance);
+
+                    var periodo = await periodoResolver.GetPeriodoByIdAsync(request.EntityUuid);
 
                     if (periodo != null)
                     {
@@ -1171,7 +1177,7 @@ namespace dosier_infrastructure.Common.Notifications
                         contextReplacements["[[periodo_fecha_fin]]"] = periodo.FechaFinal.HasValue
                             ? periodo.FechaFinal.Value.ToString("dd 'de' MMMM 'de' yyyy", cultureEs)
                             : "Por definir";
-                        contextReplacements["[[periodo_estado]]"] = (periodo.Activo == true && periodo.Cerrado != true)
+                        contextReplacements["[[periodo_estado]]"] = periodo.EsActivo
                             ? "Activo"
                             : "Cerrado / Inactivo";
                     }

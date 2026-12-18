@@ -1,5 +1,5 @@
 import api from '../api/axios_config';
-import { invalidatePeriodosCache } from './periodosService';
+import { invalidatePeriodosCache, MAX_PERIODOS_VISIBLES } from './periodosService';
 
 // ─────────────────────────────────────────────────────────────
 //  Tipos y Contratos DTO
@@ -67,7 +67,7 @@ export const configuracionService = {
      * Obtiene el catálogo oficial de períodos académicos.
      */
     getPeriodos: (): Promise<PeriodoAcademicoDto[]> =>
-        api.get<PeriodoAcademicoDto[]>('/catalogs/periodos').then(r => r.data || []),
+        api.get<PeriodoAcademicoDto[]>('/catalogs/periodos').then(r => (r.data || []).slice(0, MAX_PERIODOS_VISIBLES)),
 
     /**
      * Registra un nuevo período académico en el sistema.

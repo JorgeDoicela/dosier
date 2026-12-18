@@ -135,7 +135,7 @@ export const AdminRevisionHistoryPanel: React.FC<AdminRevisionHistoryPanelProps>
                         {pea?.nombreAsignatura || project?.title || project?.titulo || 'Programa de Estudio de la Asignatura'}
                     </h1>
                     <p className="text-sm text-slate-600 dark:text-zinc-400 mt-1 font-medium">
-                        Carrera: <strong className="text-slate-800 dark:text-zinc-200">{pea?.nombreCarrera || project?.carrera || 'ISTPET'}</strong> • Período Lectivo: <strong className="text-slate-800 dark:text-zinc-200">{pea?.idPeriodo || project?.periodo || 'ABR2026'}</strong>
+                        Carrera: <strong className="text-slate-800 dark:text-zinc-200">{pea?.nombreCarrera || project?.carrera || 'ISTPET'}</strong> • Período Lectivo: <strong className="text-slate-800 dark:text-zinc-200">{pea?.idPeriodo || project?.periodo || 'No especificado'}</strong>
                     </p>
                 </div>
 

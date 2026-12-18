@@ -8,13 +8,10 @@ import {
     type PeaBandejaItemDto 
 } from '../../../services/peaService';
 import { 
-    docenteAsignaturasService, 
-    type PeriodoAcademicoDto 
-} from '../../../services/docenteAsignaturasService';
-import { 
     curriculumProjectService, 
     type DocenteCarreraDto 
 } from '../../../services/curriculumProjectService';
+import { usePeriodosAcademicos } from '../../../hooks/usePeriodosAcademicos';
 import { RecordatorioDocentesModal, type DocenteRezagadoItem } from './Modals/RecordatorioDocentesModal';
 import { AuditoriaCacesModal } from './Modals/AuditoriaCacesModal';
 import { useRealtimeSync } from '../../../hooks/useRealtimeSync';
@@ -69,9 +66,10 @@ export const CoordAcadDashboard: React.FC = () => {
     // Catálogos
     const [carreras, setCarreras] = useState<DocenteCarreraDto[]>([]);
     const [selectedCarreraId, setSelectedCarreraId] = useState<number | 'todas'>('todas');
-    const [periodos, setPeriodos] = useState<PeriodoAcademicoDto[]>([]);
+    const { periodos, periodoActivo, loading: loadingPeriodos } = usePeriodosAcademicos();
     const [selectedPeriodo, setSelectedPeriodo] = useState<string>('');
-    const [catalogsLoaded, setCatalogsLoaded] = useState<boolean>(false);
+    const [carrerasLoaded, setCarrerasLoaded] = useState<boolean>(false);
+    const catalogsLoaded = carrerasLoaded && !loadingPeriodos;
 
     // Datos del workflow
     const [peas, setPeas] = useState<PeaBandejaItemDto[]>([]);
@@ -85,25 +83,25 @@ export const CoordAcadDashboard: React.FC = () => {
     const [isRecordatorioOpen, setIsRecordatorioOpen] = useState(false);
     const [auditoriaPea, setAuditoriaPea] = useState<PeaBandejaItemDto | null>(null);
 
-    // Cargar catálogos
+    // Cargar catálogos de carreras
     useEffect(() => {
         let isMounted = true;
-        Promise.all([
-            curriculumProjectService.getCarrerasInstitucionales().catch(() => []),
-            docenteAsignaturasService.getPeriodosAcademicos().catch(() => [])
-        ]).then(([carrerasList, periodosList]) => {
-            if (!isMounted) return;
-            setCarreras(carrerasList);
-            setPeriodos(periodosList);
-
-            const activo = periodosList.find(p => p.es_activo) || periodosList[0];
-            if (activo) {
-                setSelectedPeriodo(activo.id_periodo);
-            }
-            setCatalogsLoaded(true);
-        });
+        curriculumProjectService.getCarrerasInstitucionales()
+            .catch(() => [])
+            .then((carrerasList) => {
+                if (!isMounted) return;
+                setCarreras(carrerasList);
+                setCarrerasLoaded(true);
+            });
         return () => { isMounted = false; };
     }, []);
+
+    // Sincronizar período activo oficial desde el SSOT
+    useEffect(() => {
+        if (periodoActivo?.id_periodo && !selectedPeriodo) {
+            setSelectedPeriodo(periodoActivo.id_periodo);
+        }
+    }, [periodoActivo, selectedPeriodo]);
 
     // Consulta de la bandeja general de PEAs institucionales
     const fetchPeas = useCallback(async (isSilent = false) => {
