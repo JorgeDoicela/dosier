@@ -302,6 +302,7 @@ function App() {
                             <Route path="/documentacion/workspace/:templateCode/:projectUuid" element={<ProtectedRoute><DocumentWorkspace /></ProtectedRoute>} />
                             <Route path="/documentacion/expediente/:idExpediente" element={<ProtectedRoute><ExpedienteAsignaturaPage /></ProtectedRoute>} />
                             <Route path="/documentacion/monitoreo/:projectUuid" element={<RoleRoute allowedRoles={['dosier_admin', 'dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector']}><MonitoreoCurricularPage /></RoleRoute>} />
+                            <Route path="/documentacion/revision/:instanceUuid" element={<RevisionCurricularPage />} />
                             <Route path="/documentacion/revision-tecnica/:projectUuid" element={<RevisionCurricularPage />} />
                             
                             {/* Author / Docente Context */}

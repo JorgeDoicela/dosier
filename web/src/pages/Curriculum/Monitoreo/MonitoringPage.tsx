@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { 
-    ArrowLeft, Activity, 
     CheckCircle2, Layers, FileCheck
 } from 'lucide-react';
 import { monitoreoService, type ProjectMonitoringDetailDto } from '../../../services/monitoreoService';
 import { useWorkflowStates } from '../../../hooks/useWorkflowStates';
 import { PageContainer } from '../../../components/Common/PageContainer';
+import { PageBreadcrumb } from '../../../components/Common/PageBreadcrumb';
 import { SurfaceCard } from '../../../components/Common/SurfaceCard';
 
 /**
@@ -20,7 +20,11 @@ import { SurfaceCard } from '../../../components/Common/SurfaceCard';
 export const MonitoringPage: React.FC = () => {
     const { projectUuid } = useParams<{ projectUuid: string }>();
     const navigate = useNavigate();
+    const location = useLocation();
     const { getEstadoConfig } = useWorkflowStates();
+    const isDocenteContext = location.pathname.includes('/mis-proyectos/');
+    const parentLabel = isDocenteContext ? 'Portafolio Docente' : 'Supervisión Curricular';
+    const parentPath = isDocenteContext ? '/documentacion/mis-proyectos' : '/documentacion';
 
     const [projectDetail, setProjectDetail] = useState<ProjectMonitoringDetailDto | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -76,23 +80,19 @@ export const MonitoringPage: React.FC = () => {
 
     return (
         <PageContainer className="text-text-main selection:bg-text-main selection:text-bg-deep">
+            <PageBreadcrumb
+                onBack={() => navigate(-1)}
+                backLabel={`Volver a ${parentLabel}`}
+                items={[
+                    { label: parentLabel, to: parentPath },
+                    { label: 'Monitoreo Curricular' },
+                ]}
+            />
+
             {/* Header Curricular */}
             <header className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 md:gap-0 sticky top-0 bg-[#f8fafc] dark:bg-[#0b0d11] z-20 pb-4 border-b border-slate-200 dark:border-zinc-800">
-                <div className="flex items-center gap-4">
-                    <button 
-                        onClick={() => navigate(-1)} 
-                        className="p-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 hover:border-[#0070f3] text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition-all cursor-pointer shadow-2xs"
-                        title="Volver a la vista previa"
-                    >
-                        <ArrowLeft size={14} />
-                    </button>
-                    <div>
-                        <div className="flex items-center gap-1.5 text-[10px] font-bold text-text-dim uppercase tracking-[0.3em]">
-                            <Activity size={10} className="text-[#0070f3] animate-pulse" />
-                            <span>Monitoreo de Instrumento Curricular · ISTPET</span>
-                        </div>
-                        <h1 className="page-header-title mt-0.5">{projectDetail.titulo}</h1>
-                    </div>
+                <div className="min-w-0">
+                    <h1 className="page-header-title">{projectDetail.titulo}</h1>
                 </div>
 
                 <div className="flex items-center gap-3">

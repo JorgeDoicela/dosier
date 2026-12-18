@@ -12,6 +12,8 @@ public interface IDocumentPortfolioService
 
     Task<ExpedientePortfolioDto?> GetExpedientePortfolioAsync(
         int idExpediente,
+        string? idSigafiCaller = null,
+        bool isAdmin = false,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<PortfolioDocumentSummaryDto>> GetScopeDocumentsAsync(
@@ -43,6 +45,13 @@ public interface IDocumentPortfolioService
     Task<IReadOnlyList<PortfolioTemplateAnalyticsDto>> GetPortfolioAnalyticsAsync(
         string? idPeriodo = null,
         int? idCarrera = null,
+        IReadOnlyCollection<int>? allowedCarreraIds = null,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<SupervisionExpedienteDto>> GetSupervisionExpedientesAsync(
+        string? idPeriodo = null,
+        int? idCarrera = null,
+        string? templateCode = null,
         IReadOnlyCollection<int>? allowedCarreraIds = null,
         CancellationToken cancellationToken = default);
 }

@@ -54,6 +54,22 @@ public partial class DocumentInstancesController
         return Ok(caps);
     }
 
+    [HttpGet("{uuid}/validate")]
+    [Authorize]
+    public async Task<IActionResult> ValidateInstance(string uuid, CancellationToken ct)
+    {
+        var accessPolicy = HttpContext.RequestServices.GetRequiredService<IDocumentAccessPolicy>();
+        var (idUsuario, idSigafi, roles) = await ResolveCallerAsync(ct);
+        if (!idUsuario.HasValue) return Unauthorized();
+        if (!await accessPolicy.CanReadAsync(uuid, idUsuario.Value, idSigafi, roles, ct))
+            return Forbid();
+
+        var workflow = HttpContext.RequestServices.GetRequiredService<IDocumentWorkflowService>();
+        var result = await workflow.ValidateInstanceAsync(uuid, ct);
+        if (result == null) return NotFound(new { message = "Instancia documental no encontrada." });
+        return Ok(result);
+    }
+
     [HttpPatch("{uuid}/workflow")]
     [Authorize]
     public async Task<IActionResult> TransitionWorkflow(string uuid, [FromBody] TransitionWorkflowRequest request, CancellationToken ct)
@@ -112,6 +128,19 @@ public partial class DocumentInstancesController
         var ok = await workflow.SubsanarObservacionAsync(uuid, obsUuid, request, idUsuario.Value, idSigafi, roles, ct);
         if (!ok) return NotFound(new { message = "Observación no encontrada o sin permisos para subsanar." });
         return Ok(new { message = "Observación marcada como subsanada." });
+    }
+
+    [HttpDelete("{uuid}/observaciones/{idObservacion:int}")]
+    [Authorize(Roles = "dosier_admin,dosier_coord_carrera,dosier_coord_acad,dosier_vicerrector")]
+    public async Task<IActionResult> DeleteObservacion(string uuid, int idObservacion, CancellationToken ct)
+    {
+        var workflow = HttpContext.RequestServices.GetRequiredService<IDocumentWorkflowService>();
+        var (idUsuario, idSigafi, roles) = await ResolveCallerAsync(ct);
+        if (!idUsuario.HasValue) return Unauthorized();
+
+        var ok = await workflow.DeleteObservacionAsync(uuid, idObservacion, idUsuario.Value, idSigafi, roles, ct);
+        if (!ok) return NotFound(new { message = "Observación no encontrada o sin permisos para eliminar." });
+        return Ok(new { message = "Observación eliminada correctamente." });
     }
 
     [HttpGet("{uuid}/trazabilidad")]
@@ -192,6 +221,18 @@ public partial class DocumentInstancesController
         if (string.IsNullOrWhiteSpace(idSigafi)) return Ok(Array.Empty<DocumentColaboracionInvitacionDto>());
 
         var items = await workflow.GetMisInvitacionesColaboracionAsync(idSigafi, ct);
+        return Ok(items);
+    }
+
+    [HttpGet("colaboradores/mis-colaboraciones")]
+    [Authorize]
+    public async Task<IActionResult> GetMisColaboracionesActivas(CancellationToken ct)
+    {
+        var workflow = HttpContext.RequestServices.GetRequiredService<IDocumentWorkflowService>();
+        var (_, idSigafi, _) = await ResolveCallerAsync(ct);
+        if (string.IsNullOrWhiteSpace(idSigafi)) return Ok(Array.Empty<DocumentColaboracionInvitacionDto>());
+
+        var items = await workflow.GetMisColaboracionesActivasAsync(idSigafi, ct);
         return Ok(items);
     }
 

@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { 
     MessageSquare, RefreshCw, Clock, ChevronDown, 
-    Eye, Trash2, FilterX, ArrowLeft, ChevronRight
+    Eye, Trash2, FilterX
 } from 'lucide-react';
 import { 
     getAllFeedback, 
@@ -12,6 +12,7 @@ import {
 } from '../../../services/feedbackService';
 import { PageHeader } from '../../../components/Common/PageHeader';
 import { PageContainer } from '../../../components/Common/PageContainer';
+import { PageBreadcrumb } from '../../../components/Common/PageBreadcrumb';
 import { GeistSelect } from '../../../components/Common/GeistSelect';
 import { FeedbackDiscussionThread } from '../../../components/Feedback/FeedbackDiscussionThread';
 import { getTipoBadge, ESTADO_ROW_OPTIONS } from '../../Feedback/components/FeedbackBadges';
@@ -171,24 +172,12 @@ export const AdminFeedbackPage: React.FC = () => {
 
     return (
         <PageContainer>
-            <nav aria-label="Breadcrumb" className="flex items-center gap-2 mb-1 text-xs text-text-dim animate-fade-in select-none">
-                <Link
-                    to="/solicitudes"
-                    className="p-1 -ml-1 rounded-md hover:bg-surface-hover text-text-dim hover:text-text-main transition-colors inline-flex items-center justify-center no-underline"
-                    title="Volver a Asistencia"
-                    aria-label="Volver a Asistencia"
-                >
-                    <ArrowLeft size={14} />
-                </Link>
-                <Link
-                    to="/solicitudes"
-                    className="hover:text-text-main cursor-pointer transition-colors font-medium no-underline text-inherit"
-                >
-                    Asistencia
-                </Link>
-                <ChevronRight size={12} className="opacity-50 shrink-0" />
-                <span className="text-text-main font-semibold">Bandeja de Incidencias</span>
-            </nav>
+            <PageBreadcrumb
+                items={[
+                    { label: 'Asistencia', to: '/solicitudes' },
+                    { label: 'Bandeja de Incidencias' },
+                ]}
+            />
 
             <PageHeader
                 kicker="Administración Central · DOSIER"

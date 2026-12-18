@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { 
     Plus, MessageSquare, RefreshCw, Pencil, Trash2, 
-    Clock, ChevronDown, FilterX,
-    ArrowLeft, ChevronRight
+    Clock, ChevronDown, FilterX
 } from 'lucide-react';
 import { 
     getMyFeedback, 
@@ -13,6 +12,7 @@ import {
 } from '../../services/feedbackService';
 import { PageHeader } from '../../components/Common/PageHeader';
 import { PageContainer } from '../../components/Common/PageContainer';
+import { PageBreadcrumb } from '../../components/Common/PageBreadcrumb';
 import { FeedbackDiscussionThread } from '../../components/Feedback/FeedbackDiscussionThread';
 import { getTipoBadge, getEstadoBadge } from './components/FeedbackBadges';
 import { FeedbackFilterBar } from './components/FeedbackFilterBar';
@@ -180,24 +180,12 @@ export const UserFeedbackPage: React.FC = () => {
 
     return (
         <PageContainer>
-            <nav aria-label="Breadcrumb" className="flex items-center gap-2 mb-1 text-xs text-text-dim animate-fade-in select-none">
-                <Link
-                    to="/solicitudes"
-                    className="p-1 -ml-1 rounded-md hover:bg-surface-hover text-text-dim hover:text-text-main transition-colors inline-flex items-center justify-center no-underline"
-                    title="Volver a Asistencia"
-                    aria-label="Volver a Asistencia"
-                >
-                    <ArrowLeft size={14} />
-                </Link>
-                <Link
-                    to="/solicitudes"
-                    className="hover:text-text-main cursor-pointer transition-colors font-medium no-underline text-inherit"
-                >
-                    Asistencia
-                </Link>
-                <ChevronRight size={12} className="opacity-50 shrink-0" />
-                <span className="text-text-main font-semibold">{pageTitle}</span>
-            </nav>
+            <PageBreadcrumb
+                items={[
+                    { label: 'Asistencia', to: '/solicitudes' },
+                    { label: pageTitle },
+                ]}
+            />
 
             <PageHeader
                 kicker="Atención y Soporte · DOSIER"

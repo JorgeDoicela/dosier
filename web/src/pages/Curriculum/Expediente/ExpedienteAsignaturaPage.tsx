@@ -1,8 +1,8 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
-import { ArrowLeft } from 'lucide-react';
 import { PageContainer } from '../../../components/Common/PageContainer';
+import { PageBreadcrumb } from '../../../components/Common/PageBreadcrumb';
 import { SurfaceCard } from '../../../components/Common/SurfaceCard';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
     documentPortfolioService,
     type ExpedientePortfolio,
@@ -22,6 +22,8 @@ import { DocumentoColaboradoresModal } from './components/DocumentoColaboradores
 
 export const ExpedienteAsignaturaPage: React.FC = () => {
     const { idExpediente } = useParams<{ idExpediente: string }>();
+    const [searchParams] = useSearchParams();
+    const isRevisionMode = searchParams.get('mode') === 'revision';
     const navigate = useNavigate();
     const { showToast } = useNotifications();
 
@@ -54,6 +56,15 @@ export const ExpedienteAsignaturaPage: React.FC = () => {
                 }
                 setSelectedCode((prev) => {
                     if (prev && sorted.some((t) => t.code === prev)) return prev;
+                    if (isRevisionMode) {
+                        const firstInReview = sorted.find((t) =>
+                            (byCode.get(t.code) || []).some((d) => {
+                                const s = (d.workflow_state || '').toLowerCase();
+                                return s === 'enrevision' || s === 'corregido' || s === 'revisadocoord' || s === 'revisadoacad';
+                            })
+                        );
+                        if (firstInReview) return firstInReview.code;
+                    }
                     const firstObserved = sorted.find((t) =>
                         getTemplateSummaryState(t, byCode.get(t.code) || []).isObserved
                     );
@@ -101,9 +112,13 @@ export const ExpedienteAsignaturaPage: React.FC = () => {
                 doc.template_code,
                 doc.uuid,
                 `?expediente=${parsedId}`,
-                '/documentacion/mis-proyectos'
+                isRevisionMode ? '/documentacion' : '/documentacion/mis-proyectos'
             )
         );
+    };
+
+    const reviewInstance = (doc: PortfolioDocumentSummary) => {
+        navigate(`/documentacion/revision/${doc.uuid}`);
     };
 
     const handleCreateDocument = async (tpl: TemplateCatalogItem) => {
@@ -222,32 +237,33 @@ export const ExpedienteAsignaturaPage: React.FC = () => {
 
     return (
         <PageContainer>
-            {/* Cabecera sobria con retorno en esquina superior izquierda (estándar WorkspaceHeader) */}
-            <div className="flex items-center gap-3">
-                <button
-                    type="button"
-                    onClick={() => navigate('/documentacion/mis-proyectos')}
-                    aria-label="Volver a Portafolio Docente"
-                    title="Volver a Portafolio Docente"
-                    className="p-2 rounded-lg text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
-                >
-                    <ArrowLeft size={18} />
-                </button>
-                <div className="space-y-0.5 min-w-0">
-                    <p className="text-xs text-slate-500 dark:text-zinc-400 truncate">
-                        {[
-                            portfolio.nombre_carrera || 'Carrera institucional',
-                            `Período ${portfolio.id_periodo || 'Activo'}`,
-                            portfolio.codigo_asignatura || null,
-                            esPeriodoHistorico ? 'Solo lectura' : null,
-                        ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                    </p>
-                    <h1 className="page-header-title">
-                        {portfolio.nombre_asignatura || `Asignatura #${portfolio.id_asignatura}`}
-                    </h1>
-                </div>
+            <PageBreadcrumb
+                onBack={() => navigate(isRevisionMode ? '/documentacion' : '/documentacion/mis-proyectos')}
+                backLabel={isRevisionMode ? 'Volver a Revisión Curricular' : 'Volver a Portafolio Docente'}
+                items={[
+                    {
+                        label: isRevisionMode ? 'Revisión Curricular' : 'Portafolio Docente',
+                        onClick: () => navigate(isRevisionMode ? '/documentacion' : '/documentacion/mis-proyectos'),
+                    },
+                    {
+                        label: 'Expediente de asignatura',
+                    },
+                ]}
+            />
+
+            <div className="space-y-1 min-w-0">
+                <p className="text-xs text-slate-500 dark:text-zinc-400 truncate">
+                    {[
+                        portfolio.nombre_carrera || 'Carrera institucional',
+                        `Período ${portfolio.id_periodo || 'Activo'}`,
+                        esPeriodoHistorico ? 'Solo lectura' : null,
+                    ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                </p>
+                <h1 className="page-header-title">
+                    {portfolio.nombre_asignatura || `Asignatura #${portfolio.id_asignatura}`}
+                </h1>
             </div>
 
             {/* Folio Unificado con Riel Conectado */}
@@ -306,10 +322,16 @@ export const ExpedienteAsignaturaPage: React.FC = () => {
                             }
                             busyCode={busyCode}
                             syncingUuid={syncingUuid}
-                            readOnly={esPeriodoHistorico}
+                            readOnly={esPeriodoHistorico || isRevisionMode}
+                            reviewMode={isRevisionMode}
                             onCreateDocument={handleCreateDocument}
                             onOpenInstance={openInstance}
-                            onManageColaboradores={(doc, title) => setColabTarget({ uuid: doc.uuid, title })}
+                            onReviewInstance={reviewInstance}
+                            onManageColaboradores={
+                                !isRevisionMode && !esPeriodoHistorico && (portfolio.es_propietario ?? true)
+                                    ? (doc, title) => setColabTarget({ uuid: doc.uuid, title })
+                                    : undefined
+                            }
                             onSyncFromParent={handleSyncFromParent}
                             onSelectStep={(nextIdx) => {
                                 const target = orderedTemplates[nextIdx];
@@ -326,6 +348,7 @@ export const ExpedienteAsignaturaPage: React.FC = () => {
                 instanceUuid={colabTarget?.uuid ?? null}
                 documentTitle={colabTarget?.title ?? ''}
                 asignaturaNombre={portfolio.nombre_asignatura}
+                onChanged={loadPortfolio}
             />
         </PageContainer>
     );

@@ -10,11 +10,12 @@ import { useNotifications } from '../../../api/NotificationsContext';
 import { cleanTemplateTitle } from '../Expediente/expedienteUtils';
 
 interface ScopeDocumentsPanelProps {
-    scopeType: 'DOCENTE' | 'CARRERA';
+    scopeType: 'DOCENTE' | 'CARRERA' | 'INSTITUCIONAL';
     idPeriodo?: string | null;
     idCarrera?: number | null;
     title: string;
     readOnly?: boolean;
+    reviewMode?: boolean;
 }
 
 const getStatusStyle = (state: string) => {
@@ -33,6 +34,7 @@ export const ScopeDocumentsPanel: React.FC<ScopeDocumentsPanelProps> = ({
     idCarrera,
     title,
     readOnly = false,
+    reviewMode = false,
 }) => {
     const navigate = useNavigate();
     const { showToast } = useNotifications();
@@ -161,22 +163,37 @@ export const ScopeDocumentsPanel: React.FC<ScopeDocumentsPanelProps> = ({
                                         </td>
                                         <td className="py-3.5 px-4 text-right">
                                             {primary ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        navigate(
-                                                            buildWorkspacePath(
-                                                                primary.template_code,
-                                                                primary.uuid,
-                                                                '',
-                                                                returnPath
+                                                <div className="inline-flex items-center gap-2">
+                                                    {reviewMode && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => navigate(`/documentacion/revision/${primary.uuid}`)}
+                                                            className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-[#005bb5] transition-colors cursor-pointer"
+                                                        >
+                                                            Revisar
+                                                        </button>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            navigate(
+                                                                buildWorkspacePath(
+                                                                    primary.template_code,
+                                                                    primary.uuid,
+                                                                    '',
+                                                                    returnPath
+                                                                )
                                                             )
-                                                        )
-                                                    }
-                                                    className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-[#005bb5] transition-colors cursor-pointer"
-                                                >
-                                                    {readOnly ? 'Ver documento' : 'Continuar'}
-                                                </button>
+                                                        }
+                                                        className={
+                                                            reviewMode
+                                                                ? 'px-3 py-1.5 text-xs font-medium rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer'
+                                                                : 'px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-[#005bb5] transition-colors cursor-pointer'
+                                                        }
+                                                    >
+                                                        {reviewMode ? 'Ver en editor' : readOnly ? 'Ver documento' : 'Continuar'}
+                                                    </button>
+                                                </div>
                                             ) : readOnly ? (
                                                 <span className="text-xs text-slate-400 dark:text-zinc-500">
                                                     Solo lectura

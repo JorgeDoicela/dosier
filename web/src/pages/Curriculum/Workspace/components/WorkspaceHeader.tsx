@@ -1,6 +1,6 @@
 import React from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { ChevronRight, ArrowLeft } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
+import { PageBreadcrumb } from '../../../../components/Common/PageBreadcrumb';
 
 interface WorkspaceHeaderProps {
     currentProject: {
@@ -60,25 +60,13 @@ export const WorkspaceHeader: React.FC<WorkspaceHeaderProps> = ({
                         <div className="h-4 w-[1px] bg-border-thin mx-1" />
                     </>
                 )}
-                <Link 
-                    to={returnPath} 
-                    className="p-1.5 rounded-md hover:bg-surface-hover text-text-dim hover:text-text-main transition-colors cursor-pointer inline-flex items-center justify-center"
-                    title="Volver"
-                >
-                    <ArrowLeft size={16} />
-                </Link>
-                <div className="flex flex-col justify-center">
-                    <div className="flex items-center gap-1.5 text-[11px] text-text-dim font-medium">
-                        <Link 
-                            to={returnPath}
-                            className="hover:text-text-main cursor-pointer transition-colors duration-150 no-underline text-inherit"
-                        >
-                            {returnLabel}
-                        </Link>
-                        <ChevronRight size={10} className="opacity-60" />
-                        <span className="text-text-main font-semibold font-mono">{projectCode}</span>
-                    </div>
-                </div>
+                <PageBreadcrumb
+                    size="sm"
+                    items={[
+                        { label: returnLabel, to: returnPath },
+                        { label: projectCode, mono: true },
+                    ]}
+                />
             </div>
         </header>
     );

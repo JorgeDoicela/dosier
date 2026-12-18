@@ -84,7 +84,7 @@ export const MIS_PROYECTOS_CONFIG: HelpConfig = {
     steps: [
         {
             title: 'Pestañas de vista y filtros de búsqueda',
-            description: 'Alterna entre Mis Asignaturas, Aprobados, Gestión Docente y Colaboración Docente en el riel superior, y filtra por carrera, estado o nombre de asignatura.',
+            description: 'Alterna entre Mis Asignaturas, Gestión Docente y Colaboración Docente en el riel superior, y filtra por carrera, estado o nombre de asignatura.',
             highlight: 'content-top'
         },
         {

@@ -203,7 +203,11 @@ public class DocumentWorkflowService : IDocumentWorkflowService
         if (estadoDestino.Equals("Observado", StringComparison.OrdinalIgnoreCase))
         {
             var (_, currentNext) = ResolveCurrentAndNextStep(workflow, estadoAnterior);
-            if (!isAdmin && !(currentNext?.CanObserve == true && accessRole == DocumentAccessRole.Revisor && HasRole(normalizedRoles, currentNext.Role)))
+            bool isSupervisorAuthority = accessRole == DocumentAccessRole.Revisor
+                || normalizedRoles.Contains("dosier_coord_carrera")
+                || normalizedRoles.Contains("dosier_coord_acad")
+                || normalizedRoles.Contains("dosier_vicerrector");
+            if (!isAdmin && !(currentNext?.CanObserve == true && isSupervisorAuthority && HasRole(normalizedRoles, currentNext.Role)))
             {
                 return new TransitionWorkflowResult(false, "No tiene permisos para observar el documento en su etapa actual.", estadoAnterior, null, false);
             }
@@ -276,9 +280,42 @@ public class DocumentWorkflowService : IDocumentWorkflowService
             FechaTransicion = DateTime.UtcNow
         });
 
+        // Sincronización bidireccional con DocPea cuando el documento es PEA_OFICIAL
+        if (string.Equals(instance.TemplateCode, "PEA_OFICIAL", StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(instance.EntityUuid))
+        {
+            var pea = await _db.DocPeas
+                .FirstOrDefaultAsync(p => p.Uuid == instance.EntityUuid && p.Activo, cancellationToken);
+            if (pea != null)
+            {
+                var now = DateTime.UtcNow;
+                pea.Estado = instance.WorkflowState;
+                pea.FechaModificacion = now;
+                if (instance.WorkflowState.Equals("RevisadoCoord", StringComparison.OrdinalIgnoreCase))
+                    pea.FechaRevisadoCoord = now;
+                else if (instance.WorkflowState.Equals("RevisadoAcad", StringComparison.OrdinalIgnoreCase))
+                    pea.FechaRevisadoAcad = now;
+                else if (finaliza)
+                    pea.FechaAprobado = now;
+            }
+        }
+
         await _db.SaveChangesAsync(cancellationToken);
 
         return new TransitionWorkflowResult(true, null, estadoAnterior, instance.WorkflowState, finaliza);
+    }
+
+    public async Task<DocumentValidationResult?> ValidateInstanceAsync(
+        string instanceUuid,
+        CancellationToken cancellationToken = default)
+    {
+        var instance = await _db.DocumentInstances
+            .AsNoTracking()
+            .FirstOrDefaultAsync(i => i.Uuid == instanceUuid, cancellationToken);
+
+        if (instance == null) return null;
+
+        return await RunValidatorsAsync(instance, cancellationToken);
     }
 
     public async Task<IReadOnlyList<DocumentObservacionDto>> GetObservacionesAsync(
@@ -329,7 +366,11 @@ public class DocumentWorkflowService : IDocumentWorkflowService
 
         var access = await _accessPolicy.ResolveAccessRoleAsync(instanceUuid, idUsuario, idSigafi, roles, cancellationToken);
         var normalizedRoles = roles.Select(r => r.Trim().ToLowerInvariant()).ToHashSet();
-        if (access != DocumentAccessRole.Revisor && !normalizedRoles.Contains("dosier_admin"))
+        bool hasReviewerRole = normalizedRoles.Contains("dosier_admin")
+            || normalizedRoles.Contains("dosier_coord_carrera")
+            || normalizedRoles.Contains("dosier_coord_acad")
+            || normalizedRoles.Contains("dosier_vicerrector");
+        if (access != DocumentAccessRole.Revisor && !(access == DocumentAccessRole.Propietario && hasReviewerRole) && !normalizedRoles.Contains("dosier_admin"))
             return null;
 
         var entity = new DocDocumentoObservacion
@@ -381,6 +422,33 @@ public class DocumentWorkflowService : IDocumentWorkflowService
         obs.Estado = "Subsanada";
         obs.FechaSubsanacion = DateTime.UtcNow;
 
+        await _db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<bool> DeleteObservacionAsync(
+        string instanceUuid,
+        int idObservacion,
+        int idUsuario,
+        string? idSigafi,
+        IReadOnlyCollection<string> roles,
+        CancellationToken cancellationToken = default)
+    {
+        var obs = await _db.DocDocumentoObservaciones
+            .FirstOrDefaultAsync(o => o.InstanceUuid == instanceUuid && o.IdObservacion == idObservacion, cancellationToken);
+        if (obs == null) return false;
+
+        var normalizedRoles = roles.Select(r => r.Trim().ToLowerInvariant()).ToHashSet();
+        bool isAdmin = normalizedRoles.Contains("dosier_admin");
+        bool isAuthor = obs.IdUsuarioAutor.HasValue && obs.IdUsuarioAutor.Value == idUsuario;
+
+        if (!isAdmin && !isAuthor)
+        {
+            var access = await _accessPolicy.ResolveAccessRoleAsync(instanceUuid, idUsuario, idSigafi, roles, cancellationToken);
+            if (access != DocumentAccessRole.Revisor) return false;
+        }
+
+        _db.DocDocumentoObservaciones.Remove(obs);
         await _db.SaveChangesAsync(cancellationToken);
         return true;
     }
@@ -467,6 +535,27 @@ public class DocumentWorkflowService : IDocumentWorkflowService
         if (access != DocumentAccessRole.Propietario && !isAdmin)
             return null;
 
+        // Verificar que la plantilla admita colaboración (defensa en profundidad)
+        var templateWorkflowJson = await _db.DocumentTemplates
+            .AsNoTracking()
+            .Where(t => t.Code == instance.TemplateCode && t.IsActive)
+            .Select(t => t.WorkflowConfigJson)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (!string.IsNullOrWhiteSpace(templateWorkflowJson))
+        {
+            try
+            {
+                var wfCfg = JsonSerializer.Deserialize<WorkflowConfigModel>(templateWorkflowJson, JsonOpts);
+                if (wfCfg != null && !wfCfg.AllowCollaboration)
+                    return null;
+            }
+            catch
+            {
+                // Si el JSON de workflow no especifica allowCollaboration, mantener habilitado por defecto
+            }
+        }
+
         var existing = await _db.DocDocumentoColaboradores
             .FirstOrDefaultAsync(c => c.InstanceUuid == instanceUuid && c.IdSigafiDocente == request.IdSigafiDocente, cancellationToken);
 
@@ -546,9 +635,20 @@ public class DocumentWorkflowService : IDocumentWorkflowService
         return true;
     }
 
-    public async Task<IReadOnlyList<DocumentColaboracionInvitacionDto>> GetMisInvitacionesColaboracionAsync(
+    public Task<IReadOnlyList<DocumentColaboracionInvitacionDto>> GetMisInvitacionesColaboracionAsync(
         string? idSigafi,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        BuildColaboracionItemsAsync(idSigafi, "Pendiente", cancellationToken);
+
+    public Task<IReadOnlyList<DocumentColaboracionInvitacionDto>> GetMisColaboracionesActivasAsync(
+        string? idSigafi,
+        CancellationToken cancellationToken = default) =>
+        BuildColaboracionItemsAsync(idSigafi, "Aceptado", cancellationToken);
+
+    private async Task<IReadOnlyList<DocumentColaboracionInvitacionDto>> BuildColaboracionItemsAsync(
+        string? idSigafi,
+        string estadoInvitacion,
+        CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(idSigafi))
             return Array.Empty<DocumentColaboracionInvitacionDto>();
@@ -556,8 +656,8 @@ public class DocumentWorkflowService : IDocumentWorkflowService
         var cleanId = idSigafi.Trim();
         var colabs = await _db.DocDocumentoColaboradores
             .AsNoTracking()
-            .Where(c => c.IdSigafiDocente == cleanId && c.EstadoInvitacion == "Pendiente")
-            .OrderByDescending(c => c.FechaInvitacion)
+            .Where(c => c.IdSigafiDocente == cleanId && c.EstadoInvitacion == estadoInvitacion)
+            .OrderByDescending(c => c.FechaRespuesta ?? c.FechaInvitacion)
             .ToListAsync(cancellationToken);
 
         if (colabs.Count == 0)
@@ -637,7 +737,8 @@ public class DocumentWorkflowService : IDocumentWorkflowService
                 nombreOwner,
                 c.RolColaboracion,
                 c.EstadoInvitacion,
-                c.FechaInvitacion
+                c.FechaInvitacion,
+                inst.WorkflowState
             ));
         }
 

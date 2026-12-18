@@ -33,7 +33,7 @@ import {
     sortOtherPeasIntelligently
 } from '../../utils/recentSubjectStorage';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
-import { isPeaPendienteParaRol, isPeaAprobadoParaRol } from './utils/peaStatusWorkflow';
+import { isPeaAprobadoParaRol } from './utils/peaStatusWorkflow';
 import {
     extractSemesterOptions,
     groupItemsBySemester,
@@ -85,10 +85,9 @@ export const MisAsignaturasPage: React.FC = () => {
 
     const [searchParams, setSearchParams] = useSearchParams();
     const tabParam = searchParams.get('tab');
-    const [vistaActiva, setVistaActiva] = useState<'mis_asignaturas' | 'aprobados' | 'gestion_docente' | 'otros_docentes'>(() => {
+    const [vistaActiva, setVistaActiva] = useState<'mis_asignaturas' | 'gestion_docente' | 'otros_docentes'>(() => {
         if (tabParam === 'otros-docentes' || tabParam === 'otros_docentes') return 'otros_docentes';
         if (tabParam === 'gestion-docente' || tabParam === 'gestion_docente') return 'gestion_docente';
-        if (tabParam === 'aprobados') return 'aprobados';
         return 'mis_asignaturas';
     });
 
@@ -99,14 +98,12 @@ export const MisAsignaturasPage: React.FC = () => {
             setVistaActiva('otros_docentes');
         } else if (tab === 'gestion-docente' || tab === 'gestion_docente') {
             setVistaActiva('gestion_docente');
-        } else if (tab === 'aprobados') {
-            setVistaActiva('aprobados');
-        } else if (tab === 'mis-asignaturas' || tab === 'mis_asignaturas' || !tab) {
+        } else {
             setVistaActiva('mis_asignaturas');
         }
     }, [searchParams]);
 
-    const handleTabChange = useCallback((nuevaVista: 'mis_asignaturas' | 'aprobados' | 'gestion_docente' | 'otros_docentes') => {
+    const handleTabChange = useCallback((nuevaVista: 'mis_asignaturas' | 'gestion_docente' | 'otros_docentes') => {
         setVistaActiva(nuevaVista);
         if (nuevaVista !== 'otros_docentes') {
             setFilterDocente('todos');
@@ -116,8 +113,6 @@ export const MisAsignaturasPage: React.FC = () => {
             newParams.set('tab', 'otros-docentes');
         } else if (nuevaVista === 'gestion_docente') {
             newParams.set('tab', 'gestion-docente');
-        } else if (nuevaVista === 'aprobados') {
-            newParams.set('tab', 'aprobados');
         } else {
             newParams.delete('tab');
         }
@@ -128,6 +123,8 @@ export const MisAsignaturasPage: React.FC = () => {
     const [materias, setMaterias] = useState<DocenteAsignaturaDto[]>([]);
     const [otrosPeas, setOtrosPeas] = useState<PeaBandejaItemDto[]>([]);
     const [invitacionesDoc, setInvitacionesDoc] = useState<DocumentColaboracionInvitacion[]>([]);
+    const [colaboracionesActivas, setColaboracionesActivas] = useState<DocumentColaboracionInvitacion[]>([]);
+    const [showDirectorioOtros, setShowDirectorioOtros] = useState<boolean>(false);
     const [respondingInvId, setRespondingInvId] = useState<number | null>(null);
     const [selectedPeriodo, setSelectedPeriodo] = useState<string>('');
     const esPeriodoHistorico = Boolean(
@@ -193,14 +190,16 @@ export const MisAsignaturasPage: React.FC = () => {
         if (!periodoId) return;
         if (!silent) setRefreshing(true);
         try {
-            const [misMaterias, otros, invs] = await Promise.all([
+            const [misMaterias, otros, invs, colabsActivas] = await Promise.all([
                 getMisMaterias(periodoId).catch(() => []),
                 getPeasOtrosDocentes({ idPeriodo: periodoId }).catch(() => []),
-                documentPortfolioService.getMisInvitacionesColaboracion().catch(() => [])
+                documentPortfolioService.getMisInvitacionesColaboracion().catch(() => []),
+                documentPortfolioService.getMisColaboracionesActivas().catch(() => [])
             ]);
             setMaterias(misMaterias);
             setOtrosPeas(otros);
             setInvitacionesDoc(invs);
+            setColaboracionesActivas(colabsActivas);
             setError(null);
         } catch (err: unknown) {
             console.error('[DOSIER] Error al actualizar materias:', err);
@@ -217,17 +216,20 @@ export const MisAsignaturasPage: React.FC = () => {
         setError(null);
         try {
             if (targetPeriodo) {
-                const [misMaterias, otros, invs] = await Promise.all([
+                const [misMaterias, otros, invs, colabsActivas] = await Promise.all([
                     getMisMaterias(targetPeriodo).catch(() => []),
                     getPeasOtrosDocentes({ idPeriodo: targetPeriodo }).catch(() => []),
-                    documentPortfolioService.getMisInvitacionesColaboracion().catch(() => [])
+                    documentPortfolioService.getMisInvitacionesColaboracion().catch(() => []),
+                    documentPortfolioService.getMisColaboracionesActivas().catch(() => [])
                 ]);
                 setMaterias(misMaterias);
                 setOtrosPeas(otros);
                 setInvitacionesDoc(invs);
+                setColaboracionesActivas(colabsActivas);
             } else {
                 setMaterias([]);
                 setOtrosPeas([]);
+                setColaboracionesActivas([]);
             }
         } catch (err: unknown) {
             console.error('[DOSIER] Error al cargar materias:', err);
@@ -420,11 +422,18 @@ export const MisAsignaturasPage: React.FC = () => {
                 aceptar ? 'success' : 'info'
             );
             if (aceptar) {
-                if (inv.id_expediente) {
-                    navigate(`/documentacion/expediente/${inv.id_expediente}`);
-                } else {
-                    navigate(buildWorkspacePath(inv.template_code, inv.instance_uuid, '', '/documentacion/mis-proyectos'));
-                }
+                setColaboracionesActivas(prev => [
+                    { ...inv, estado_invitacion: 'Aceptado' },
+                    ...prev.filter(c => c.instance_uuid !== inv.instance_uuid)
+                ]);
+                navigate(
+                    buildWorkspacePath(
+                        inv.template_code,
+                        inv.instance_uuid,
+                        inv.id_expediente ? `?expediente=${inv.id_expediente}` : '',
+                        '/documentacion/mis-proyectos?tab=otros-docentes'
+                    )
+                );
             }
         } catch {
             addToast('Error', 'No se pudo procesar la respuesta a la invitación.', 'error');
@@ -526,28 +535,6 @@ export const MisAsignaturasPage: React.FC = () => {
         return m.estado_pea || 'SinIniciar';
     }, []);
 
-    // Asignaturas cuyo portafolio completo ya está aprobado
-    const materiasAprobadas = useMemo(
-        () => materias.filter(m =>
-            m.estado_portafolio
-                ? m.estado_portafolio === 'Aprobado'
-                : isPeaAprobadoParaRol(m.estado_pea, 'dosier_docente')
-        ),
-        [materias]
-    );
-
-    // Asignaturas con documentos pendientes del período
-    const materiasPendientes = useMemo(
-        () => materias.filter(m =>
-            m.estado_portafolio
-                ? m.estado_portafolio !== 'Aprobado'
-                : isPeaPendienteParaRol(m.estado_pea, 'dosier_docente')
-        ),
-        [materias]
-    );
-
-    const materiasVistaActual = vistaActiva === 'aprobados' ? materiasAprobadas : materiasPendientes;
-
     // Conjunto de carreras en las que el docente tiene carga académica asignada
     const carrerasPropiasDocente = useMemo(() => {
         const set = new Set<string>();
@@ -560,19 +547,19 @@ export const MisAsignaturasPage: React.FC = () => {
     // Lista única de carreras para filtro combinando materias propias y de otros docentes
     const carrerasDisponibles = useMemo(() => {
         const unique = new Set<string>();
-        materiasVistaActual.forEach(m => {
+        materias.forEach(m => {
             if (m.nombre_carrera) unique.add(m.nombre_carrera);
         });
         otrosPeas.forEach(p => {
             if (p.nombre_carrera) unique.add(p.nombre_carrera);
         });
         return Array.from(unique).sort();
-    }, [materiasVistaActual, otrosPeas]);
+    }, [materias, otrosPeas]);
 
     // Lista única de modalidades normalizadas para filtro
     const modalidadesDisponibles = useMemo(() => {
         const unique = new Set<string>();
-        materiasVistaActual.forEach(m => {
+        materias.forEach(m => {
             const mod = formatModalidad(m.nombre_modalidad, m.id_modalidad);
             if (mod) unique.add(mod);
         });
@@ -581,7 +568,7 @@ export const MisAsignaturasPage: React.FC = () => {
             if (mod) unique.add(mod);
         });
         return Array.from(unique).sort();
-    }, [materiasVistaActual, otrosPeas]);
+    }, [materias, otrosPeas]);
 
     // Lista única y dinámica de estados presentes
         // Lista única de docentes disponibles para filtro (PEAs de otros docentes)
@@ -607,11 +594,11 @@ export const MisAsignaturasPage: React.FC = () => {
                 raw: p.semestre_nivel ?? (p as { ciclo?: string }).ciclo
             }));
         }
-        return extractSemesterOptions(materiasVistaActual, m => ({
+        return extractSemesterOptions(materias, m => ({
             raw: m.nombre_nivel,
             idNivel: m.id_nivel
         }));
-    }, [vistaActiva, materiasVistaActual, otrosPeas]);
+    }, [vistaActiva, materias, otrosPeas]);
 
     useEffect(() => {
         if (filterSemestre !== 'todos' && !semestresDisponibles.some(s => s.value === filterSemestre)) {
@@ -620,16 +607,14 @@ export const MisAsignaturasPage: React.FC = () => {
     }, [semestresDisponibles, filterSemestre]);
 
     const estadosDisponibles = useMemo(() => {
-        const baseStates = vistaActiva === 'aprobados'
-            ? ['Aprobado']
-            : ['SinIniciar', 'EnProgreso', 'EnRevision', 'Observado', 'NoAplica'];
+        const baseStates = ['SinIniciar', 'EnProgreso', 'EnRevision', 'Observado', 'Aprobado', 'NoAplica'];
 
         const ordered = new Map<string, string>();
         baseStates.forEach(estado => {
             ordered.set(estado.toLowerCase(), estado);
         });
 
-        materiasVistaActual.forEach(m => {
+        materias.forEach(m => {
             const st = getPortfolioStatus(m);
             if (st && !ordered.has(st.toLowerCase())) {
                 ordered.set(st.toLowerCase(), st);
@@ -640,7 +625,7 @@ export const MisAsignaturasPage: React.FC = () => {
             value: estado,
             label: getEstadoLabel(estado)
         }));
-    }, [vistaActiva, materiasVistaActual, getEstadoLabel, getPortfolioStatus]);
+    }, [materias, getEstadoLabel, getPortfolioStatus]);
 
     // Resetear filtros si la selección previa ya no existe en el conjunto disponible
     useEffect(() => {
@@ -661,9 +646,9 @@ export const MisAsignaturasPage: React.FC = () => {
         }
     }, [estadosDisponibles, filterEstado]);
 
-    // Filtrado en vivo y ordenamiento invisible por más recientemente abierto (Mis Asignaturas / Aprobados)
+    // Filtrado en vivo y ordenamiento invisible por más recientemente abierto (Mis Asignaturas)
     const materiasFiltradas = useMemo(() => {
-        const filtradas = materiasVistaActual.filter(m => {
+        const filtradas = materias.filter(m => {
             const modNombre = formatModalidad(m.nombre_modalidad, m.id_modalidad);
             const portfolioStatus = getPortfolioStatus(m);
             const estadoLabel = getEstadoLabel(portfolioStatus);
@@ -702,7 +687,7 @@ export const MisAsignaturasPage: React.FC = () => {
 
         // Algoritmo invisible: ubica de primero la materia más recientemente abierta, sea del estado que sea
         return sortSubjectsByRecentOpen(filtradas);
-    }, [materiasVistaActual, search, filterEstado, filterCarrera, filterModalidad, filterSemestre, filterDocente, getEstadoLabel, getPortfolioStatus, recentsVersion]);
+    }, [materias, search, filterEstado, filterCarrera, filterModalidad, filterSemestre, filterDocente, getEstadoLabel, getPortfolioStatus, recentsVersion]);
 
     const materiasPorSemestre = useMemo(
         () => groupItemsBySemester(materiasFiltradas, m => ({ raw: m.nombre_nivel, idNivel: m.id_nivel })),
@@ -762,6 +747,38 @@ export const MisAsignaturasPage: React.FC = () => {
         () => groupItemsBySemester(otrosPeasFiltrados, p => ({ raw: p.semestre_nivel ?? (p as { ciclo?: string }).ciclo })),
         [otrosPeasFiltrados]
     );
+
+    const colaboracionesActivasPeriodo = useMemo(() => {
+        if (!selectedPeriodo) return colaboracionesActivas;
+        const target = selectedPeriodo.trim().toUpperCase();
+        return colaboracionesActivas.filter(c =>
+            !c.id_periodo || c.id_periodo.trim().toUpperCase() === target
+        );
+    }, [colaboracionesActivas, selectedPeriodo]);
+
+    const colaboracionesActivasFiltradas = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        return colaboracionesActivasPeriodo.filter(c => {
+            const matchesSearch = !q ||
+                cleanTemplateTitle(c.template_name).toLowerCase().includes(q) ||
+                (c.nombre_asignatura || '').toLowerCase().includes(q) ||
+                (c.nombre_carrera || '').toLowerCase().includes(q) ||
+                (c.nombre_propietario || '').toLowerCase().includes(q);
+            const matchesCarrera = filterCarrera === 'todas' || c.nombre_carrera === filterCarrera;
+            const matchesDocente = filterDocente === 'todos' ||
+                (c.nombre_propietario || '').trim().toLowerCase() === filterDocente.toLowerCase();
+            return matchesSearch && matchesCarrera && matchesDocente;
+        });
+    }, [colaboracionesActivasPeriodo, search, filterCarrera, filterDocente]);
+
+    const totalColaboracionesReales = useMemo(() => {
+        const otrosActivos = otrosPeas.filter(
+            p => p.estado_colaboracion === 'Aprobada' || p.estado_colaboracion === 'Pendiente'
+        ).length;
+        return invitacionesDoc.length + colaboracionesActivasPeriodo.length + otrosActivos;
+    }, [invitacionesDoc.length, colaboracionesActivasPeriodo.length, otrosPeas]);
+
+    const mostrarDirectorio = showDirectorioOtros || Boolean(search.trim()) || filterDocente !== 'todos';
 
     const renderPortfolioBadge = (materia: DocenteAsignaturaDto) => {
         const estado = getPortfolioStatus(materia);
@@ -871,25 +888,7 @@ export const MisAsignaturasPage: React.FC = () => {
                                 ? 'text-[#0070f3] dark:text-blue-400'
                                 : 'text-slate-400 dark:text-zinc-500'
                         }`}>
-                            {materiasPendientes.length}
-                        </span>
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => handleTabChange('aprobados')}
-                        className={`pb-2.5 pt-1 px-0.5 text-xs transition-colors cursor-pointer border-b-2 whitespace-nowrap flex items-center gap-2 ${
-                            vistaActiva === 'aprobados'
-                                ? 'border-[#0070f3] text-[#0070f3] dark:border-blue-400 dark:text-blue-400 font-semibold'
-                                : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 font-medium'
-                        }`}
-                    >
-                        <span>Aprobados</span>
-                        <span className={`text-[11px] font-mono ${
-                            vistaActiva === 'aprobados'
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-slate-400 dark:text-zinc-500'
-                        }`}>
-                            {materiasAprobadas.length}
+                            {materias.length}
                         </span>
                     </button>
                     {hasGestionDocenteTemplates && (
@@ -920,7 +919,7 @@ export const MisAsignaturasPage: React.FC = () => {
                                 ? 'text-[#0070f3] dark:text-blue-400'
                                 : 'text-slate-400 dark:text-zinc-500'
                         }`}>
-                            {otrosPeas.length}
+                            {totalColaboracionesReales}
                         </span>
                         {invitacionesDoc.length > 0 && (
                             <span
@@ -1028,7 +1027,7 @@ export const MisAsignaturasPage: React.FC = () => {
                         </div>
                     )}
 
-                    {(vistaActiva === 'mis_asignaturas' || vistaActiva === 'aprobados') && estadosDisponibles.length > 0 && (
+                    {vistaActiva === 'mis_asignaturas' && estadosDisponibles.length > 0 && (
                         <div className="w-44 shrink-0">
                             <GeistSelect
                                 value={filterEstado}
@@ -1063,7 +1062,7 @@ export const MisAsignaturasPage: React.FC = () => {
             </div>
 
             {/* Listado de Asignaturas / Instrumentos PEA */}
-            {(vistaActiva === 'mis_asignaturas' || vistaActiva === 'aprobados') ? (
+            {vistaActiva === 'mis_asignaturas' ? (
                 loading ? (
                     <div className="py-20 flex flex-col items-center justify-center text-zinc-400 space-y-3">
                         <Loader2 className="w-8 h-8 animate-spin text-zinc-500" />
@@ -1072,16 +1071,12 @@ export const MisAsignaturasPage: React.FC = () => {
                 ) : materiasFiltradas.length === 0 ? (
                     <SurfaceCard variant="dashed" className="py-12 px-4 text-center space-y-2">
                         <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                            {vistaActiva === 'aprobados' ? 'No hay asignaturas aprobadas' : 'No se encontraron asignaturas'}
+                            No se encontraron asignaturas
                         </h3>
                         <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
                             {search || filterEstado !== 'todos' || filterCarrera !== 'todas' || filterSemestre !== 'todos' || filterModalidad !== 'todas' || filterDocente !== 'todos'
                                 ? 'No hay materias que coincidan con los filtros aplicados en el período actual.'
-                                : vistaActiva === 'aprobados'
-                                    ? 'Aún no tienes instrumentos aprobados en este período lectivo.'
-                                    : materias.length > 0
-                                        ? 'Todas tus asignaturas asignadas en este período ya fueron enviadas a revisión o aprobadas.'
-                                        : 'No existen materias asignadas para su perfil docente en este período lectivo.'}
+                                : 'No existen materias asignadas para su perfil docente en este período lectivo.'}
                         </p>
                     </SurfaceCard>
                 ) : (
@@ -1274,7 +1269,111 @@ export const MisAsignaturasPage: React.FC = () => {
                     </section>
                 )}
 
-                {loadingOtros ? (
+                {colaboracionesActivasFiltradas.length > 0 && (
+                    <section aria-label="Documentos compartidos conmigo" className="space-y-2.5">
+                        <div className="flex items-center justify-between">
+                            <h2 className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                                Documentos compartidos conmigo
+                            </h2>
+                            <span className="text-xs font-mono text-slate-500 dark:text-zinc-400 tabular-nums">
+                                {colaboracionesActivasFiltradas.length} activo{colaboracionesActivasFiltradas.length === 1 ? '' : 's'}
+                            </span>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 divide-y divide-slate-100 dark:divide-zinc-800 overflow-hidden">
+                            {colaboracionesActivasFiltradas.map((doc) => {
+                                const stateLabel = doc.workflow_state ? getEstadoLabel(doc.workflow_state) : null;
+                                const rolLabel = doc.rol_colaboracion === 'REVISOR' ? 'Revisor par' : 'Coautor';
+                                return (
+                                    <div
+                                        key={doc.id_colaborador}
+                                        className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/60 dark:hover:bg-zinc-900/60 transition-colors"
+                                    >
+                                        <div className="min-w-0 space-y-0.5">
+                                            <div className="flex items-center gap-2">
+                                                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                                                <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100 truncate">
+                                                    {cleanTemplateTitle(doc.template_name)}
+                                                </span>
+                                                <span className="text-[11px] text-slate-400 dark:text-zinc-500 shrink-0">
+                                                    · {rolLabel}
+                                                </span>
+                                            </div>
+                                            <div className="text-xs text-slate-500 dark:text-zinc-400 pl-4 truncate">
+                                                {[
+                                                    doc.nombre_asignatura,
+                                                    doc.nombre_carrera,
+                                                    doc.nombre_propietario ? `Titular: ${doc.nombre_propietario}` : null,
+                                                    stateLabel
+                                                ]
+                                                    .filter(Boolean)
+                                                    .join(' · ')}
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-2 shrink-0 pl-4 sm:pl-0">
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    navigate(
+                                                        buildWorkspacePath(
+                                                            doc.template_code,
+                                                            doc.instance_uuid,
+                                                            doc.id_expediente ? `?expediente=${doc.id_expediente}` : '',
+                                                            '/documentacion/mis-proyectos?tab=otros-docentes'
+                                                        )
+                                                    )
+                                                }
+                                                className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] hover:bg-[#005bb5] text-white transition-colors cursor-pointer"
+                                            >
+                                                Abrir documento
+                                            </button>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </section>
+                )}
+
+                {!mostrarDirectorio && invitacionesDoc.length === 0 && colaboracionesActivasFiltradas.length === 0 && (
+                    <SurfaceCard variant="dashed" className="py-10 px-4 text-center space-y-3">
+                        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                            No tienes documentos compartidos en este período
+                        </h3>
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
+                            Cuando otro docente te invite a colaborar en un documento específico desde su expediente, aparecerá aquí para que lo abras directamente.
+                        </p>
+                        {otrosPeas.length > 0 && (
+                            <div className="pt-1">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowDirectorioOtros(true)}
+                                    className="px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                                >
+                                    Explorar asignaturas de otros docentes ({otrosPeas.length})
+                                </button>
+                            </div>
+                        )}
+                    </SurfaceCard>
+                )}
+
+                {otrosPeas.length > 0 && (invitacionesDoc.length > 0 || colaboracionesActivasFiltradas.length > 0 || mostrarDirectorio) && (
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-zinc-800">
+                        <h2 className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                            Asignaturas de otros docentes
+                        </h2>
+                        <button
+                            type="button"
+                            onClick={() => setShowDirectorioOtros(prev => !prev)}
+                            className="text-xs font-medium text-[#0070f3] dark:text-blue-400 hover:underline cursor-pointer"
+                        >
+                            {mostrarDirectorio
+                                ? 'Ocultar directorio'
+                                : `Explorar asignaturas (${otrosPeas.length})`}
+                        </button>
+                    </div>
+                )}
+
+                {mostrarDirectorio && (loadingOtros ? (
                     <div className="py-20 flex flex-col items-center justify-center text-zinc-400 space-y-3">
                         <Loader2 className="w-8 h-8 animate-spin text-zinc-500" />
                         <p className="text-sm">Consultando instrumentos de otros docentes...</p>
@@ -1456,7 +1555,7 @@ export const MisAsignaturasPage: React.FC = () => {
                             </div>
                         )}
                     />
-                )}
+                ))}
                 </div>
             )}
             </>

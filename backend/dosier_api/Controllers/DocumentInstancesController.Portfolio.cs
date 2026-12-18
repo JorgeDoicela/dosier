@@ -20,7 +20,9 @@ public partial class DocumentInstancesController
     public async Task<IActionResult> GetExpedientePortfolio(int idExpediente, CancellationToken ct = default)
     {
         var portfolio = HttpContext.RequestServices.GetRequiredService<IDocumentPortfolioService>();
-        var result = await portfolio.GetExpedientePortfolioAsync(idExpediente, ct);
+        var (_, idSigafi, roles) = await ResolveCallerAsync(ct);
+        bool isAdmin = roles.Any(r => r.Equals("dosier_admin", StringComparison.OrdinalIgnoreCase));
+        var result = await portfolio.GetExpedientePortfolioAsync(idExpediente, idSigafi, isAdmin, ct);
         if (result == null) return NotFound(new { message = "Expediente curricular no encontrado." });
         return Ok(result);
     }
@@ -131,6 +133,20 @@ public partial class DocumentInstancesController
         var portfolio = HttpContext.RequestServices.GetRequiredService<IDocumentPortfolioService>();
         var allowedCarreras = await ResolveAllowedCarrerasForCallerAsync(ct);
         var items = await portfolio.GetPortfolioAnalyticsAsync(idPeriodo, idCarrera, allowedCarreras, ct);
+        return Ok(items);
+    }
+
+    [HttpGet("portfolio/supervision-expedientes")]
+    [Authorize(Roles = "dosier_admin,dosier_coord_carrera,dosier_coord_acad,dosier_vicerrector")]
+    public async Task<IActionResult> GetSupervisionExpedientes(
+        [FromQuery] string? idPeriodo = null,
+        [FromQuery] int? idCarrera = null,
+        [FromQuery] string? templateCode = null,
+        CancellationToken ct = default)
+    {
+        var portfolio = HttpContext.RequestServices.GetRequiredService<IDocumentPortfolioService>();
+        var allowedCarreras = await ResolveAllowedCarrerasForCallerAsync(ct);
+        var items = await portfolio.GetSupervisionExpedientesAsync(idPeriodo, idCarrera, templateCode, allowedCarreras, ct);
         return Ok(items);
     }
 }

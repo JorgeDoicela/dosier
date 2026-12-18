@@ -10,6 +10,7 @@ export interface TemplateCatalogItem {
     requires_signature: boolean;
     has_inheritance: boolean;
     source_template_code?: string | null;
+    allows_collaboration?: boolean;
 }
 
 export interface PortfolioDocumentSummary {
@@ -30,6 +31,8 @@ export interface PortfolioDocumentSummary {
     parent_instance_uuid?: string | null;
     updated_at: string;
     approved_at?: string | null;
+    colaboradores_activos?: number;
+    colaboradores_pendientes?: number;
 }
 
 export interface ExpedientePortfolio {
@@ -44,6 +47,7 @@ export interface ExpedientePortfolio {
     nombre_carrera?: string | null;
     plantillas_disponibles: TemplateCatalogItem[];
     documentos: PortfolioDocumentSummary[];
+    es_propietario?: boolean;
 }
 
 export interface CreatePortfolioInstancePayload {
@@ -147,6 +151,7 @@ export interface DocumentColaboracionInvitacion {
     rol_colaboracion: string;
     estado_invitacion: string;
     fecha_invitacion: string;
+    workflow_state?: string | null;
 }
 
 export interface DocenteDirectorioItem {
@@ -174,6 +179,44 @@ export interface PortfolioTrayItem {
     firmas_requeridas: number;
     updated_at: string;
     approved_at?: string | null;
+    id_expediente?: number | null;
+    entity_uuid?: string | null;
+    codigo_asignatura?: string | null;
+    nivel?: string | null;
+    modalidad?: string | null;
+    paralelo?: string | null;
+    colaboradores_activos?: number;
+    colaboradores_pendientes?: number;
+}
+
+export interface SupervisionExpediente {
+    id_expediente: number;
+    uuid_expediente: string;
+    id_periodo: string;
+    id_carrera: number;
+    nombre_carrera?: string | null;
+    id_asignatura: number;
+    nombre_asignatura?: string | null;
+    codigo_asignatura?: string | null;
+    nivel?: string | null;
+    modalidad?: string | null;
+    paralelo?: string | null;
+    id_docente_responsable?: string | null;
+    nombre_docente?: string | null;
+    total_plantillas_requeridas: number;
+    total_documentos: number;
+    pendientes_revision: number;
+    observados: number;
+    aprobados: number;
+    borradores: number;
+    ultima_actualizacion: string;
+    documentos: PortfolioTrayItem[];
+}
+
+export interface DocumentValidationResultDto {
+    is_valid: boolean;
+    errors: string[];
+    metrics?: Record<string, unknown> | null;
 }
 
 export interface PortfolioTemplateAnalytics {
@@ -229,6 +272,11 @@ export const documentPortfolioService = {
         return res.data;
     },
 
+    async validateInstance(uuid: string): Promise<DocumentValidationResultDto> {
+        const res = await api.get(`/documents/instances/${uuid}/validate`);
+        return res.data;
+    },
+
     async transitionWorkflow(uuid: string, estadoDestino: string, motivo?: string) {
         const res = await api.patch(`/documents/instances/${uuid}/workflow`, {
             estado_destino: estadoDestino,
@@ -254,6 +302,10 @@ export const documentPortfolioService = {
         await api.patch(`/documents/instances/${uuid}/observaciones/${obsUuid}/subsanar`, {
             respuesta_docente: respuestaDocente,
         });
+    },
+
+    async deleteObservacion(uuid: string, idObservacion: number): Promise<void> {
+        await api.delete(`/documents/instances/${uuid}/observaciones/${idObservacion}`);
     },
 
     async getTrazabilidad(uuid: string): Promise<DocumentTrazabilidad[]> {
@@ -287,6 +339,11 @@ export const documentPortfolioService = {
         return Array.isArray(res.data) ? res.data : [];
     },
 
+    async getMisColaboracionesActivas(): Promise<DocumentColaboracionInvitacion[]> {
+        const res = await api.get('/documents/instances/colaboradores/mis-colaboraciones');
+        return Array.isArray(res.data) ? res.data : [];
+    },
+
     async getDocentesDirectorio(query?: string): Promise<DocenteDirectorioItem[]> {
         const res = await api.get('/documents/instances/colaboradores/directorio', {
             params: query?.trim() ? { q: query.trim() } : undefined,
@@ -309,6 +366,15 @@ export const documentPortfolioService = {
         idCarrera?: number;
     }): Promise<PortfolioTemplateAnalytics[]> {
         const res = await api.get('/documents/instances/portfolio/analytics', { params });
+        return Array.isArray(res.data) ? res.data : [];
+    },
+
+    async getSupervisionExpedientes(params?: {
+        idPeriodo?: string;
+        idCarrera?: number;
+        templateCode?: string;
+    }): Promise<SupervisionExpediente[]> {
+        const res = await api.get('/documents/instances/portfolio/supervision-expedientes', { params });
         return Array.isArray(res.data) ? res.data : [];
     },
 };

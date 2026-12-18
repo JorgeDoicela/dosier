@@ -20,8 +20,10 @@ interface ExpedienteDetailFolioProps {
     busyCode: string | null;
     syncingUuid: string | null;
     readOnly?: boolean;
+    reviewMode?: boolean;
     onCreateDocument: (tpl: TemplateCatalogItem) => void;
     onOpenInstance: (doc: PortfolioDocumentSummary) => void;
+    onReviewInstance?: (doc: PortfolioDocumentSummary) => void;
     onManageColaboradores?: (doc: PortfolioDocumentSummary, displayTitle: string) => void;
     onSyncFromParent: (doc: PortfolioDocumentSummary) => void;
     onSelectStep: (nextIndex: number) => void;
@@ -36,13 +38,16 @@ export const ExpedienteDetailFolio: React.FC<ExpedienteDetailFolioProps> = ({
     busyCode,
     syncingUuid,
     readOnly = false,
+    reviewMode = false,
     onCreateDocument,
     onOpenInstance,
+    onReviewInstance,
     onManageColaboradores,
     onSyncFromParent,
     onSelectStep,
 }) => {
     const isMultiple = isMultipleTemplate(template);
+    const allowsCollaboration = template.allows_collaboration !== false;
     const singleInst = !isMultiple ? instances[0] : undefined;
     const summary = getTemplateSummaryState(template, instances);
     const isBusy = busyCode === template.code;
@@ -50,6 +55,16 @@ export const ExpedienteDetailFolio: React.FC<ExpedienteDetailFolioProps> = ({
     const displayTitle = cleanTemplateTitle(template.name);
     const displayParentName = parentName ? cleanTemplateTitle(parentName) : undefined;
     const description = getDefaultTemplateDescription(template, displayParentName);
+
+    const formatColaboracionSummary = (doc: PortfolioDocumentSummary) => {
+        const activos = doc.colaboradores_activos ?? 0;
+        const pendientes = doc.colaboradores_pendientes ?? 0;
+        if (activos === 0 && pendientes === 0) return 'Solo titular';
+        const parts: string[] = [];
+        if (activos > 0) parts.push(`${activos} ${activos === 1 ? 'activo' : 'activos'}`);
+        if (pendientes > 0) parts.push(`${pendientes} ${pendientes === 1 ? 'pendiente' : 'pendientes'}`);
+        return parts.join(' · ');
+    };
 
     const renderPrimaryAction = () => {
         if (isMultiple) {
@@ -72,15 +87,38 @@ export const ExpedienteDetailFolio: React.FC<ExpedienteDetailFolioProps> = ({
             const isApproved = stateLower === 'aprobado' || stateLower === 'publicado';
             const viewOnly = readOnly || isApproved;
 
+            const totalColabs = (singleInst.colaboradores_activos ?? 0) + (singleInst.colaboradores_pendientes ?? 0);
+
+            if (reviewMode && onReviewInstance) {
+                return (
+                    <div className="flex items-center gap-2 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => onOpenInstance(singleInst)}
+                            className="px-3.5 py-2 text-xs font-medium rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                        >
+                            Ver en editor
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => onReviewInstance(singleInst)}
+                            className="px-4 py-2 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-[#005bb5] active:bg-[#004ca3] transition-colors shadow-xs cursor-pointer shrink-0"
+                        >
+                            {isApproved ? 'Ver dictamen' : 'Revisar documento'}
+                        </button>
+                    </div>
+                );
+            }
+
             return (
                 <div className="flex items-center gap-2 shrink-0">
-                    {!readOnly && onManageColaboradores && (
+                    {!readOnly && allowsCollaboration && onManageColaboradores && (
                         <button
                             type="button"
                             onClick={() => onManageColaboradores(singleInst, displayTitle)}
                             className="px-3.5 py-2 text-xs font-medium rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
                         >
-                            Colaboradores
+                            {totalColabs > 0 ? `Colaboradores (${totalColabs})` : 'Colaboradores'}
                         </button>
                     )}
                     <button
@@ -165,6 +203,17 @@ export const ExpedienteDetailFolio: React.FC<ExpedienteDetailFolioProps> = ({
                     </dd>
                 </div>
 
+                {singleInst && allowsCollaboration && (
+                    <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
+                        <dt className="font-mono text-slate-400 dark:text-zinc-500 uppercase tracking-wider text-[11px] shrink-0 w-36">
+                            Colaboración
+                        </dt>
+                        <dd className="text-slate-700 dark:text-zinc-300 flex-1">
+                            {formatColaboracionSummary(singleInst)}
+                        </dd>
+                    </div>
+                )}
+
                 {template.has_inheritance && template.source_template_code && (
                     <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
                         <dt className="font-mono text-slate-400 dark:text-zinc-500 uppercase tracking-wider text-[11px] shrink-0 w-36">
@@ -237,7 +286,7 @@ export const ExpedienteDetailFolio: React.FC<ExpedienteDetailFolioProps> = ({
                                                     {syncingUuid === inst.uuid ? 'Sincronizando...' : 'Sincronizar'}
                                                 </button>
                                             )}
-                                            {onManageColaboradores && (
+                                            {!readOnly && allowsCollaboration && onManageColaboradores && (
                                                 <button
                                                     type="button"
                                                     onClick={() =>
@@ -248,7 +297,18 @@ export const ExpedienteDetailFolio: React.FC<ExpedienteDetailFolioProps> = ({
                                                     }
                                                     className="px-3 py-1.5 text-xs font-medium rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                                                 >
-                                                    Colaboradores
+                                                    {(inst.colaboradores_activos ?? 0) + (inst.colaboradores_pendientes ?? 0) > 0
+                                                        ? `Colaboradores (${(inst.colaboradores_activos ?? 0) + (inst.colaboradores_pendientes ?? 0)})`
+                                                        : 'Colaboradores'}
+                                                </button>
+                                            )}
+                                            {reviewMode && onReviewInstance && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onReviewInstance(inst)}
+                                                    className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-[#005bb5] transition-colors cursor-pointer"
+                                                >
+                                                    Revisar
                                                 </button>
                                             )}
                                             <button

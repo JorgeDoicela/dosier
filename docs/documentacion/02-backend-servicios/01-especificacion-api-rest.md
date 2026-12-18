@@ -195,10 +195,12 @@ Orquestación de instancias documentales generadas, snapshots forenses y manteni
 | `DELETE`| `/maintenance/purge-file/{uuid}` | `DOSIER_ADMIN` | Purga física de un PDF obsoleto preservando la trazabilidad forense. |
 | `POST`| `/maintenance/purge-all-obsolete` | `DOSIER_ADMIN` | Purga masiva de binarios preliminares obsoletos del servidor. |
 | `GET` | `/{uuid}/capabilities` | Autenticado | Retorna capacidades efectivas (editar, observar, firmar, etapa actual) según el workflow declarativo de la plantilla. |
-| `PATCH`| `/{uuid}/workflow` | Autenticado | Ejecuta transiciones de estado agnósticas validando reglas RBAC y validadores `IDocumentValidator` (Strategy). |
+| `GET` | `/{uuid}/validate` | Autenticado | Ejecuta los validadores `IDocumentValidator` registrados para la plantilla de la instancia y devuelve el estado de cumplimiento normativo sin mutar estado. |
+| `PATCH`| `/{uuid}/workflow` | Autenticado | Ejecuta transiciones de estado agnósticas validando reglas RBAC y validadores `IDocumentValidator` (Strategy), sincronizando `doc_peas` cuando aplica a `PEA_OFICIAL`. |
 | `GET` | `/{uuid}/observaciones` | Autenticado | Lista observaciones disciplinarias y normativas de la instancia documental. |
 | `POST`| `/{uuid}/observaciones` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Registra una observación por sección sobre cualquier instancia. |
 | `PATCH`| `/{uuid}/observaciones/{obsUuid}/subsanar` | Autenticado | Registra respuesta de subsanación sobre una observación pendiente. |
+| `DELETE`| `/{uuid}/observaciones/{idObservacion}` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Elimina una observación registrada sobre la instancia documental (autor, revisor autorizado o administrador). |
 | `GET` | `/{uuid}/trazabilidad` | Autenticado | Retorna historial forense inmutable de transiciones de estado y hashes SHA-256. |
 | `GET` | `/{uuid}/colaboradores` | Autenticado | Lista coautores y revisores invitados en `doc_documento_colaboradores`. |
 | `POST`| `/{uuid}/colaboradores` | Autenticado | Invita a un docente colaborador (control de acceso CoWork agnóstico). |
@@ -208,7 +210,8 @@ Orquestación de instancias documentales generadas, snapshots forenses y manteni
 | `GET` | `/portfolio/scope` | Autenticado | Lista instancias de ámbito `DOCENTE` o `CARRERA` filtradas por período, carrera o docente. |
 | `POST`| `/portfolio` | Autenticado | Crea una nueva instancia respetando cardinalidad (`SINGLE`/`MULTIPLE`) y aplicando herencia declarativa desde el documento padre. |
 | `POST`| `/{uuid}/sync-parent` | Autenticado | Re-sincroniza campos heredados desde la versión vigente del documento padre vinculado en `doc_documento_relaciones`. |
-| `GET` | `/portfolio/tray` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Bandeja unificada multi-documento filtrable por plantilla, período, carrera y estado. |
+| `GET` | `/portfolio/tray` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Bandeja unificada multi-documento filtrable por plantilla, período, carrera y estado, enriquecida con contexto académico (`id_expediente`, `nivel`, `modalidad`, `paralelo`). |
+| `GET` | `/portfolio/supervision-expedientes` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Consolida expedientes de asignatura con todos sus instrumentos (`PEA_OFICIAL`, `PLAN_ANALITICO` y demás plantillas de ámbito `ASIGNATURA`), conteos de revisión y aislamiento estricto por carrera autorizada. |
 | `GET` | `/portfolio/analytics` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Agregación SQL de cumplimiento CACES por tipo de documento y estado de workflow. |
 
 ---

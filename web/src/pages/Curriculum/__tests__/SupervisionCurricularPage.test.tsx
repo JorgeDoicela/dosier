@@ -1,15 +1,11 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { SupervisionCurricularPage } from '../SupervisionCurricularPage';
 import { documentPortfolioService } from '../../../services/documentPortfolioService';
 
-vi.mock('../components/PeaSupervisionTray', () => ({
-    PeaSupervisionTray: () => <div data-testid="pea-tray">PEA Tray</div>,
-}));
-
-vi.mock('../components/MultiDocumentSupervisionTray', () => ({
-    MultiDocumentSupervisionTray: () => <div data-testid="multi-tray">Multi Tray</div>,
+vi.mock('../components/SupervisionExpedientesTray', () => ({
+    SupervisionExpedientesTray: () => <div data-testid="expedientes-tray">Expedientes Tray</div>,
 }));
 
 vi.mock('../components/ScopeDocumentsPanel', () => ({
@@ -18,42 +14,49 @@ vi.mock('../components/ScopeDocumentsPanel', () => ({
 
 vi.mock('../../../services/documentPortfolioService', () => ({
     documentPortfolioService: {
-        getTemplateCatalog: vi.fn().mockResolvedValue([
-            { code: 'INF_CARRERA', name: 'Informe de Carrera', scope_type: 'CARRERA', cardinality: 'SINGLE' },
-        ]),
+        getTemplateCatalog: vi.fn(),
     },
 }));
 
 describe('SupervisionCurricularPage', () => {
-    it('alterna entre las 3 pestañas sobre riel plano cuando existen plantillas de Gestión de Carrera', async () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        (documentPortfolioService.getTemplateCatalog as ReturnType<typeof vi.fn>).mockImplementation(
+            async (scopeType?: string) => {
+                if (scopeType === 'CARRERA') {
+                    return [{ code: 'INF_CARRERA', name: 'Informe de Carrera', scope_type: 'CARRERA', cardinality: 'SINGLE' }];
+                }
+                return [];
+            }
+        );
+    });
+
+    it('renderiza la bandeja unificada de Expedientes de Asignatura y alterna con Gestión de Carrera sobre riel plano', async () => {
         render(
             <MemoryRouter>
                 <SupervisionCurricularPage />
             </MemoryRouter>
         );
 
-        expect(screen.getByTestId('pea-tray')).toBeInTheDocument();
-
-        fireEvent.click(screen.getByRole('button', { name: 'Portafolio Multi-Documento' }));
-        expect(screen.getByTestId('multi-tray')).toBeInTheDocument();
+        expect(screen.getByTestId('expedientes-tray')).toBeInTheDocument();
 
         const gestionTab = await screen.findByRole('button', { name: 'Gestión de Carrera' });
         fireEvent.click(gestionTab);
         expect(screen.getByTestId('scope-panel')).toHaveTextContent('Documentos de Gestión de Carrera');
 
-        fireEvent.click(screen.getByRole('button', { name: 'Programas de Estudio (PEA)' }));
-        expect(screen.getByTestId('pea-tray')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Expedientes de Asignatura' }));
+        expect(screen.getByTestId('expedientes-tray')).toBeInTheDocument();
     });
 
-    it('oculta Gestión de Carrera si no existen plantillas configuradas para ese ámbito', async () => {
-        (documentPortfolioService.getTemplateCatalog as ReturnType<typeof vi.fn>).mockResolvedValueOnce([]);
+    it('oculta las pestañas de otros ámbitos si solo existen documentos de asignatura', async () => {
+        (documentPortfolioService.getTemplateCatalog as ReturnType<typeof vi.fn>).mockResolvedValue([]);
         render(
             <MemoryRouter>
                 <SupervisionCurricularPage />
             </MemoryRouter>
         );
 
-        await waitFor(() => expect(screen.getByTestId('pea-tray')).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByTestId('expedientes-tray')).toBeInTheDocument());
         expect(screen.queryByRole('button', { name: 'Gestión de Carrera' })).not.toBeInTheDocument();
     });
 });

@@ -2,11 +2,14 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Loader2 } from 'lucide-react';
 import { curriculumProjectService } from '../../../../services/curriculumProjectService';
 import type { TraceabilityItemDto } from '../../../../services/curriculumProjectService';
+import { documentPortfolioService } from '../../../../services/documentPortfolioService';
 import type { PeaDto } from '../../../../services/peaService';
 import type { ProjectDetail } from '../types/revisionTecnicaTypes';
 
 interface AdminRevisionHistoryPanelProps {
     projectUuid: string;
+    instanceUuid?: string;
+    isPeaDocument?: boolean;
     pea?: PeaDto | null;
     project?: ProjectDetail | null;
 }
@@ -71,6 +74,8 @@ const ESTADOS_MAP: Record<string, { label: string; dotClass: string; textClass: 
 
 export const AdminRevisionHistoryPanel: React.FC<AdminRevisionHistoryPanelProps> = ({
     projectUuid,
+    instanceUuid,
+    isPeaDocument = true,
     pea,
     project
 }) => {
@@ -80,9 +85,24 @@ export const AdminRevisionHistoryPanel: React.FC<AdminRevisionHistoryPanelProps>
     const loadTraceability = useCallback(async () => {
         setLoading(true);
         try {
-            const data = await curriculumProjectService.getTraceability(projectUuid);
-            const list = Array.isArray(data) ? data : [];
-            setTrazabilidad(list);
+            if (!isPeaDocument && (instanceUuid || projectUuid)) {
+                const docTrace = await documentPortfolioService.getTrazabilidad(instanceUuid || projectUuid);
+                const mapped: TraceabilityItemDto[] = docTrace.map((t) => ({
+                    id_trazabilidad: t.id_trazabilidad,
+                    estado_anterior: t.estado_anterior || undefined,
+                    estado_nuevo: t.estado_nuevo,
+                    fecha_cambio: t.fecha_transicion,
+                    nombre_usuario: t.nombre_usuario || t.rol_usuario || 'Sistema',
+                    rol_usuario: t.rol_usuario || undefined,
+                    motivo: t.motivo || t.etapa_workflow || undefined,
+                    hash_integridad: t.hash_integridad_sha256 || undefined,
+                }));
+                setTrazabilidad(mapped);
+            } else {
+                const data = await curriculumProjectService.getTraceability(projectUuid);
+                const list = Array.isArray(data) ? data : [];
+                setTrazabilidad(list);
+            }
         } catch (err) {
             console.error('[DOSIER] Error al cargar trazabilidad:', err);
             if (pea?.trazabilidades && Array.isArray(pea.trazabilidades)) {

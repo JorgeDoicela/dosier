@@ -14,6 +14,7 @@ interface DocumentoColaboradoresModalProps {
     instanceUuid: string | null;
     documentTitle: string;
     asignaturaNombre?: string | null;
+    onChanged?: () => void;
 }
 
 const getInvitacionStatus = (estado: string) => {
@@ -33,6 +34,7 @@ export const DocumentoColaboradoresModal: React.FC<DocumentoColaboradoresModalPr
     instanceUuid,
     documentTitle,
     asignaturaNombre,
+    onChanged,
 }) => {
     const { showToast } = useNotifications();
     const [colaboradores, setColaboradores] = useState<DocumentColaborador[]>([]);
@@ -104,6 +106,7 @@ export const DocumentoColaboradoresModal: React.FC<DocumentoColaboradoresModalPr
                 return [created, ...filtered];
             });
             setSelectedDocenteId('');
+            onChanged?.();
             showToast({
                 title: 'Invitación enviada',
                 body: `Se invitó a ${created.nombre_docente || created.id_sigafi_docente} a colaborar en este documento.`,
@@ -126,6 +129,7 @@ export const DocumentoColaboradoresModal: React.FC<DocumentoColaboradoresModalPr
             setRemovingId(colab.id_colaborador);
             await documentPortfolioService.removeColaborador(instanceUuid, colab.id_colaborador);
             setColaboradores((prev) => prev.filter((c) => c.id_colaborador !== colab.id_colaborador));
+            onChanged?.();
             showToast({
                 title: 'Colaborador retirado',
                 body: `${colab.nombre_docente || colab.id_sigafi_docente} fue retirado de este documento.`,
