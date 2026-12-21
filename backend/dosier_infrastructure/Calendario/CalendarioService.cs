@@ -486,9 +486,139 @@ public partial class CalendarioService : ICalendarioService
                         false,
                         p.IdCarrera,
                         nombreCarrera,
-                        nombreDocente
+                        nombreDocente,
+                        PuedeGestionar: false,
+                        CodigoPlantilla: "PEA_OFICIAL",
+                        NombrePlantilla: "Programa de Estudio de la Asignatura (PEA)"
                     ));
                 }
+            }
+        }
+
+        // 1b. ACTIVIDAD DE OTROS DOCUMENTOS DEL MOTOR DOCUMENTAL (Plan Analítico, Tutorías, Informes, etc.)
+        var docsQuery = _context.DocumentInstances.AsNoTracking()
+            .Where(d => d.TemplateCode != "PEA_OFICIAL"
+                && d.State != Dosier.Domain.Common.Documents.DocumentState.Annulled);
+
+        if (idCarreraFiltro.HasValue)
+        {
+            if (!isAutoridadSuperior && !scope.CarreraIds.Contains(idCarreraFiltro.Value))
+            {
+                docsQuery = docsQuery.Where(_ => false);
+            }
+            else
+            {
+                docsQuery = docsQuery.Where(d => d.IdCarrera == idCarreraFiltro.Value);
+            }
+        }
+        else if (!isAutoridadSuperior)
+        {
+            var idSigafiDoc = user?.IdSigafi ?? string.Empty;
+            docsQuery = docsQuery.Where(d =>
+                (d.IdCarrera.HasValue && scope.CarreraIds.Contains(d.IdCarrera.Value))
+                || (!string.IsNullOrEmpty(idSigafiDoc) && d.IdDocentePropietario == idSigafiDoc));
+        }
+
+        var rawDocs = await docsQuery
+            .Select(d => new
+            {
+                d.Id,
+                d.Uuid,
+                d.EntityUuid,
+                d.TemplateCode,
+                d.Title,
+                d.ScopeType,
+                d.IdCarrera,
+                d.IdDocentePropietario,
+                d.WorkflowState,
+                d.State,
+                d.UpdatedAt,
+                d.ApprovedAt
+            })
+            .ToListAsync();
+
+        if (rawDocs.Any())
+        {
+            var docTemplateCodes = rawDocs.Select(d => d.TemplateCode).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var docTemplateNames = (await _context.DocumentTemplates.AsNoTracking()
+                .Where(t => docTemplateCodes.Contains(t.Code))
+                .Select(t => new { t.Code, t.Name })
+                .ToListAsync())
+                .GroupBy(t => t.Code, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First().Name, StringComparer.OrdinalIgnoreCase);
+
+            var docCarreraIds = rawDocs.Where(d => d.IdCarrera.HasValue).Select(d => d.IdCarrera!.Value).Distinct().ToList();
+            var docCarrerasMap = docCarreraIds.Any()
+                ? (await GetCarrerasInstitucionalesAsync(incluirInactivas: true))
+                    .Where(c => docCarreraIds.Contains(c.IdCarrera))
+                    .ToDictionary(c => c.IdCarrera, c => c.Nombre)
+                : new Dictionary<int, string>();
+
+            var docProfIds = rawDocs.Where(d => !string.IsNullOrEmpty(d.IdDocentePropietario))
+                .Select(d => d.IdDocentePropietario!)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var docProfMap = docProfIds.Any()
+                ? (await _context.Profesores.AsNoTracking()
+                    .Where(pr => docProfIds.Contains(pr.IdProfesor))
+                    .Select(pr => new { pr.IdProfesor, pr.Nombres, pr.Apellidos })
+                    .ToListAsync())
+                    .GroupBy(pr => pr.IdProfesor, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g => g.Key, g => $"{g.First().Nombres} {g.First().Apellidos}".Trim(), StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var d in rawDocs)
+            {
+                var fechaDoc = DateOnly.FromDateTime(d.ApprovedAt ?? d.UpdatedAt);
+                if (fechaDoc < desde || fechaDoc > hasta) continue;
+
+                var nombrePlantilla = docTemplateNames.TryGetValue(d.TemplateCode, out var tn) ? tn : d.TemplateCode;
+                var nombreCarrera = d.IdCarrera.HasValue && docCarrerasMap.TryGetValue(d.IdCarrera.Value, out var cn) ? cn : null;
+                var nombreDocente = !string.IsNullOrEmpty(d.IdDocentePropietario) && docProfMap.TryGetValue(d.IdDocentePropietario, out var pn) ? pn : null;
+                var slug = d.TemplateCode.ToLowerInvariant().Replace('_', '-');
+                var esPropio = user != null && !string.IsNullOrEmpty(user.IdSigafi)
+                    && string.Equals(d.IdDocentePropietario, user.IdSigafi, StringComparison.OrdinalIgnoreCase);
+                var docUrl = esPropio
+                    ? $"/documentacion/mis-proyectos/workspace/{slug}/{d.EntityUuid}"
+                    : $"/documentacion/workspace/{slug}/{d.EntityUuid}";
+
+                var (colorHex, estadoKanban) = d.State == Dosier.Domain.Common.Documents.DocumentState.Signed || d.WorkflowState == "Aprobado"
+                    ? ("#10B981", "Completado")
+                    : d.WorkflowState == "Observado"
+                        ? ("#EF4444", "Pendiente")
+                        : d.WorkflowState is "EnRevision" or "Corregido" or "RevisadoCoord" or "RevisadoAcad"
+                            ? ("#8B5CF6", "Pendiente")
+                            : ("#F59E0B", "EnProgreso");
+
+                resultado.Add(new CalendarioEventoDto(
+                    $"DOC-{d.Id}",
+                    d.Uuid,
+                    !string.IsNullOrWhiteSpace(d.Title) ? d.Title : $"{nombrePlantilla}",
+                    $"Actividad reciente de {nombrePlantilla} (estado: {d.WorkflowState}).",
+                    "Curricular",
+                    d.WorkflowState,
+                    fechaDoc,
+                    null,
+                    true,
+                    colorHex,
+                    d.Id,
+                    d.EntityUuid,
+                    "DOCUMENTO_ACTIVIDAD",
+                    docUrl,
+                    null,
+                    false,
+                    "Media",
+                    estadoKanban,
+                    null,
+                    null,
+                    false,
+                    d.IdCarrera,
+                    nombreCarrera,
+                    nombreDocente,
+                    PuedeGestionar: false,
+                    CodigoPlantilla: d.TemplateCode,
+                    NombrePlantilla: nombrePlantilla
+                ));
             }
         }
 

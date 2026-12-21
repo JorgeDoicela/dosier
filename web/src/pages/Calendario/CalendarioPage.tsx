@@ -26,10 +26,6 @@ export const CalendarioPage: React.FC = () => {
         view,
         setView,
         filteredEventos,
-        calendarVisibleEventos,
-        showPeaActivity,
-        setShowPeaActivity,
-        peaActivityCount,
         proximosEventos,
         selectedEvent,
         setSelectedEvent,
@@ -176,9 +172,6 @@ export const CalendarioPage: React.FC = () => {
                         canPublishInstituto={canPublishInstituto}
                         canCreateCoordinacion={canCreateCoordinacion}
                         canAssignDocentes={canAssignDocentes}
-                        showPeaActivity={showPeaActivity}
-                        setShowPeaActivity={setShowPeaActivity}
-                        peaActivityCount={peaActivityCount}
                     />
 
                     {viewMode === 'calendar' ? (
@@ -186,7 +179,7 @@ export const CalendarioPage: React.FC = () => {
                             view={view}
                             setView={setView}
                             currentDate={currentDate}
-                            filteredEventos={calendarVisibleEventos}
+                            filteredEventos={filteredEventos}
                             handleSelectEvent={handleSelectEvent}
                             handleSelectSlot={handleSelectSlot}
                             handleNavigate={handleNavigate}

@@ -237,7 +237,7 @@ export const CoordCarreraDashboard: React.FC = () => {
     const batch = useBatchSelection({
         visibleUuids: useMemo(() => peasFiltrados.map(p => p.uuid).filter(Boolean), [peasFiltrados]),
         totalMatchingCount: peasFiltrados.length,
-        filterKey: `${selectedPeriodo}|${selectedCarreraId}|${filterTab}|${searchQuery}`
+        filterKey: `${selectedPeriodo}|${selectedCarreraId}|${filterTab}|${search}`
     });
 
     // Navegación inteligente centralizada (editor si es propia vs mesa de revisión técnica)
@@ -430,7 +430,7 @@ export const CoordCarreraDashboard: React.FC = () => {
                                 filterPayload={{
                                     id_periodo: selectedPeriodo || null,
                                     id_carrera: selectedCarreraId !== 'todas' ? Number(selectedCarreraId) : null,
-                                    search: searchQuery.trim() || null
+                                    search: search.trim() || null
                                 }}
                             />
                         )}

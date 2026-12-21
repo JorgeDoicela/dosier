@@ -66,7 +66,7 @@ export const DocenteAgendaWidget: React.FC = () => {
 
         return eventos
             .filter(ev => {
-                if (ev.tipo_entidad_origen === 'PEA') return false;
+                if (ev.tipo_entidad_origen === 'PEA' || ev.tipo_entidad_origen === 'DOCUMENTO_ACTIVIDAD') return false;
                 if (!ev.fecha_inicio) return false;
                 try {
                     const d = parseISO(ev.fecha_fin || ev.fecha_inicio);

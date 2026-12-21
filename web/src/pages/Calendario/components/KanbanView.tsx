@@ -36,7 +36,7 @@ const isDocenteEvent = (r: Evento): boolean =>
     (r.alcance || '').toUpperCase() === 'DOCENTE';
 
 const isPeaEvent = (r: Evento): boolean =>
-    r.tipo_entidad_origen === 'PEA';
+    r.tipo_entidad_origen === 'PEA' || r.tipo_entidad_origen === 'DOCUMENTO_ACTIVIDAD';
 
 const isCarreraEvent = (r: Evento): boolean =>
     !isCoordinacionEvent(r) && (isDocenteEvent(r) || isPeaEvent(r) || (r.alcance || '').toUpperCase() === 'CARRERA' || r.categoria_global === 'Carrera' || Boolean(r.id_carrera));

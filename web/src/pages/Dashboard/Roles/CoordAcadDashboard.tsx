@@ -225,7 +225,7 @@ export const CoordAcadDashboard: React.FC = () => {
     const batch = useBatchSelection({
         visibleUuids: useMemo(() => peasFiltrados.map(p => p.uuid).filter(Boolean), [peasFiltrados]),
         totalMatchingCount: peasFiltrados.length,
-        filterKey: `${selectedPeriodo}|${selectedCarreraId}|${filterTab}|${searchQuery}`
+        filterKey: `${selectedPeriodo}|${selectedCarreraId}|${filterTab}|${search}`
     });
 
 
@@ -424,7 +424,7 @@ export const CoordAcadDashboard: React.FC = () => {
                                 filterPayload={{
                                     id_periodo: selectedPeriodo || null,
                                     id_carrera: selectedCarreraId !== 'todas' ? Number(selectedCarreraId) : null,
-                                    search: searchQuery.trim() || null
+                                    search: search.trim() || null
                                 }}
                             />
                         )}

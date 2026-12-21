@@ -29,7 +29,8 @@ export const EventoDetailDrawer: React.FC<EventoDetailDrawerProps> = ({
     const { isAdmin, isVicerrector, isCoordAcad, isCoordCarrera, user } = useAuth();
     if (!selectedEvent) return null;
 
-    const hasAction = !!resolveEventUrl(selectedEvent, isAdmin);
+    const isSupervisor = isAdmin || isVicerrector || isCoordAcad || isCoordCarrera;
+    const hasAction = !!resolveEventUrl(selectedEvent, isSupervisor);
     const isNormativo = selectedEvent.tipo_entidad_origen === 'CALENDARIO_NORMATIVO';
     const isAutoridadSuperior = isAdmin || isVicerrector || isCoordAcad;
     const isOwner = Boolean(user?.id_usuario && selectedEvent.creado_por === user.id_usuario);

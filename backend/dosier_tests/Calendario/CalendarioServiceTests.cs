@@ -1132,5 +1132,42 @@ public class CalendarioServiceTests
         Assert.Single(catalogo.Docentes);
         Assert.Equal("Ana Pérez", catalogo.Docentes[0].Nombre);
     }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "Calendario")]
+    public async Task GetEventosAsync_IncluyeActividadDeOtrosDocumentosYRespetaAlcance()
+    {
+        var dbName = nameof(GetEventosAsync_IncluyeActividadDeOtrosDocumentosYRespetaAlcance);
+        await using var context = CreateInMemoryContext(dbName);
+
+        context.Carreras.AddRange(
+            new Carrera { IdCarrera = 5, Carrera1 = "Desarrollo de Software", EsInstituto = 1 },
+            new Carrera { IdCarrera = 9, Carrera1 = "Gastronomía", EsInstituto = 1 }
+        );
+        context.Users.Add(new User { IdUsuario = 130, IdSigafi = "DOC-130", Activo = true, Nombre = "Docente Soft" });
+        context.DocumentTemplates.Add(Dosier.Domain.Common.Documents.DocumentTemplate.Create(
+            "PLAN_ANALITICO", "Plan Analítico 2026", "<p>pa</p>", Dosier.Domain.Common.Documents.DocumentCategory.PeaCurricular));
+
+        var instSoft = Dosier.Domain.Common.Documents.DocumentInstance.Create(
+            "PLAN_ANALITICO", 1, "ent-soft-1", "DOC-130", "Plan Analítico - Programación I",
+            scopeType: "ASIGNATURA", idPeriodo: "ABR2026", idCarrera: 5, idDocentePropietario: "DOC-130");
+        var instGas = Dosier.Domain.Common.Documents.DocumentInstance.Create(
+            "PLAN_ANALITICO", 1, "ent-gas-1", "DOC-999", "Plan Analítico - Cocina",
+            scopeType: "ASIGNATURA", idPeriodo: "ABR2026", idCarrera: 9, idDocentePropietario: "DOC-999");
+        context.DocumentInstances.AddRange(instSoft, instGas);
+        await context.SaveChangesAsync();
+
+        var sut = CreateSut(context, periodoActivo: "ABR2026");
+        var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        var eventos = (await sut.GetEventosAsync(hoy.AddDays(-2), hoy.AddDays(2), "dosier_docente", 130)).ToList();
+
+        var evDoc = Assert.Single(eventos, e => e.TipoEntidadOrigen == "DOCUMENTO_ACTIVIDAD");
+        Assert.Equal("PLAN_ANALITICO", evDoc.CodigoPlantilla);
+        Assert.Equal("Plan Analítico 2026", evDoc.NombrePlantilla);
+        Assert.Equal("Plan Analítico - Programación I", evDoc.Titulo);
+        Assert.False(evDoc.PuedeGestionar);
+    }
 }
 

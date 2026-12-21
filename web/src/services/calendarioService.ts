@@ -376,7 +376,7 @@ export const resolveEventUrl = (ev: {
     }
 
     if (ev.codigo_plantilla) {
-        return isAdmin ? '/documentacion/proyectos' : '/documentacion/mis-proyectos';
+        return isAdmin ? '/documentacion' : '/documentacion/mis-proyectos';
     }
 
     if ((ev.categoria_global === 'EntregaPea' || ev.categoria_global === 'Proyecto') && projectUuid) {

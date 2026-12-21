@@ -68,7 +68,6 @@ export const useCalendarioEvents = () => {
     const [selectedPlantillaCode, setSelectedPlantillaCode] = useState<string>('');
     const [currentDate, setCurrentDate] = useState<Date>(new Date());
     const [view, setView] = useState<View>('month');
-    const [showPeaActivity, setShowPeaActivity] = useState(false);
 
     const [selectedEvent, setSelectedEvent] = useState<Evento | null>(null);
     const navigate = useNavigate();
@@ -722,7 +721,8 @@ export const useCalendarioEvents = () => {
 
     const handleGoToEventAction = (ev: Evento) => {
         setSelectedEvent(null);
-        const targetUrl = resolveEventUrl(ev, isAdmin);
+        const isSupervisor = isAdmin || isVicerrector || isCoordAcad || isCoordCarrera;
+        const targetUrl = resolveEventUrl(ev, isSupervisor);
         if (targetUrl) {
             if (targetUrl.startsWith('http://') || targetUrl.startsWith('https://')) {
                 window.open(targetUrl, '_blank');
@@ -732,43 +732,31 @@ export const useCalendarioEvents = () => {
         }
     };
 
+    const isDocumentActivity = (ev?: Evento | null): boolean =>
+        ev?.tipo_entidad_origen === 'PEA' || ev?.tipo_entidad_origen === 'DOCUMENTO_ACTIVIDAD';
+
+    // El calendario muestra únicamente eventos, hitos institucionales y plazos reales programados
     const filteredEventos = useMemo(() => {
-        if (!selectedPlantillaCode) return eventos;
+        const planificados = eventos.filter(ev => !isDocumentActivity(ev.resource));
+        if (!selectedPlantillaCode) return planificados;
         if (selectedPlantillaCode === 'GENERAL') {
-            return eventos.filter(ev => !ev.resource?.codigo_plantilla && ev.resource?.tipo_entidad_origen !== 'PEA');
+            return planificados.filter(ev => !ev.resource?.codigo_plantilla);
         }
-        return eventos.filter(ev => {
-            const r = ev.resource;
-            if (r?.codigo_plantilla) {
-                return r.codigo_plantilla.toUpperCase() === selectedPlantillaCode.toUpperCase();
-            }
-            if (selectedPlantillaCode === 'PEA_OFICIAL' && r?.tipo_entidad_origen === 'PEA') {
-                return true;
-            }
-            return false;
-        });
+        return planificados.filter(ev =>
+            ev.resource?.codigo_plantilla?.toUpperCase() === selectedPlantillaCode.toUpperCase()
+        );
     }, [eventos, selectedPlantillaCode]);
-
-    const peaActivityCount = useMemo(
-        () => filteredEventos.filter(ev => ev.resource?.tipo_entidad_origen === 'PEA').length,
-        [filteredEventos]
-    );
-
-    const calendarVisibleEventos = useMemo(
-        () => (showPeaActivity ? filteredEventos : filteredEventos.filter(ev => ev.resource?.tipo_entidad_origen !== 'PEA')),
-        [filteredEventos, showPeaActivity]
-    );
 
     const eventCountsByDate = useMemo(() => {
         const counts: Record<string, number> = {};
-        for (const ev of calendarVisibleEventos) {
+        for (const ev of filteredEventos) {
             const dateStr = ev.resource?.fecha_inicio;
             if (dateStr) {
                 counts[dateStr] = (counts[dateStr] || 0) + 1;
             }
         }
         return counts;
-    }, [calendarVisibleEventos]);
+    }, [filteredEventos]);
 
     const eventStyleGetter = (event: CalendarEventExtended) => {
         const ev = event.resource;
@@ -799,8 +787,10 @@ export const useCalendarioEvents = () => {
     };
 
     const hoy = startOfDay(new Date());
-    const proximosEventos = [...calendarVisibleEventos]
+    // "Próximos Eventos" solo muestra eventos y plazos reales programados (nunca marcas automáticas de edición documental)
+    const proximosEventos = [...filteredEventos]
         .filter(ev => {
+            if (isDocumentActivity(ev.resource)) return false;
             const fin = (ev.end as Date) || (ev.start as Date);
             return isAfter(fin, hoy) || format(fin, 'yyyy-MM-dd') === format(hoy, 'yyyy-MM-dd') || format(ev.start as Date, 'yyyy-MM-dd') === format(hoy, 'yyyy-MM-dd');
         })
@@ -855,10 +845,6 @@ export const useCalendarioEvents = () => {
         view,
         setView,
         filteredEventos,
-        calendarVisibleEventos,
-        showPeaActivity,
-        setShowPeaActivity,
-        peaActivityCount,
         proximosEventos,
         selectedEvent,
         setSelectedEvent,

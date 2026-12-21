@@ -23,9 +23,6 @@ interface CalendarioHeaderProps {
     canPublishInstituto?: boolean;
     canCreateCoordinacion?: boolean;
     canAssignDocentes?: boolean;
-    showPeaActivity?: boolean;
-    setShowPeaActivity?: (v: boolean) => void;
-    peaActivityCount?: number;
 }
 
 export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
@@ -45,9 +42,6 @@ export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
     canPublishInstituto = false,
     canCreateCoordinacion = false,
     canAssignDocentes = false,
-    showPeaActivity = false,
-    setShowPeaActivity,
-    peaActivityCount = 0,
 }) => {
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
@@ -106,9 +100,9 @@ export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
                             value={selectedPlantillaCode}
                             onChange={(e) => setSelectedPlantillaCode(e.target.value)}
                             aria-label="Filtrar por documento"
-                            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 focus:outline-none focus:border-[#0070f3] cursor-pointer max-w-[220px]"
+                            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 focus:outline-none focus:border-[#0070f3] cursor-pointer min-w-[180px] max-w-[260px]"
                         >
-                            <option value="">Todos los documentos y eventos</option>
+                            <option value="">Todos los documentos</option>
                             <option value="GENERAL">Solo actividades generales</option>
                             {plantillasCatalogo.map((p) => (
                                 <option key={p.codigo} value={p.codigo}>
@@ -227,23 +221,6 @@ export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
                             ))}
                         </div>
                     </div>
-
-                    {setShowPeaActivity && peaActivityCount > 0 && (
-                        <button
-                            type="button"
-                            onClick={() => setShowPeaActivity(!showPeaActivity)}
-                            title="Mostrar u ocultar el registro automático de actividad por fecha de modificación documental"
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-                                showPeaActivity
-                                    ? 'bg-slate-900 text-white border-slate-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 font-semibold'
-                                    : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-slate-50 dark:hover:bg-zinc-800 font-medium'
-                            }`}
-                        >
-                            <span className={`w-1.5 h-1.5 rounded-full ${showPeaActivity ? 'bg-amber-400' : 'bg-slate-400'}`} />
-                            <span>Actividad documental</span>
-                            <span className="font-mono text-[11px] opacity-75">{peaActivityCount}</span>
-                        </button>
-                    )}
                 </div>
             )}
         </div>
