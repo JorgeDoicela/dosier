@@ -23,6 +23,11 @@ public class DocCalendarioEventoNormativoConfiguration : IEntityTypeConfiguratio
         entity.Property(e => e.RecurrenciaHasta).HasColumnName("recurrenciaHasta");
         entity.Property(e => e.RolesVisibles).HasColumnName("rolesVisibles").HasMaxLength(255);
         entity.Property(e => e.IdCarrera).HasColumnName("idCarrera");
+        entity.Property(e => e.IdEventoPadre).HasColumnName("idEventoPadre");
+        entity.Property(e => e.IdPeriodo).HasColumnName("idPeriodo").HasMaxLength(50);
+        entity.Property(e => e.CodigoPlantilla).HasColumnName("codigoPlantilla").HasMaxLength(100);
+        entity.Property(e => e.Alcance).HasColumnName("alcance").HasMaxLength(20).HasDefaultValue("INSTITUTO");
+        entity.Property(e => e.DestinatariosJson).HasColumnName("destinatariosJson").HasColumnType("json");
         entity.Property(e => e.EsPrivado).HasColumnName("esPrivado").HasDefaultValue(true);
         entity.Property(e => e.Prioridad).HasColumnName("prioridad").HasMaxLength(15).HasDefaultValue("Media");
         entity.Property(e => e.Estado).HasColumnName("estado").HasMaxLength(20).HasDefaultValue("Pendiente");
@@ -34,6 +39,15 @@ public class DocCalendarioEventoNormativoConfiguration : IEntityTypeConfiguratio
         entity.Property(e => e.CreadoPor).HasColumnName("creadoPor");
         entity.Property(e => e.FechaRegistro).HasColumnName("fechaRegistro").HasColumnType("datetime").HasDefaultValueSql("CURRENT_TIMESTAMP");
         entity.Property(e => e.FechaModificacion).HasColumnName("fechaModificacion").HasColumnType("datetime").HasDefaultValueSql("CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP");
+
+        entity.HasOne(e => e.EventoPadre)
+            .WithMany(e => e.EventosHijos)
+            .HasForeignKey(e => e.IdEventoPadre)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        entity.HasIndex(e => new { e.IdEventoPadre, e.Activo }).HasDatabaseName("idx_cal_norm_padre");
+        entity.HasIndex(e => new { e.CodigoPlantilla, e.IdPeriodo, e.Activo }).HasDatabaseName("idx_cal_norm_plantilla");
+        entity.HasIndex(e => new { e.Alcance, e.Activo }).HasDatabaseName("idx_cal_norm_alcance");
     }
 }
 

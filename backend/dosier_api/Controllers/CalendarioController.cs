@@ -48,6 +48,45 @@ public class CalendarioController : ControllerBase
         return Ok(carreras);
     }
 
+    // ── GET /api/calendario/catalogo-planificacion?idCarrera=1 ───────────────
+    [HttpGet("catalogo-planificacion")]
+    public async Task<IActionResult> GetCatalogoPlanificacion([FromQuery] int? idCarrera = null)
+    {
+        var idUsuario = await GetCurrentUserIdAsync();
+        if (idUsuario == null) return Unauthorized();
+
+        var catalogo = await _calendarioService.GetCatalogoPlanificacionAsync(idUsuario.Value, ResolvePrimaryRole(), idCarrera);
+        return Ok(catalogo);
+    }
+
+    // ── GET /api/calendario/eventos/{uuid}/cumplimiento ──────────────────────
+    [HttpGet("eventos/{uuid}/cumplimiento")]
+    public async Task<IActionResult> GetCumplimientoEvento(string uuid)
+    {
+        var idUsuario = await GetCurrentUserIdAsync();
+        if (idUsuario == null) return Unauthorized();
+
+        var cumplimiento = await _calendarioService.GetCumplimientoEventoAsync(uuid, idUsuario.Value, ResolvePrimaryRole());
+        if (cumplimiento == null) return NotFound();
+        return Ok(cumplimiento);
+    }
+
+    // ── POST /api/calendario/eventos/{uuidPadre}/desglosar ───────────────────
+    [HttpPost("eventos/{uuidPadre}/desglosar")]
+    [Authorize(Roles = "dosier_admin,dosier_vicerrector,dosier_coord_acad,dosier_coord_carrera")]
+    public async Task<IActionResult> DesglosarEvento(string uuidPadre, [FromBody] DesglosarEventoRequest request)
+    {
+        var idUsuario = await GetCurrentUserIdAsync();
+        if (idUsuario == null) return Unauthorized();
+
+        var result = await _calendarioService.DesglosarEventoAsync(uuidPadre, request, idUsuario.Value, ResolvePrimaryRole());
+        if (result.NotFound) return NotFound(new { message = result.ErrorMessage ?? "Evento superior no encontrado." });
+        if (result.Forbidden) return Forbid();
+        if (!result.Success) return BadRequest(new { message = result.ErrorMessage ?? "No se pudo desglosar el plazo." });
+
+        return Created("", new { uuid = result.Uuid });
+    }
+
     // ── GET /api/calendario/eventos?desde=2025-09-01&hasta=2025-09-30&idCarrera=1 ──
     [HttpGet("eventos")]
     public async Task<IActionResult> GetEventos([FromQuery] DateOnly desde, [FromQuery] DateOnly hasta, [FromQuery] int? idCarrera = null)
@@ -67,10 +106,11 @@ public class CalendarioController : ControllerBase
         var idUsuario = await GetCurrentUserIdAsync();
         if (idUsuario == null) return Unauthorized();
 
-        var (uuid, forbidden) = await _calendarioService.CreateUsuarioEventoAsync(dto, idUsuario.Value, ResolvePrimaryRole());
-        if (forbidden || string.IsNullOrEmpty(uuid)) return Forbid();
+        var result = await _calendarioService.CreateEventoValidadoAsync(dto, idUsuario.Value, ResolvePrimaryRole());
+        if (result.Forbidden) return Forbid();
+        if (!result.Success) return BadRequest(new { message = result.ErrorMessage ?? "No se pudo crear el evento." });
 
-        return Created("", new { uuid });
+        return Created("", new { uuid = result.Uuid });
     }
 
     // Actualizar un evento de usuario
@@ -80,9 +120,10 @@ public class CalendarioController : ControllerBase
         var idUsuario = await GetCurrentUserIdAsync();
         if (idUsuario == null) return Unauthorized();
 
-        var result = await _calendarioService.UpdateUsuarioEventoAsync(uuid, dto, idUsuario.Value, ResolvePrimaryRole());
-        if (result == null) return NotFound();
-        if (result == false) return Forbid();
+        var result = await _calendarioService.UpdateEventoValidadoAsync(uuid, dto, idUsuario.Value, ResolvePrimaryRole());
+        if (result.NotFound) return NotFound();
+        if (result.Forbidden) return Forbid();
+        if (!result.Success) return BadRequest(new { message = result.ErrorMessage ?? "No se pudo actualizar el evento." });
 
         return Ok(new { message = "Evento de usuario actualizado." });
     }
@@ -118,9 +159,10 @@ public class CalendarioController : ControllerBase
         var idUsuario = await GetCurrentUserIdAsync();
         if (idUsuario == null) return Unauthorized();
 
-        var (uuid, forbidden) = await _calendarioService.CreateUsuarioEventoAsync(dto, idUsuario.Value, ResolvePrimaryRole());
-        if (forbidden || string.IsNullOrEmpty(uuid)) return Forbid();
-        return CreatedAtAction(nameof(GetNormativos), new { }, new { uuid });
+        var result = await _calendarioService.CreateEventoValidadoAsync(dto, idUsuario.Value, ResolvePrimaryRole());
+        if (result.Forbidden) return Forbid();
+        if (!result.Success) return BadRequest(new { message = result.ErrorMessage ?? "No se pudo crear el hito normativo." });
+        return CreatedAtAction(nameof(GetNormativos), new { }, new { uuid = result.Uuid });
     }
 
     // ── PUT /api/calendario/normativos/{uuid} ────────────────────────────────
@@ -131,9 +173,10 @@ public class CalendarioController : ControllerBase
         var idUsuario = await GetCurrentUserIdAsync();
         if (idUsuario == null) return Unauthorized();
 
-        var result = await _calendarioService.UpdateUsuarioEventoAsync(uuid, dto, idUsuario.Value, ResolvePrimaryRole());
-        if (result == null) return NotFound();
-        if (result == false) return Forbid();
+        var result = await _calendarioService.UpdateEventoValidadoAsync(uuid, dto, idUsuario.Value, ResolvePrimaryRole());
+        if (result.NotFound) return NotFound();
+        if (result.Forbidden) return Forbid();
+        if (!result.Success) return BadRequest(new { message = result.ErrorMessage ?? "No se pudo actualizar el hito normativo." });
         return Ok(new { message = "Hito normativo actualizado." });
     }
 

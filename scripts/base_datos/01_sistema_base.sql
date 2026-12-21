@@ -761,6 +761,11 @@ CREATE TABLE doc_calendario_eventos_normativos (
     -- Visibilidad y Privacidad (Organización Profesional)
     rolesVisibles     VARCHAR(255)  NULL      COMMENT 'Roles que pueden ver este evento. NULL = todos.',
     idCarrera         INT(11)       NULL      COMMENT 'NULL = institucional/personal, valor = compartido para toda esa carrera',
+    idEventoPadre     INT           NULL      COMMENT 'FK recursiva a evento superior para planificación en cascada (Coord. Académica -> Coord. Carrera -> Docentes)',
+    idPeriodo         VARCHAR(50)   NULL      COMMENT 'Código de período académico (ej: ABR2026) cuando aplica',
+    codigoPlantilla   VARCHAR(100)  NULL      COMMENT 'Código opcional de doc_document_templates (ej: PEA_OFICIAL, PLAN_ANALITICO); NULL si es actividad general',
+    alcance           VARCHAR(20)   NOT NULL DEFAULT 'INSTITUTO' COMMENT 'INSTITUTO | COORDINACION | CARRERA | DOCENTE',
+    destinatariosJson JSON          NULL      COMMENT 'Destinatarios granulares (carreras o docentes) en formato JSON para planificación en cascada',
     esPrivado         TINYINT(1)    NOT NULL DEFAULT 1  COMMENT '1 = privado del creador, 0 = visible/compartido para otros',
     prioridad         VARCHAR(15)   NOT NULL DEFAULT 'Media' COMMENT 'Baja, Media, Alta',
     estado            VARCHAR(20)   NOT NULL DEFAULT 'Pendiente' COMMENT 'Pendiente, EnProgreso, Completado, Cancelado',
@@ -780,6 +785,7 @@ CREATE TABLE doc_calendario_eventos_normativos (
     ordenBandeja      INT           NULL      COMMENT 'Orden personalizado de la nota en la bandeja Inbox',
     KEY idx_doc_cal_norm_sistema_fechas (id_sistema, fechaInicio, fechaFin),
     CONSTRAINT fk_doc_cal_norm_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema),
+    CONSTRAINT fk_doc_cal_norm_padre FOREIGN KEY (idEventoPadre) REFERENCES doc_calendario_eventos_normativos(idEvento) ON DELETE SET NULL,
     FOREIGN KEY (creadoPor) REFERENCES usuarios(idUsuario) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   COMMENT 'Hitos normativos y académicos editables por el Admin sin redespliegue';
@@ -816,7 +822,7 @@ DELETE FROM doc_calendario_eventos_normativos WHERE id_sistema = @id_sistema_dos
 
 INSERT INTO doc_calendario_eventos_normativos
     (id_sistema, uuid, titulo, descripcion, tipoEvento, fechaInicio, fechaFin, esTodoElDia,
-     rolesVisibles, moduloOrigen, urlAccion, colorHex, alertaDias, activo)
+     rolesVisibles, alcance, esPrivado, moduloOrigen, urlAccion, colorHex, alertaDias, activo)
 VALUES
 (
     @id_sistema_dosier,
@@ -824,7 +830,7 @@ VALUES
     'Ventana de Autoevaluación Institucional CACES',
     'Período en que el ISTPET consolida los PEA aprobados y evidencias curriculares para el proceso de acreditación CACES.',
     'Normativo', '2026-09-01', '2026-09-30', 1,
-    NULL, 'PEA', '/dashboard', '#1E3A8A', 14, 1
+    NULL, 'INSTITUTO', 0, 'PEA', '/dashboard', '#1E3A8A', 14, 1
 ),
 (
     @id_sistema_dosier,
@@ -832,13 +838,16 @@ VALUES
     'Evaluación Externa CACES — Visita de Pares',
     'Período de verificación de pares evaluadores del CACES. Todos los PEA deben contar con firmas digitales y código QR vigentes en DOSIER.',
     'Normativo', '2026-11-01', '2026-11-15', 1,
-    NULL, 'PEA', '/dashboard', '#7C3AED', 30, 1
+    NULL, 'INSTITUTO', 0, 'PEA', '/dashboard', '#7C3AED', 30, 1
 );
 
 -- Índices para rendimiento del módulo de calendario
-CREATE INDEX idx_cal_norm_fechas ON doc_calendario_eventos_normativos(fechaInicio, fechaFin);
-CREATE INDEX idx_cal_norm_tipo   ON doc_calendario_eventos_normativos(tipoEvento, activo);
-CREATE INDEX idx_cal_norm_carrera ON doc_calendario_eventos_normativos(idCarrera, activo);
+CREATE INDEX idx_cal_norm_fechas    ON doc_calendario_eventos_normativos(fechaInicio, fechaFin);
+CREATE INDEX idx_cal_norm_tipo      ON doc_calendario_eventos_normativos(tipoEvento, activo);
+CREATE INDEX idx_cal_norm_carrera   ON doc_calendario_eventos_normativos(idCarrera, activo);
+CREATE INDEX idx_cal_norm_padre     ON doc_calendario_eventos_normativos(idEventoPadre, activo);
+CREATE INDEX idx_cal_norm_plantilla ON doc_calendario_eventos_normativos(codigoPlantilla, idPeriodo, activo);
+CREATE INDEX idx_cal_norm_alcance   ON doc_calendario_eventos_normativos(alcance, activo);
 
 -- =============================================================================
 -- SECCIÓN: SOPORTE, FEEDBACK E INCIDENCIAS DEL SISTEMA

@@ -13,7 +13,7 @@ using dosier_domain.Curriculum.Entities;
 
 namespace dosier_infrastructure.Calendario;
 
-public class CalendarioService : ICalendarioService
+public partial class CalendarioService : ICalendarioService
 {
     private readonly DosierContext _context;
     private readonly IEmailEngineService _emailEngine;
@@ -553,15 +553,23 @@ public class CalendarioService : ICalendarioService
             }
         }
 
-        // 3. HITOS NORMATIVOS, DE CARRERA Y PERSONALES (doc_calendario_eventos_normativos)
+        // 3. HITOS NORMATIVOS, DE CARRERA, COORDINACIÓN Y DOCENTES (doc_calendario_eventos_normativos)
         var normativos = await _context.Set<DocCalendarioEventoNormativo>()
             .AsNoTracking()
             .Where(e => e.Activo)
             .ToListAsync();
 
+        var normById = normativos.ToDictionary(n => n.IdEvento);
+        var normDestinatariosMap = normativos.ToDictionary(n => n.IdEvento, n => n.ObtenerDestinatarios());
+        var childrenCountByParentId = normativos
+            .Where(n => n.IdEventoPadre.HasValue)
+            .GroupBy(n => n.IdEventoPadre!.Value)
+            .ToDictionary(g => g.Key, g => g.Count());
+
         var normCarreraIds = normativos
             .Where(n => n.IdCarrera.HasValue)
             .Select(n => n.IdCarrera!.Value)
+            .Concat(normDestinatariosMap.Values.SelectMany(d => d).Where(d => d.IdCarrera.HasValue).Select(d => d.IdCarrera!.Value))
             .Distinct()
             .ToList();
 
@@ -570,6 +578,37 @@ public class CalendarioService : ICalendarioService
                 .Where(c => normCarreraIds.Contains(c.IdCarrera))
                 .ToDictionary(c => c.IdCarrera, c => c.Nombre)
             : new Dictionary<int, string>();
+
+        var normDocenteIds = normDestinatariosMap.Values
+            .SelectMany(d => d)
+            .Where(d => !string.IsNullOrWhiteSpace(d.IdDocenteSigafi))
+            .Select(d => d.IdDocenteSigafi!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var normDocentesMap = normDocenteIds.Any()
+            ? (await _context.Profesores.AsNoTracking()
+                .Where(pr => normDocenteIds.Contains(pr.IdProfesor))
+                .Select(pr => new { pr.IdProfesor, pr.Nombres, pr.Apellidos })
+                .ToListAsync())
+                .GroupBy(pr => pr.IdProfesor, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => $"{g.First().Nombres} {g.First().Apellidos}".Trim(), StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        var normPlantillaCodes = normativos
+            .Where(n => !string.IsNullOrWhiteSpace(n.CodigoPlantilla))
+            .Select(n => n.CodigoPlantilla!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var normPlantillasMap = normPlantillaCodes.Any()
+            ? (await _context.DocumentTemplates.AsNoTracking()
+                .Where(t => normPlantillaCodes.Contains(t.Code))
+                .Select(t => new { t.Code, t.Name })
+                .ToListAsync())
+                .GroupBy(t => t.Code, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First().Name, StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         var normCreadorIds = normativos
             .Where(n => n.CreadoPor.HasValue)
@@ -604,47 +643,51 @@ public class CalendarioService : ICalendarioService
                 }
             }
 
-            // Filtro de privacidad y alcance jerárquico:
-            // - EsPrivado = true  -> Gestión de Coordinación: visible para su creador y autoridades superiores (Coord. Académico, Vicerrector, Admin). Nunca para docentes ni otros coordinadores de carrera.
-            // - EsPrivado = false && IdCarrera != null -> Toda la carrera: visible para docentes/coordinador de esa carrera y autoridades superiores.
-            // - EsPrivado = false && IdCarrera == null -> Todo el instituto: visible para todo el ISTPET.
-            if (norm.EsPrivado)
-            {
-                bool esCreador = norm.CreadoPor == idUsuario;
-                if (!esCreador && !isAutoridadSuperior) continue;
+            if (!IsNormativoVisibleForScope(norm, scope, idUsuario, idCarreraFiltro))
+                continue;
 
-                if (idCarreraFiltro.HasValue)
-                {
-                    if (norm.IdCarrera.HasValue)
-                    {
-                        if (norm.IdCarrera.Value != idCarreraFiltro.Value) continue;
-                    }
-                    else if (!esCreador)
-                    {
-                        continue;
-                    }
-                }
-            }
-            else if (norm.IdCarrera.HasValue)
-            {
-                // Evento compartido de carrera
-                if (!isAutoridadSuperior && !scope.CarreraIds.Contains(norm.IdCarrera.Value)) continue;
-                if (idCarreraFiltro.HasValue && norm.IdCarrera.Value != idCarreraFiltro.Value) continue;
-            }
-            // Si !norm.EsPrivado && !norm.IdCarrera.HasValue -> Evento institucional visible para todos
-
+            var destsNorm = normDestinatariosMap[norm.IdEvento];
+            var alcanceNorm = ResolveAlcance(norm.Alcance, norm.EsPrivado, norm.IdCarrera, destsNorm);
             var nombreCarreraNorm = norm.IdCarrera.HasValue && normCarrerasMap.TryGetValue(norm.IdCarrera.Value, out var nc)
                 ? nc
                 : null;
             var nombreCreadorNorm = norm.CreadoPor.HasValue && normCreadoresMap.TryGetValue(norm.CreadoPor.Value, out var cr)
                 ? cr
                 : null;
+            var nombrePlantillaNorm = !string.IsNullOrWhiteSpace(norm.CodigoPlantilla)
+                && normPlantillasMap.TryGetValue(norm.CodigoPlantilla.Trim(), out var np)
+                ? np
+                : null;
+
+            string? uuidPadre = null;
+            string? tituloPadre = null;
+            DateOnly? fechaTechoPadre = null;
+            if (norm.IdEventoPadre.HasValue && normById.TryGetValue(norm.IdEventoPadre.Value, out var padre))
+            {
+                uuidPadre = padre.Uuid;
+                tituloPadre = padre.Titulo;
+                fechaTechoPadre = ResolveFechaTechoPadre(padre, norm.IdCarrera);
+            }
+
+            var destinatariosDto = destsNorm.Count > 0
+                ? destsNorm.Select(d => new CalendarioDestinatarioDto(
+                    d.IdCarrera,
+                    d.IdCarrera.HasValue && normCarrerasMap.TryGetValue(d.IdCarrera.Value, out var dnc) ? dnc : null,
+                    d.IdDocenteSigafi,
+                    !string.IsNullOrWhiteSpace(d.IdDocenteSigafi) && normDocentesMap.TryGetValue(d.IdDocenteSigafi.Trim(), out var dnd) ? dnd : null,
+                    d.FechaLimitePropia
+                )).ToList()
+                : null;
+
+            var cantidadDesgloses = childrenCountByParentId.TryGetValue(norm.IdEvento, out var cnt) ? cnt : 0;
             var categoriaGlobal = ResolveCategoriaGlobal(norm);
             var puedeGestionar = norm.EsPrivado
                 ? (norm.CreadoPor == idUsuario || isAdmin)
                 : (norm.CreadoPor == idUsuario ||
                     isAutoridadSuperior ||
-                    (scope.IsCoordCarrera && norm.IdCarrera.HasValue && scope.CarreraIds.Contains(norm.IdCarrera.Value)));
+                    (scope.IsCoordCarrera && (
+                        (norm.IdCarrera.HasValue && scope.CarrerasCoordinadas.Contains(norm.IdCarrera.Value)) ||
+                        (alcanceNorm == "CARRERA" && norm.IdCarrera.HasValue && scope.CarreraIds.Contains(norm.IdCarrera.Value)))));
 
             if (norm.RecurrenciaAnual)
             {
@@ -668,7 +711,10 @@ public class CalendarioService : ICalendarioService
                         norm.UrlAccion, norm.RolesVisibles,
                         norm.EsPrivado, norm.Prioridad, norm.Estado, norm.CreadoPor,
                         norm.AlertaDias, norm.RecurrenciaAnual,
-                        norm.IdCarrera, nombreCarreraNorm, nombreCreadorNorm, puedeGestionar
+                        norm.IdCarrera, nombreCarreraNorm, nombreCreadorNorm, puedeGestionar,
+                        norm.IdEventoPadre, uuidPadre, tituloPadre, fechaTechoPadre,
+                        norm.IdPeriodo, norm.CodigoPlantilla, nombrePlantillaNorm, alcanceNorm,
+                        destinatariosDto, cantidadDesgloses
                     ));
                 }
             }
@@ -687,7 +733,10 @@ public class CalendarioService : ICalendarioService
                         norm.UrlAccion, norm.RolesVisibles,
                         norm.EsPrivado, norm.Prioridad, norm.Estado, norm.CreadoPor,
                         norm.AlertaDias, norm.RecurrenciaAnual,
-                        norm.IdCarrera, nombreCarreraNorm, nombreCreadorNorm, puedeGestionar
+                        norm.IdCarrera, nombreCarreraNorm, nombreCreadorNorm, puedeGestionar,
+                        norm.IdEventoPadre, uuidPadre, tituloPadre, fechaTechoPadre,
+                        norm.IdPeriodo, norm.CodigoPlantilla, nombrePlantillaNorm, alcanceNorm,
+                        destinatariosDto, cantidadDesgloses
                     ));
                 }
             }
@@ -712,6 +761,7 @@ public class CalendarioService : ICalendarioService
     public async Task<string> CreateNormativoAsync(EventoNormativoDto dto, int idUsuarioAdmin)
     {
         var uuid = Guid.NewGuid().ToString();
+        var alcance = ResolveAlcanceFromDto(dto);
         var entity = new DocCalendarioEventoNormativo
         {
             Uuid = uuid,
@@ -725,6 +775,10 @@ public class CalendarioService : ICalendarioService
             RecurrenciaHasta = dto.RecurrenciaHasta,
             RolesVisibles = dto.RolesVisibles,
             IdCarrera = dto.IdCarrera,
+            IdEventoPadre = dto.IdEventoPadre,
+            IdPeriodo = string.IsNullOrWhiteSpace(dto.IdPeriodo) ? null : dto.IdPeriodo.Trim(),
+            CodigoPlantilla = string.IsNullOrWhiteSpace(dto.CodigoPlantilla) ? null : dto.CodigoPlantilla.Trim().ToUpperInvariant(),
+            Alcance = alcance,
             ModuloOrigen = dto.ModuloOrigen,
             UrlAccion = dto.UrlAccion,
             ColorHex = dto.ColorHex ?? "#6B7280",
@@ -735,6 +789,13 @@ public class CalendarioService : ICalendarioService
             Estado = dto.Estado,
             CreadoPor = idUsuarioAdmin
         };
+
+        if (dto.Destinatarios != null && dto.Destinatarios.Count > 0)
+        {
+            entity.EstablecerDestinatarios(dto.Destinatarios.Select(d =>
+                new CalendarioDestinatarioJsonItem(d.IdCarrera, d.IdDocenteSigafi, d.FechaLimitePropia)));
+        }
+
         _context.Set<DocCalendarioEventoNormativo>().Add(entity);
         await _context.SaveChangesAsync();
         return uuid;
@@ -756,6 +817,14 @@ public class CalendarioService : ICalendarioService
         entity.RecurrenciaHasta = dto.RecurrenciaHasta;
         entity.RolesVisibles = dto.RolesVisibles;
         entity.IdCarrera = dto.IdCarrera;
+        entity.IdEventoPadre = dto.IdEventoPadre ?? entity.IdEventoPadre;
+        entity.IdPeriodo = dto.IdPeriodo != null
+            ? (string.IsNullOrWhiteSpace(dto.IdPeriodo) ? null : dto.IdPeriodo.Trim())
+            : entity.IdPeriodo;
+        entity.CodigoPlantilla = dto.CodigoPlantilla != null
+            ? (string.IsNullOrWhiteSpace(dto.CodigoPlantilla) ? null : dto.CodigoPlantilla.Trim().ToUpperInvariant())
+            : entity.CodigoPlantilla;
+        entity.Alcance = ResolveAlcanceFromDto(dto);
         entity.ModuloOrigen = dto.ModuloOrigen;
         entity.UrlAccion = dto.UrlAccion;
         entity.ColorHex = dto.ColorHex ?? "#6B7280";
@@ -764,6 +833,12 @@ public class CalendarioService : ICalendarioService
         entity.EsPrivado = dto.EsPrivado;
         entity.Prioridad = dto.Prioridad;
         entity.Estado = dto.Estado;
+
+        if (dto.Destinatarios != null)
+        {
+            entity.EstablecerDestinatarios(dto.Destinatarios.Select(d =>
+                new CalendarioDestinatarioJsonItem(d.IdCarrera, d.IdDocenteSigafi, d.FechaLimitePropia)));
+        }
 
         await _context.SaveChangesAsync();
         return true;
@@ -804,7 +879,6 @@ public class CalendarioService : ICalendarioService
                 var rolesEfectivos = userScope.Roles.Count > 0
                     ? userScope.Roles
                     : new List<string> { "dosier_docente" };
-                bool isAutoridadSuperior = userScope.IsAdmin || userScope.IsVicerrector || userScope.IsCoordAcad;
 
                 foreach (var evento in eventos)
                 {
@@ -821,11 +895,8 @@ public class CalendarioService : ICalendarioService
                         if (!rolesEfectivos.Any(r => targetRoles.Contains(r))) continue;
                     }
 
-                    if (!evento.EsPrivado && evento.IdCarrera.HasValue)
-                    {
-                        if (!isAutoridadSuperior && !userScope.CarreraIds.Contains(evento.IdCarrera.Value))
-                            continue;
-                    }
+                    if (!IsNormativoVisibleForScope(evento, userScope, usuario.IdUsuario, null))
+                        continue;
 
                     DateOnly fechaInicioOcurrencia = evento.FechaInicio.Value;
                     if (evento.RecurrenciaAnual)
@@ -902,11 +973,151 @@ public class CalendarioService : ICalendarioService
 
     private static string ResolveCategoriaGlobal(DocCalendarioEventoNormativo norm)
     {
-        if (norm.EsPrivado) return "Coordinacion";
-        if (norm.IdCarrera.HasValue) return "Carrera";
+        var alcance = ResolveAlcance(norm.Alcance, norm.EsPrivado, norm.IdCarrera, norm.ObtenerDestinatarios());
+        if (alcance == "COORDINACION" || norm.EsPrivado) return "Coordinacion";
+        if (alcance is "CARRERA" or "DOCENTE" || norm.IdCarrera.HasValue) return "Carrera";
         return (norm.TipoEvento is "Normativo" or "Academico" or "Institucional" or "Feriado")
             ? "Normativo"
             : "Coordinacion";
+    }
+
+    private static string ResolveAlcanceFromDto(EventoNormativoDto dto)
+    {
+        if (!string.IsNullOrWhiteSpace(dto.Alcance))
+        {
+            var upper = dto.Alcance.Trim().ToUpperInvariant();
+            if (upper is "INSTITUTO" or "COORDINACION" or "CARRERA" or "DOCENTE")
+                return upper;
+        }
+        if (dto.Destinatarios?.Any(d => !string.IsNullOrWhiteSpace(d.IdDocenteSigafi)) == true)
+            return "DOCENTE";
+        if (dto.EsPrivado) return "COORDINACION";
+        if (dto.IdCarrera.HasValue || dto.Destinatarios?.Any(d => d.IdCarrera.HasValue) == true)
+            return "CARRERA";
+        return "INSTITUTO";
+    }
+
+    private static string ResolveAlcance(
+        string? alcanceDb,
+        bool esPrivado,
+        int? idCarrera,
+        IReadOnlyList<CalendarioDestinatarioJsonItem>? destinatarios)
+    {
+        if (!string.IsNullOrWhiteSpace(alcanceDb))
+        {
+            var upper = alcanceDb.Trim().ToUpperInvariant();
+            if (upper is "INSTITUTO" or "COORDINACION" or "CARRERA" or "DOCENTE")
+            {
+                if (upper == "INSTITUTO" && esPrivado) return "COORDINACION";
+                if (upper == "INSTITUTO" && idCarrera.HasValue) return "CARRERA";
+                return upper;
+            }
+        }
+        if (destinatarios?.Any(d => !string.IsNullOrWhiteSpace(d.IdDocenteSigafi)) == true)
+            return "DOCENTE";
+        if (esPrivado) return "COORDINACION";
+        if (idCarrera.HasValue || destinatarios?.Any(d => d.IdCarrera.HasValue) == true)
+            return "CARRERA";
+        return "INSTITUTO";
+    }
+
+    private static DateOnly? ResolveFechaTechoPadre(DocCalendarioEventoNormativo padre, int? idCarreraHijo)
+    {
+        if (idCarreraHijo.HasValue)
+        {
+            var overrideCarrera = padre.ObtenerDestinatarios()
+                .FirstOrDefault(d => d.IdCarrera == idCarreraHijo.Value && d.FechaLimitePropia.HasValue);
+            if (overrideCarrera?.FechaLimitePropia != null)
+                return overrideCarrera.FechaLimitePropia;
+        }
+        return padre.FechaFin ?? padre.FechaInicio;
+    }
+
+    private static bool IsNormativoVisibleForScope(
+        DocCalendarioEventoNormativo norm,
+        UserCalendarScope scope,
+        int idUsuario,
+        int? idCarreraFiltro)
+    {
+        bool isAutoridadSuperior = scope.IsAdmin || scope.IsVicerrector || scope.IsCoordAcad;
+        var destinatarios = norm.ObtenerDestinatarios();
+        var alcance = ResolveAlcance(norm.Alcance, norm.EsPrivado, norm.IdCarrera, destinatarios);
+        var carrerasDest = destinatarios
+            .Where(d => d.IdCarrera.HasValue)
+            .Select(d => d.IdCarrera!.Value)
+            .ToHashSet();
+        if (norm.IdCarrera.HasValue) carrerasDest.Add(norm.IdCarrera.Value);
+
+        var docentesDest = destinatarios
+            .Where(d => !string.IsNullOrWhiteSpace(d.IdDocenteSigafi))
+            .Select(d => d.IdDocenteSigafi!.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        if (alcance == "DOCENTE")
+        {
+            bool esCreador = norm.CreadoPor == idUsuario;
+            bool esDocenteDest = !string.IsNullOrWhiteSpace(scope.User?.IdSigafi)
+                && docentesDest.Contains(scope.User.IdSigafi.Trim());
+            bool esCoordDeCarrera = scope.IsCoordCarrera && carrerasDest.Any(c => scope.CarrerasCoordinadas.Contains(c));
+
+            if (!isAutoridadSuperior && !esCreador && !esDocenteDest && !esCoordDeCarrera)
+                return false;
+
+            if (idCarreraFiltro.HasValue && carrerasDest.Count > 0 && !carrerasDest.Contains(idCarreraFiltro.Value))
+                return false;
+
+            return true;
+        }
+
+        if (norm.EsPrivado)
+        {
+            bool esCreador = norm.CreadoPor == idUsuario;
+            if (!esCreador && !isAutoridadSuperior) return false;
+
+            if (idCarreraFiltro.HasValue)
+            {
+                if (carrerasDest.Count > 0)
+                {
+                    if (!carrerasDest.Contains(idCarreraFiltro.Value)) return false;
+                }
+                else if (!esCreador)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        if (alcance == "COORDINACION")
+        {
+            // Plazo/evento asignado a Coordinadores de Carrera (oculto a docentes)
+            bool esCreador = norm.CreadoPor == idUsuario;
+            if (!isAutoridadSuperior && !scope.IsCoordCarrera && !esCreador)
+                return false;
+
+            if (scope.IsCoordCarrera && !isAutoridadSuperior && !esCreador)
+            {
+                if (carrerasDest.Count > 0 && !carrerasDest.Any(c => scope.CarrerasCoordinadas.Contains(c)))
+                    return false;
+            }
+
+            if (idCarreraFiltro.HasValue && carrerasDest.Count > 0 && !carrerasDest.Contains(idCarreraFiltro.Value))
+                return false;
+
+            return true;
+        }
+
+        if (alcance == "CARRERA" || carrerasDest.Count > 0)
+        {
+            if (!isAutoridadSuperior && !carrerasDest.Any(c => scope.CarreraIds.Contains(c)))
+                return false;
+            if (idCarreraFiltro.HasValue && !carrerasDest.Contains(idCarreraFiltro.Value))
+                return false;
+            return true;
+        }
+
+        // INSTITUTO visible para todos
+        return true;
     }
 
     private static EventoNormativoDto NormalizeEventoDto(EventoNormativoDto dto)
@@ -919,7 +1130,8 @@ public class CalendarioService : ICalendarioService
         var estado = string.IsNullOrWhiteSpace(dto.Estado)
             ? "Pendiente"
             : dto.Estado;
-        return dto with { FechaFin = fechaFin, Estado = estado };
+        var alcance = ResolveAlcanceFromDto(dto);
+        return dto with { FechaFin = fechaFin, Estado = estado, Alcance = alcance };
     }
 
     private static bool CanPublishWithScope(EventoNormativoDto dto, UserCalendarScope scope)
@@ -928,47 +1140,65 @@ public class CalendarioService : ICalendarioService
 
         bool isAutoridadSuperior = scope.IsAdmin || scope.IsVicerrector || scope.IsCoordAcad;
         bool canCreateCoordinacion = scope.IsCoordCarrera || isAutoridadSuperior;
+        var alcance = ResolveAlcanceFromDto(dto);
+
+        if (alcance == "DOCENTE")
+        {
+            if (!canCreateCoordinacion) return false;
+            var tieneDocentes = dto.Destinatarios?.Any(d => !string.IsNullOrWhiteSpace(d.IdDocenteSigafi)) == true;
+            if (!tieneDocentes) return false;
+            if (dto.IdCarrera.HasValue && !isAutoridadSuperior && !scope.CarrerasCoordinadas.Contains(dto.IdCarrera.Value))
+                return false;
+            return true;
+        }
 
         if (dto.EsPrivado)
         {
-            // Gestión de Coordinación (visible para el creador y autoridades superiores, oculto a docentes)
+            // Gestión interna de Coordinación (visible para el creador y autoridades superiores, oculto a docentes)
             if (!canCreateCoordinacion) return false;
             if (dto.IdCarrera.HasValue && !isAutoridadSuperior && !scope.CarreraIds.Contains(dto.IdCarrera.Value))
                 return false;
             return true;
         }
 
-        if (!dto.IdCarrera.HasValue)
+        if (alcance == "COORDINACION")
+        {
+            // Asignación dirigida a Coordinadores de Carrera: solo autoridades superiores
+            return isAutoridadSuperior;
+        }
+
+        if (alcance == "INSTITUTO")
         {
             // Evento para todo el instituto: solo autoridades superiores / admin
             return isAutoridadSuperior;
         }
 
-        // Evento para toda la carrera: docentes y coordinadores dentro de sus carreras asignadas, o autoridades superiores
-        return isAutoridadSuperior || scope.CarreraIds.Contains(dto.IdCarrera.Value);
+        // Evento para carrera(s): docentes y coordinadores dentro de sus carreras asignadas, o autoridades superiores
+        var carrerasObjetivo = new HashSet<int>();
+        if (dto.IdCarrera.HasValue) carrerasObjetivo.Add(dto.IdCarrera.Value);
+        if (dto.Destinatarios != null)
+        {
+            foreach (var d in dto.Destinatarios.Where(x => x.IdCarrera.HasValue))
+                carrerasObjetivo.Add(d.IdCarrera!.Value);
+        }
+
+        if (carrerasObjetivo.Count == 0) return false;
+        return isAutoridadSuperior || carrerasObjetivo.All(c => scope.CarreraIds.Contains(c));
     }
 
     public async Task<(string? Uuid, bool Forbidden)> CreateUsuarioEventoAsync(EventoNormativoDto dto, int idUsuario, string rolUsuario)
     {
-        var normalized = NormalizeEventoDto(dto);
-        var scope = await ResolveUserScopeAsync(idUsuario, rolUsuario);
-        if (!CanPublishWithScope(normalized, scope))
-            return (null, true);
+        var result = await CreateEventoValidadoAsync(dto, idUsuario, rolUsuario);
+        if (!result.Success) return (null, result.Forbidden || !string.IsNullOrEmpty(result.ErrorMessage));
+        return (result.Uuid, false);
+    }
 
-        bool isAutoridadSuperior = scope.IsAdmin || scope.IsVicerrector || scope.IsCoordAcad;
-        if (normalized.EsPrivado && normalized.FechaInicio.HasValue && !normalized.IdCarrera.HasValue && scope.IsCoordCarrera && !isAutoridadSuperior)
-        {
-            var carreraDefault = scope.CarrerasCoordinadas.Count == 1
-                ? scope.CarrerasCoordinadas[0]
-                : (scope.CarreraIds.Count == 1 ? scope.CarreraIds.First() : (int?)null);
-            if (carreraDefault.HasValue)
-            {
-                normalized = normalized with { IdCarrera = carreraDefault.Value };
-            }
-        }
-
-        var uuid = await CreateNormativoAsync(normalized, idUsuario);
-        return (uuid, false);
+    public async Task<bool?> UpdateUsuarioEventoAsync(string uuid, EventoNormativoDto dto, int idUsuario, string rolUsuario = "")
+    {
+        var result = await UpdateEventoValidadoAsync(uuid, dto, idUsuario, rolUsuario);
+        if (result.NotFound) return null;
+        if (!result.Success) return false;
+        return true;
     }
 
     private async Task<bool> CanManageEventoAsync(DocCalendarioEventoNormativo existing, int idUsuario, string rolUsuario)
@@ -987,19 +1217,6 @@ public class CalendarioService : ICalendarioService
             return true;
 
         return false;
-    }
-
-    public async Task<bool?> UpdateUsuarioEventoAsync(string uuid, EventoNormativoDto dto, int idUsuario, string rolUsuario = "")
-    {
-        var existing = await _context.Set<DocCalendarioEventoNormativo>().FirstOrDefaultAsync(e => e.Uuid == uuid);
-        if (existing == null) return null;
-        if (!await CanManageEventoAsync(existing, idUsuario, rolUsuario)) return false;
-
-        var normalized = NormalizeEventoDto(dto);
-        var scope = await ResolveUserScopeAsync(idUsuario, rolUsuario);
-        if (!CanPublishWithScope(normalized, scope)) return false;
-
-        return await UpdateNormativoAsync(uuid, normalized);
     }
 
     public async Task<bool?> DeleteUsuarioEventoAsync(string uuid, int idUsuario, string rolUsuario = "")
@@ -1021,6 +1238,6 @@ public class CalendarioService : ICalendarioService
         e.RolesVisibles, e.ModuloOrigen, e.UrlAccion,
         e.ColorHex, e.AlertaDias, e.Activo,
         e.EsPrivado, e.Prioridad, e.Estado,
-        e.IdCarrera
+        e.IdCarrera, e.IdEventoPadre, e.IdPeriodo, e.CodigoPlantilla, e.Alcance
     );
 }

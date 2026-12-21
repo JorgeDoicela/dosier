@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import type { View } from 'react-big-calendar';
 import { Calendar as CalendarIcon, Layers, Plus, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
 import type { CalendarViewMode } from '../types/calendarioTypes';
-import type { CalendarioCarrera } from '../../../services/calendarioService';
+import type { CalendarioCarrera, CalendarioPlantilla } from '../../../services/calendarioService';
 import type { EventoAlcance } from '../hooks/useCalendarioEvents';
 import { EventoAlcanceMenu } from './EventoAlcanceMenu';
 
@@ -17,8 +17,12 @@ interface CalendarioHeaderProps {
     carrerasUsuario?: CalendarioCarrera[];
     selectedCarreraId?: number | null;
     setSelectedCarreraId?: (id: number | null) => void;
+    plantillasCatalogo?: CalendarioPlantilla[];
+    selectedPlantillaCode?: string;
+    setSelectedPlantillaCode?: (code: string) => void;
     canPublishInstituto?: boolean;
     canCreateCoordinacion?: boolean;
+    canAssignDocentes?: boolean;
     showPeaActivity?: boolean;
     setShowPeaActivity?: (v: boolean) => void;
     peaActivityCount?: number;
@@ -35,8 +39,12 @@ export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
     carrerasUsuario = [],
     selectedCarreraId = null,
     setSelectedCarreraId,
+    plantillasCatalogo = [],
+    selectedPlantillaCode = '',
+    setSelectedPlantillaCode,
     canPublishInstituto = false,
     canCreateCoordinacion = false,
+    canAssignDocentes = false,
     showPeaActivity = false,
     setShowPeaActivity,
     peaActivityCount = 0,
@@ -45,9 +53,10 @@ export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
     const menuRef = useRef<HTMLDivElement>(null);
 
     const availableScopes: EventoAlcance[] = [];
-    if (carrerasUsuario.length > 0) availableScopes.push('carrera');
-    if (canCreateCoordinacion) availableScopes.push('coordinacion');
     if (canPublishInstituto) availableScopes.push('instituto');
+    if (canCreateCoordinacion) availableScopes.push('coordinacion');
+    if (carrerasUsuario.length > 0) availableScopes.push('carrera');
+    if (canAssignDocentes) availableScopes.push('docente');
     const hasMultipleScopes = availableScopes.length > 1;
 
     useEffect(() => {
@@ -91,7 +100,24 @@ export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
                     </button>
                 </nav>
 
-                <div className="flex items-center gap-2.5 pb-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2.5 pb-2 shrink-0">
+                    {setSelectedPlantillaCode && (
+                        <select
+                            value={selectedPlantillaCode}
+                            onChange={(e) => setSelectedPlantillaCode(e.target.value)}
+                            aria-label="Filtrar por documento"
+                            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 focus:outline-none focus:border-[#0070f3] cursor-pointer max-w-[220px]"
+                        >
+                            <option value="">Todos los documentos y eventos</option>
+                            <option value="GENERAL">Solo actividades generales</option>
+                            {plantillasCatalogo.map((p) => (
+                                <option key={p.codigo} value={p.codigo}>
+                                    {p.nombre}
+                                </option>
+                            ))}
+                        </select>
+                    )}
+
                     {carrerasUsuario.length > 1 && setSelectedCarreraId && (
                         <select
                             value={selectedCarreraId ?? ''}
@@ -127,6 +153,7 @@ export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
                                     showCarrera={carrerasUsuario.length > 0}
                                     canCreateCoordinacion={canCreateCoordinacion}
                                     canPublishInstituto={canPublishInstituto}
+                                    canAssignDocentes={canAssignDocentes}
                                     className="absolute right-0 mt-2"
                                     onSelect={(alcance) => {
                                         setIsMenuOpen(false);
@@ -205,7 +232,7 @@ export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
                         <button
                             type="button"
                             onClick={() => setShowPeaActivity(!showPeaActivity)}
-                            title="Mostrar u ocultar el registro automático de actividad por fecha de modificación de PEAs"
+                            title="Mostrar u ocultar el registro automático de actividad por fecha de modificación documental"
                             className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
                                 showPeaActivity
                                     ? 'bg-slate-900 text-white border-slate-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 font-semibold'
@@ -213,7 +240,7 @@ export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
                             }`}
                         >
                             <span className={`w-1.5 h-1.5 rounded-full ${showPeaActivity ? 'bg-amber-400' : 'bg-slate-400'}`} />
-                            <span>Actividad PEA</span>
+                            <span>Actividad documental</span>
                             <span className="font-mono text-[11px] opacity-75">{peaActivityCount}</span>
                         </button>
                     )}

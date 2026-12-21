@@ -59,16 +59,17 @@ export const DocenteAgendaWidget: React.FC = () => {
         };
     }, []);
 
-    // Filtrar y ordenar los próximos eventos desde hoy
+    // Filtrar y ordenar los próximos eventos reales desde hoy (excluyendo actividad histórica automática PEA)
     const hoy = startOfDay(new Date());
     const proximos = React.useMemo(() => {
         if (!eventos || eventos.length === 0) return [];
 
         return eventos
             .filter(ev => {
+                if (ev.tipo_entidad_origen === 'PEA') return false;
                 if (!ev.fecha_inicio) return false;
                 try {
-                    const d = parseISO(ev.fecha_inicio);
+                    const d = parseISO(ev.fecha_fin || ev.fecha_inicio);
                     // Incluir eventos de hoy o del futuro próximo
                     return isAfter(d, hoy) || format(d, 'yyyy-MM-dd') === format(hoy, 'yyyy-MM-dd');
                 } catch {
@@ -76,11 +77,11 @@ export const DocenteAgendaWidget: React.FC = () => {
                 }
             })
             .sort((a, b) => {
-                const da = a.fecha_inicio ? parseISO(a.fecha_inicio).getTime() : 0;
-                const db = b.fecha_inicio ? parseISO(b.fecha_inicio).getTime() : 0;
+                const da = parseISO(a.fecha_fin || a.fecha_inicio).getTime();
+                const db = parseISO(b.fecha_fin || b.fecha_inicio).getTime();
                 return da - db;
             })
-            .slice(0, 5); // Tomar los 5 más próximos
+            .slice(0, 6);
     }, [eventos, hoy]);
 
     const handleVerCalendario = () => {
@@ -147,12 +148,12 @@ export const DocenteAgendaWidget: React.FC = () => {
                     </div>
                 ) : proximos.length === 0 ? (
                     <div className="py-6 px-4 rounded-lg border border-dashed border-slate-200 dark:border-zinc-800 text-center text-xs text-zinc-500 dark:text-zinc-400 my-2">
-                        No se registran fechas límite o eventos normativos en los próximos días.
+                        No se registran fechas límite o eventos programados en los próximos días.
                     </div>
                 ) : (
                     <div className="divide-y divide-slate-100 dark:divide-zinc-900 -mx-1 max-h-[460px] overflow-y-auto pr-1">
                         {proximos.slice(0, 8).map(ev => {
-                            const badge = formatFechaBadge(ev.fecha_inicio);
+                            const badge = formatFechaBadge(ev.fecha_fin || ev.fecha_inicio);
                             const catCfg = CATEGORIAS_CONFIG[ev.categoria_global] || {
                                 label: ev.categoria_global || 'Institucional',
                                 color: '#0070f3'
@@ -178,7 +179,7 @@ export const DocenteAgendaWidget: React.FC = () => {
                                         <div className="space-y-0.5 min-w-0">
                                             <div className="flex items-center gap-1.5">
                                                 <span className="text-[10px] font-mono font-medium text-zinc-400 dark:text-zinc-500 uppercase tracking-wider truncate">
-                                                    {ev.subcategoria || catCfg.label}
+                                                    {ev.nombre_plantilla || ev.subcategoria || catCfg.label}
                                                 </span>
                                             </div>
                                             <h4 className="text-xs font-semibold text-slate-900 dark:text-zinc-100 group-hover:text-[#0070f3] dark:group-hover:text-blue-400 transition-colors truncate">

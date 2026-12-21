@@ -375,17 +375,21 @@ Administración de plantillas y despacho de correos electrónicos transaccionale
 ---
 
 ### 3.17. `CalendarioController` (`/api/calendario`)
-Planificación académica, hitos lectivos y sincronización de calendario institucional con control de visibilidad curricular por rol (RBAC: `DOSIER_DOCENTE`, `DOSIER_COORD_CARRERA`, `DOSIER_COORD_ACAD`, `DOSIER_VICERRECTOR`, `DOSIER_ADMIN`).
+Planificación académica y documental en cascada (universal para todas las plantillas de `doc_document_templates` y actividades generales, 100% opcional) con control de visibilidad curricular por rol (RBAC: `DOSIER_DOCENTE`, `DOSIER_COORD_CARRERA`, `DOSIER_COORD_ACAD`, `DOSIER_VICERRECTOR`, `DOSIER_ADMIN`).
 
 | Método | Ruta | Autorización | Descripción |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/eventos` | Autenticado | Retorna agregación de eventos institucionales y curriculares según el rol del usuario autenticado. |
-| `POST`| `/normativos` | `DOSIER_ADMIN, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Publica una directiva o hito normativo institucional (CACES, fechas límite) con segmentación por `roles_visibles`. |
-| `PUT` | `/normativos/{uuid}` | `DOSIER_ADMIN, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Modifica una directiva o hito normativo existente. |
-| `DELETE`| `/normativos/{uuid}` | `DOSIER_ADMIN, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Elimina lógicamente una directiva institucional. |
-| `GET` | `/normativos` | Autenticado | Lista las directivas normativas institucionales activas. |
-| `POST`| `/usuario/eventos` | Autenticado | Registra un evento de calendario/Kanban validando el alcance jerárquico: `DOSIER_DOCENTE` solo puede publicar eventos de **Toda la carrera** (`es_privado = false`, `id_carrera` asignada); `DOSIER_COORD_CARRERA` y autoridades superiores pueden publicar en **Toda la carrera** y en **Gestión de Coordinación** (`es_privado = true`, oculto a docentes y visible en modo supervisión para `DOSIER_COORD_ACAD`, `DOSIER_VICERRECTOR` y `DOSIER_ADMIN`). |
-| `PUT` | `/usuario/eventos/{uuid}`| Autenticado | Actualiza un evento existente validando permisos de gestión y reglas de alcance. |
+| `GET` | `/carreras` | Autenticado | Retorna las carreras institucionales accesibles al usuario según su rol y período activo. |
+| `GET` | `/catalogo-planificacion` | Autenticado | Retorna período activo, plantillas activas de `doc_document_templates`, carreras accesibles y docentes del período para planificación en cascada. |
+| `GET` | `/eventos` | Autenticado | Retorna agregación de eventos y plazos institucionales, de coordinación, carrera, docentes y actividad documental según rol y filtro opcional de carrera. |
+| `GET` | `/eventos/{uuid}/cumplimiento` | Autenticado | Si el evento está vinculado a una `codigo_plantilla`, cruza en tiempo real con `doc_peas` o `doc_documentos_instancias` para devolver avance por carrera o docente (`Entregados`, `En borrador`, `Sin iniciar`, `Vencidos`). |
+| `POST`| `/eventos/{uuidPadre}/desglosar` | `DOSIER_ADMIN, DOSIER_VICERRECTOR, DOSIER_COORD_ACAD, DOSIER_COORD_CARRERA` | Desglosa un plazo superior hacia toda una carrera (`CARRERA`) o docentes específicos (`DOCENTE`), heredando plantilla/período, validando estrictamente que la fecha no supere la fecha techo padre (`400 Bad Request` si la excede) y emitiendo notificaciones en `doc_notificaciones`. |
+| `POST`| `/normativos` | `DOSIER_ADMIN, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Publica un hito o plazo institucional (`INSTITUTO`) o dirigido a coordinadores (`COORDINACION`) con vinculación opcional a `codigo_plantilla` y destinatarios por carrera. |
+| `PUT` | `/normativos/{uuid}` | `DOSIER_ADMIN, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Modifica una directiva o hito normativo existente validando reglas de techo y destinatarios. |
+| `DELETE`| `/normativos/{uuid}` | `DOSIER_ADMIN, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Elimina una directiva institucional. |
+| `GET` | `/normativos` | `DOSIER_ADMIN, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Lista las directivas normativas institucionales. |
+| `POST`| `/usuario/eventos` | Autenticado | Registra un evento o plazo validando alcance jerárquico (`INSTITUTO`, `COORDINACION`, `CARRERA`, `DOCENTE`), destinatarios y fecha techo si deriva de un evento padre; dispara notificaciones internas cuando corresponde. |
+| `PUT` | `/usuario/eventos/{uuid}`| Autenticado | Actualiza un evento existente validando permisos de gestión, alcance y fecha techo. |
 | `DELETE`| `/usuario/eventos/{uuid}`| Autenticado | Elimina un evento existente validando permisos de gestión. |
 
 ---

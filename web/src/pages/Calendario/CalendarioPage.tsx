@@ -66,15 +66,28 @@ export const CalendarioPage: React.FC = () => {
         aplicarAlcanceDefaults,
         formIdCarrera,
         setFormIdCarrera,
+        formCodigoPlantilla,
+        setFormCodigoPlantilla,
+        formDestinatarioCarreras,
+        setFormDestinatarioCarreras,
+        formDestinatarioDocentes,
+        setFormDestinatarioDocentes,
+        formParentContext,
         carrerasUsuario,
+        plantillasCatalogo,
+        docentesCatalogo,
         selectedCarreraId,
         setSelectedCarreraId,
+        selectedPlantillaCode,
+        setSelectedPlantillaCode,
         canPublishInstituto,
         canCreateCoordinacion,
+        canAssignDocentes,
         slotMenuState,
         closeSlotMenu,
         handleSelectSlotAlcance,
         handleNewEventClick,
+        handleOpenDesglose,
         handleSelectSlot,
         handleEditEventClick,
         handleSaveEvent,
@@ -131,10 +144,10 @@ export const CalendarioPage: React.FC = () => {
     return (
         <PageContainer fullHeight>
             <PageHeader
-                kicker="Planificación y Seguimiento Curricular"
+                kicker="Planificación Académica y Documental"
                 icon={Calendar}
-                title="Calendario de Actividades e Hitos PEA"
-                description="Planificación docente, plazos normativos CACES y seguimiento del ciclo de vida curricular del PEA por rol."
+                title="Calendario Académico y Planificación Documental"
+                description="Planificación en cascada de documentos institucionales, plazos normativos y actividades por carrera."
                 className="mb-0"
             />
 
@@ -157,8 +170,12 @@ export const CalendarioPage: React.FC = () => {
                         carrerasUsuario={carrerasUsuario}
                         selectedCarreraId={selectedCarreraId}
                         setSelectedCarreraId={setSelectedCarreraId}
+                        plantillasCatalogo={plantillasCatalogo}
+                        selectedPlantillaCode={selectedPlantillaCode}
+                        setSelectedPlantillaCode={setSelectedPlantillaCode}
                         canPublishInstituto={canPublishInstituto}
                         canCreateCoordinacion={canCreateCoordinacion}
+                        canAssignDocentes={canAssignDocentes}
                         showPeaActivity={showPeaActivity}
                         setShowPeaActivity={setShowPeaActivity}
                         peaActivityCount={peaActivityCount}
@@ -210,6 +227,7 @@ export const CalendarioPage: React.FC = () => {
                 handleEditEventClick={handleEditEventClick}
                 handleDeleteEvent={handleDeleteEvent}
                 handleGoToEventAction={handleGoToEventAction}
+                handleOpenDesglose={handleOpenDesglose}
             />
 
             {/* Event Form Drawer */}
@@ -248,9 +266,19 @@ export const CalendarioPage: React.FC = () => {
                 aplicarAlcanceDefaults={aplicarAlcanceDefaults}
                 formIdCarrera={formIdCarrera}
                 setFormIdCarrera={setFormIdCarrera}
+                formCodigoPlantilla={formCodigoPlantilla}
+                setFormCodigoPlantilla={setFormCodigoPlantilla}
+                formDestinatarioCarreras={formDestinatarioCarreras}
+                setFormDestinatarioCarreras={setFormDestinatarioCarreras}
+                formDestinatarioDocentes={formDestinatarioDocentes}
+                setFormDestinatarioDocentes={setFormDestinatarioDocentes}
+                formParentContext={formParentContext}
                 carrerasUsuario={carrerasUsuario}
+                plantillasCatalogo={plantillasCatalogo}
+                docentesCatalogo={docentesCatalogo}
                 canPublishInstituto={canPublishInstituto}
                 canCreateCoordinacion={canCreateCoordinacion}
+                canAssignDocentes={canAssignDocentes}
             />
 
             {/* Menú contextual de alcance al presionar un día del calendario */}
@@ -263,6 +291,7 @@ export const CalendarioPage: React.FC = () => {
                         showCarrera={carrerasUsuario.length > 0}
                         canCreateCoordinacion={canCreateCoordinacion}
                         canPublishInstituto={canPublishInstituto}
+                        canAssignDocentes={canAssignDocentes}
                         onSelect={handleSelectSlotAlcance}
                     />
                 </div>
