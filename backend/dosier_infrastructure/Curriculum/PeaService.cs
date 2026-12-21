@@ -120,6 +120,101 @@ namespace dosier_infrastructure.Curriculum
                 .ToList();
         }
 
+        private static void ValidarConsistenciaUnidadesPea(DocPea pea)
+        {
+            if (string.IsNullOrWhiteSpace(pea.ContenidoEstructuradoJson))
+                return;
+
+            var contenido = pea.ObtenerContenidoEstructurado();
+            if (contenido.Unidades == null || contenido.Unidades.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    "Inconsistencia CACES: El PEA debe registrar al menos una unidad temática con título y contenidos antes de avanzar o firmar.");
+            }
+
+            decimal sumCd = 0m, sumApe = 0m, sumTa = 0m;
+            for (int i = 0; i < contenido.Unidades.Count; i++)
+            {
+                var u = contenido.Unidades[i];
+                int num = i + 1;
+                if (string.IsNullOrWhiteSpace(u.NombreUnidad))
+                {
+                    throw new InvalidOperationException(
+                        $"Inconsistencia CACES: La Unidad {num} no tiene título definido.");
+                }
+
+                bool tieneContenidos = u.Temas != null && u.Temas.Any(t =>
+                    !string.IsNullOrWhiteSpace(t.DescripcionSubtemas) ||
+                    (!string.IsNullOrWhiteSpace(t.TituloTema) &&
+                     !string.Equals(t.TituloTema.Trim(), "Contenidos y Subtemas de Aprendizaje", StringComparison.OrdinalIgnoreCase)));
+
+                if (!tieneContenidos)
+                {
+                    throw new InvalidOperationException(
+                        $"Inconsistencia CACES: La Unidad {num} ({u.NombreUnidad}) debe incluir temas o contenidos temáticos.");
+                }
+
+                if (u.HorasDocencia < 0m || u.HorasPracticoExp < 0m || u.HorasAutonomo < 0m)
+                {
+                    throw new InvalidOperationException(
+                        $"Inconsistencia CACES: La Unidad {num} ({u.NombreUnidad}) contiene horas negativas.");
+                }
+
+                sumCd += u.HorasDocencia;
+                sumApe += u.HorasPracticoExp;
+                sumTa += u.HorasAutonomo;
+            }
+
+            if (Math.Abs(sumCd - pea.HorasContactoDocente) > 0.05m)
+            {
+                throw new InvalidOperationException(
+                    $"Inconsistencia CACES en Unidades (CD): La suma de Contacto Docente en las unidades ({sumCd}h) no coincide con la Sección 1 ({pea.HorasContactoDocente}h).");
+            }
+            if (Math.Abs(sumApe - pea.HorasPracticoExperimental) > 0.05m)
+            {
+                throw new InvalidOperationException(
+                    $"Inconsistencia CACES en Unidades (APE): La suma de Práctico-Experimental en las unidades ({sumApe}h) no coincide con la Sección 1 ({pea.HorasPracticoExperimental}h).");
+            }
+            if (Math.Abs(sumTa - pea.HorasAutonomo) > 0.05m)
+            {
+                throw new InvalidOperationException(
+                    $"Inconsistencia CACES en Unidades (TA): La suma de Aprendizaje Autónomo en las unidades ({sumTa}h) no coincide con la Sección 1 ({pea.HorasAutonomo}h).");
+            }
+        }
+
+        private async Task ValidarPertenenciaCarreraCoordinadorAsync(
+            User? user,
+            IReadOnlyCollection<string> userRoles,
+            DocPea pea,
+            string accionDescripcion,
+            bool forzarValidacionComoCoordinador = false)
+        {
+            if (userRoles.Contains("dosier_admin"))
+                return;
+
+            if (!forzarValidacionComoCoordinador &&
+                (userRoles.Contains("dosier_vicerrector") || userRoles.Contains("dosier_coord_acad")))
+            {
+                return;
+            }
+
+            if (!forzarValidacionComoCoordinador && !userRoles.Contains("dosier_coord_carrera"))
+                return;
+
+            if (user == null || string.IsNullOrWhiteSpace(user.IdSigafi))
+            {
+                throw new UnauthorizedAccessException(
+                    $"No posee una identificación institucional vinculada para {accionDescripcion} en esta carrera.");
+            }
+
+            var carrerasCoordinadas = await ResolverCarrerasCoordinadasAsync(user.IdSigafi, pea.IdPeriodo);
+            if (!carrerasCoordinadas.Contains(pea.IdCarrera))
+            {
+                throw new UnauthorizedAccessException(
+                    $"No posee autorización para {accionDescripcion}: el PEA pertenece a una carrera fuera de su coordinación asignada.");
+            }
+        }
+
         private dosier_application.Common.Notifications.INotificationService? GetNotificationService()
         {
             return _notificationService ?? _serviceProvider?.GetService<dosier_application.Common.Notifications.INotificationService>();
@@ -618,6 +713,7 @@ namespace dosier_infrastructure.Curriculum
                 {
                     throw new InvalidOperationException($"Inconsistencia CACES: La suma de componentes ({suma}h: {entity.HorasContactoDocente}h Docencia, {entity.HorasPracticoExperimental}h APE, {entity.HorasAutonomo}h Autónomo) no coincide con el total de {total}h de la asignatura. Verifique y cuadre la Sección 1 antes de enviar a revisión.");
                 }
+                ValidarConsistenciaUnidadesPea(entity);
             }
 
             // Resolución del usuario y validación RBAC de máquina de estados
@@ -672,6 +768,8 @@ namespace dosier_infrastructure.Curriculum
                     {
                         throw new UnauthorizedAccessException("Solo el Coordinador de Carrera puede emitir el Aval de Carrera.");
                     }
+                    await ValidarPertenenciaCarreraCoordinadorAsync(
+                        userActuante, userRoles, entity, "emitir el Aval de Carrera", forzarValidacionComoCoordinador: true);
                     if (entity.Estado != "EnRevision" && entity.Estado != "Corregido")
                     {
                         throw new InvalidOperationException($"Transición inválida: Solo se puede emitir Aval de Carrera si el PEA está en estado 'EnRevision' o 'Corregido'. Estado actual: '{entity.Estado}'.");
@@ -702,13 +800,24 @@ namespace dosier_infrastructure.Curriculum
                 else if (nuevoEstado == "Observado")
                 {
                     bool puedeObservar = false;
-                    if ((entity.Estado == "EnRevision" || entity.Estado == "Corregido") && userRoles.Contains("dosier_coord_carrera")) puedeObservar = true;
+                    bool actuaComoCoordCarrera = false;
+                    if ((entity.Estado == "EnRevision" || entity.Estado == "Corregido") && userRoles.Contains("dosier_coord_carrera"))
+                    {
+                        puedeObservar = true;
+                        actuaComoCoordCarrera = true;
+                    }
                     if (entity.Estado == "RevisadoCoord" && userRoles.Contains("dosier_coord_acad")) puedeObservar = true;
                     if (entity.Estado == "RevisadoAcad" && userRoles.Contains("dosier_vicerrector")) puedeObservar = true;
 
                     if (!puedeObservar)
                     {
                         throw new UnauthorizedAccessException($"No posee autorización jerárquica para devolver este PEA en su estado actual ('{entity.Estado}').");
+                    }
+
+                    if (actuaComoCoordCarrera)
+                    {
+                        await ValidarPertenenciaCarreraCoordinadorAsync(
+                            userActuante, userRoles, entity, "devolver con observaciones este PEA", forzarValidacionComoCoordinador: true);
                     }
                 }
             }
@@ -991,6 +1100,12 @@ namespace dosier_infrastructure.Curriculum
                 if (!isAdmin && !userRoles.Contains("dosier_coord_carrera"))
                     throw new UnauthorizedAccessException("El usuario no posee el rol de Coordinador de Carrera (dosier_coord_carrera) para emitir el aval curricular.");
 
+                if (!isAdmin)
+                {
+                    await ValidarPertenenciaCarreraCoordinadorAsync(
+                        user, userRoles, pea, "firmar el aval de Coordinación de Carrera", forzarValidacionComoCoordinador: true);
+                }
+
                 if (pea.Estado != "EnRevision")
                     throw new InvalidOperationException($"El coordinador de carrera solo puede revisar PEAs en estado EnRevision. Estado actual: {pea.Estado}");
 
@@ -1038,6 +1153,7 @@ namespace dosier_infrastructure.Curriculum
             {
                 throw new InvalidOperationException($"Inconsistencia CACES: La suma de componentes ({sumaComponentesVal}h: {pea.HorasContactoDocente}h Docencia, {pea.HorasPracticoExperimental}h APE, {pea.HorasAutonomo}h Autónomo) no coincide con el total de {totalHorasVal}h de la asignatura. Verifique y cuadre la Sección 1 antes de firmar.");
             }
+            ValidarConsistenciaUnidadesPea(pea);
 
             // 3. Generación Forense del Hash SHA-256 del PEA
             string docHash = CalcularHashSha256(pea);
@@ -1282,6 +1398,9 @@ namespace dosier_infrastructure.Curriculum
             var pea = await _context.DocPeas.FirstOrDefaultAsync(p => p.IdPea == idPea && p.Activo)
                 ?? throw new KeyNotFoundException($"No se encontró el PEA con id {idPea}");
 
+            await ValidarPertenenciaCarreraCoordinadorAsync(
+                user, userRoles, pea, "registrar observaciones en este PEA");
+
             // La adición de una observación durante la revisión técnica NO debe mutar el estado global del PEA.
             // El estado solo cambia a 'Observado' cuando la autoridad emite formalmente el dictamen de devolución al docente.
             pea.FechaModificacion = DateTime.UtcNow;
@@ -1408,6 +1527,12 @@ namespace dosier_infrastructure.Curriculum
             if (!isAdmin && !isCoord && obs.IdUsuarioObservador != idUsuario)
             {
                 throw new UnauthorizedAccessException("No posee permisos para eliminar esta observación.");
+            }
+
+            if (peaObsPeriodo != null)
+            {
+                await ValidarPertenenciaCarreraCoordinadorAsync(
+                    user, userRoles, peaObsPeriodo, "eliminar observaciones en este PEA");
             }
 
             int idPea = obs.IdPea;
@@ -2542,6 +2667,18 @@ namespace dosier_infrastructure.Curriculum
                             });
                         }
 
+                        var rdasRelacionados = new List<string>();
+                        if (SafeTryGetProperty(uEl, new[] { "rdas_relacionados", "RdasRelacionados", "rdasRelacionados" }, out var unitRdaProp) &&
+                            unitRdaProp.ValueKind == System.Text.Json.JsonValueKind.Array)
+                        {
+                            foreach (var rEl in unitRdaProp.EnumerateArray())
+                            {
+                                var rVal = SafeParseString(rEl);
+                                if (!string.IsNullOrWhiteSpace(rVal))
+                                    rdasRelacionados.Add(rVal);
+                            }
+                        }
+
                         var nuevaUnidad = new DocPeaUnidad
                         {
                             IdUnidad = uIdx,
@@ -2554,6 +2691,7 @@ namespace dosier_infrastructure.Curriculum
                             HorasPracticoExp = ape,
                             HorasAutonomo = ta,
                             Orden = uIdx,
+                            RdasRelacionados = rdasRelacionados,
                             Temas = temasList
                         };
                         contenido.Unidades.Add(nuevaUnidad);

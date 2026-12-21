@@ -156,11 +156,21 @@ public class DocumentPortfolioService : IDocumentPortfolioService
         string? idPeriodo = null,
         int? idCarrera = null,
         string? idDocente = null,
+        IReadOnlyCollection<int>? allowedCarreraIds = null,
         CancellationToken cancellationToken = default)
     {
         var normalized = string.IsNullOrWhiteSpace(scopeType)
             ? "DOCENTE"
             : scopeType.Trim().ToUpperInvariant();
+
+        if (allowedCarreraIds != null)
+        {
+            if (allowedCarreraIds.Count == 0)
+                return Array.Empty<PortfolioDocumentSummaryDto>();
+
+            if (idCarrera.HasValue && !allowedCarreraIds.Contains(idCarrera.Value))
+                return Array.Empty<PortfolioDocumentSummaryDto>();
+        }
 
         var query = _db.DocumentInstances
             .AsNoTracking()
@@ -170,6 +180,8 @@ public class DocumentPortfolioService : IDocumentPortfolioService
             query = query.Where(i => i.IdPeriodo == idPeriodo);
         if (idCarrera.HasValue)
             query = query.Where(i => i.IdCarrera == idCarrera.Value);
+        if (allowedCarreraIds != null)
+            query = query.Where(i => i.IdCarrera.HasValue && allowedCarreraIds.Contains(i.IdCarrera.Value));
         if (!string.IsNullOrWhiteSpace(idDocente))
             query = query.Where(i => i.IdDocentePropietario == idDocente);
 

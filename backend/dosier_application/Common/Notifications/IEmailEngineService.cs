@@ -6,12 +6,16 @@ namespace dosier_application.Common.Notifications
 {
     public interface IEmailEngineService
     {
-        Task<IEnumerable<EmailTemplateDto>> GetTemplatesAsync();
+        Task<IEnumerable<EmailTemplateDto>> GetTemplatesAsync(string? categoria = null, int? idCarrera = null);
         Task<EmailTemplateDto?> GetTemplateByIdAsync(int id);
         Task<EmailTemplateDto?> GetTemplateByCodigoAsync(string codigo);
         Task<EmailTemplateDto> CreateTemplateAsync(EmailTemplateDto template);
         Task<EmailTemplateDto> UpdateTemplateAsync(EmailTemplateDto template);
         Task DeleteTemplateAsync(int id);
+        Task<IEnumerable<EmailGrupoDto>> GetGroupsAsync(EmailActorContext? actor = null, int? idCarrera = null);
+        Task<EmailGrupoDto> CreateGroupAsync(SaveEmailGrupoRequest request, EmailActorContext actor);
+        Task<EmailGrupoDto> UpdateGroupAsync(int idGrupo, SaveEmailGrupoRequest request, EmailActorContext actor);
+        Task DeleteGroupAsync(int idGrupo, EmailActorContext actor);
         Task<IEnumerable<EmailHistorialDto>> GetEmailHistoryAsync(int limit = 100);
         Task<IEnumerable<EmailHistorialDto>> GetEmailHistoryAsync(int limit, EmailActorContext? actor);
         Task<bool> SendTemplatedEmailAsync(EmailSendRequest request);
@@ -22,7 +26,8 @@ namespace dosier_application.Common.Notifications
             string? search = null,
             string? type = null,
             int? carreraId = null,
-            int limit = 50);
+            int limit = 50,
+            bool soloElegibles = false);
         Task<EmailAudiencePreviewDto> PreviewAudienceAsync(
             EmailAudiencePreviewRequest request,
             EmailActorContext actor);
@@ -69,6 +74,10 @@ namespace dosier_application.Common.Notifications
 
     public class EmailAudiencePreviewRequest
     {
+        public List<string> DestinatariosEmails { get; set; } = new();
+        public List<int> DestinatariosUserIds { get; set; } = new();
+        public List<int> GroupIds { get; set; } = new();
+        public bool SoloElegibles { get; set; } = false;
         public string? TargetRole { get; set; }
         public int? TargetCarreraId { get; set; }
         public List<int> TargetCarreraIds { get; set; } = new();
@@ -90,6 +99,41 @@ namespace dosier_application.Common.Notifications
         public string Email { get; set; } = string.Empty;
         public string Tipo { get; set; } = "DOCENTE";
         public string? Carrera { get; set; }
+        public bool Elegible { get; set; } = true;
+    }
+
+    public class EmailGrupoMiembroDto
+    {
+        public int IdUsuario { get; set; }
+        public string NombreCompleto { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public bool Elegible { get; set; } = true;
+    }
+
+    public class EmailGrupoDto
+    {
+        public int IdGrupo { get; set; }
+        public string Uuid { get; set; } = string.Empty;
+        public string Nombre { get; set; } = string.Empty;
+        public string? Descripcion { get; set; }
+        public int? IdCarrera { get; set; }
+        public string? NombreCarrera { get; set; }
+        public bool SoloElegibles { get; set; }
+        public bool Activo { get; set; } = true;
+        public int TotalMiembros { get; set; }
+        public List<int> MiembrosUserIds { get; set; } = new();
+        public List<EmailGrupoMiembroDto> Miembros { get; set; } = new();
+        public DateTime FechaCreado { get; set; }
+    }
+
+    public class SaveEmailGrupoRequest
+    {
+        public string Nombre { get; set; } = string.Empty;
+        public string? Descripcion { get; set; }
+        public int? IdCarrera { get; set; }
+        public bool SoloElegibles { get; set; } = false;
+        public bool Activo { get; set; } = true;
+        public List<int> MiembrosUserIds { get; set; } = new();
     }
 
     public class EmailTemplateDto
@@ -98,6 +142,9 @@ namespace dosier_application.Common.Notifications
         public string Uuid { get; set; } = null!;
         public string Codigo { get; set; } = null!;
         public string Nombre { get; set; } = null!;
+        public string? Categoria { get; set; } = "GENERAL";
+        public int? IdCarrera { get; set; }
+        public string? NombreCarrera { get; set; }
         public string? Descripcion { get; set; }
         public string Asunto { get; set; } = null!;
         public string CuerpoHtml { get; set; } = null!;
@@ -127,6 +174,8 @@ namespace dosier_application.Common.Notifications
         public string? TemplateCodigo { get; set; }
         public List<string> DestinatariosEmails { get; set; } = new List<string>();
         public List<int> DestinatariosUserIds { get; set; } = new List<int>();
+        public List<int> GroupIds { get; set; } = new List<int>();
+        public bool SoloElegibles { get; set; } = false;
         public string? TargetRole { get; set; }
         public int? TargetCarreraId { get; set; }
         public List<int> TargetCarreraIds { get; set; } = new List<int>();

@@ -1,4 +1,5 @@
 using dosier_application.Academico.Dtos;
+using dosier_application.Common.Dtos;
 
 namespace dosier_application.Academico;
 
@@ -60,6 +61,17 @@ public interface IPeriodoInstitucionalResolver
     /// Verifica si el identificador corresponde a un período académico institucional válido (excluye Conducción).
     /// </summary>
     Task<bool> ExistePeriodoInstitucionalAsync(string? idPeriodo, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Obtiene la configuración persistida de visibilidad de períodos académicos desde `doc_config_general`.
+    /// </summary>
+    Task<PeriodosVisibilidadConfigDto> GetVisibilidadConfigAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Obtiene la lista oficial de períodos visibles en selectores operativos aplicando la configuración
+    /// persistida en `doc_config_general` (límite máximo, inclusión de futuros y períodos deshabilitados).
+    /// </summary>
+    Task<List<PeriodoAcademicoDto>> GetPeriodosVisiblesOperativosAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Invalida la caché en memoria de períodos institucionales tras cualquier mutación administrativa.

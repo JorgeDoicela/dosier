@@ -37,6 +37,7 @@ DROP TRIGGER IF EXISTS trg_doc_notif_uuid;
 DROP TRIGGER IF EXISTS trg_doc_usermeta_uuid;
 DROP TRIGGER IF EXISTS trg_doc_lopdp_auditoria_uuid;
 DROP TRIGGER IF EXISTS trg_doc_email_tpl_uuid;
+DROP TRIGGER IF EXISTS trg_doc_email_grp_uuid;
 DROP TRIGGER IF EXISTS trg_doc_email_hist_uuid;
 DROP TRIGGER IF EXISTS trg_doc_cal_norm_uuid;
 DROP TRIGGER IF EXISTS trg_doc_feedback_uuid;
@@ -50,6 +51,7 @@ DROP TABLE IF EXISTS
     doc_config_general,
     doc_audit_admin,
     doc_email_templates,
+    doc_email_grupos,
     doc_email_historial,
     doc_password_recovery_tokens,
 
@@ -137,11 +139,13 @@ CREATE TABLE doc_usuarios_metadata (
     idUsuario            INT(11)      NOT NULL UNIQUE,
     aceptoTerminosFirma  TINYINT(1)   DEFAULT 0 COMMENT 'Consentimiento explícito para el uso de la firma digital en memoria RAM',
     fechaConsentimientoFirma TIMESTAMP NULL,
+    elegible             TINYINT(1)   NOT NULL DEFAULT 1 COMMENT 'Indica si la persona es elegible para comunicaciones y grupos operativos',
     configuracion        JSON         NULL,
     fechaRegistro        TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
     fechaUltimoAcceso    TIMESTAMP    NULL,
     version              INT          DEFAULT 1,
     UNIQUE KEY uq_usermeta_uuid (uuid),
+    KEY idx_doc_usr_meta_elegible (elegible),
     FOREIGN KEY (idUsuario) REFERENCES usuarios(idUsuario) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='[SISTEMA] Metadatos de Usuario y Firma Electrónica';
 
@@ -224,7 +228,10 @@ SET FOREIGN_KEY_CHECKS = 1;
 -- Configuración General Semilla (DOSIER — id_sistema = @id_sistema_dosier)
 INSERT INTO doc_config_general (id_sistema, Clave, Valor, Descripcion) VALUES
 (@id_sistema_dosier, 'DocumentMaintenance.RetentionDays', '1825',              'Cantidad de días de retención legal para evidencias físicas de documentos curriculares y PEA del CACES (por defecto 5 años / 1825 días).'),
-(@id_sistema_dosier, 'Theme.GlobalConfigJson', '{"colors":{"primary":"#222c57","secondary":"#c4a857","text":"#1a1a1a","tableHeaderBg":"#222c57","tableHeaderColor":"#ffffff","accent":"#9ad3de"},"typography":{"fontFamily":"\'Calibri\', \'Open Sans\', Arial, sans-serif","baseSize":"10pt","lineHeight":"1.4"},"layout":{"marginTop":"3cm","marginBottom":"2cm","marginLeft":"2cm","marginRight":"2cm","landscapeMarginTop":"1.8cm","landscapeMarginLeft":"1.2cm"},"brand":{"showCoverPage":true,"logoScale":"100%"}}', 'Diseño y branding global institucional (colores, márgenes, tipografía).');
+(@id_sistema_dosier, 'Theme.GlobalConfigJson', '{"colors":{"primary":"#222c57","secondary":"#c4a857","text":"#1a1a1a","tableHeaderBg":"#222c57","tableHeaderColor":"#ffffff","accent":"#9ad3de"},"typography":{"fontFamily":"\'Calibri\', \'Open Sans\', Arial, sans-serif","baseSize":"10pt","lineHeight":"1.4"},"layout":{"marginTop":"3cm","marginBottom":"2cm","marginLeft":"2cm","marginRight":"2cm","landscapeMarginTop":"1.8cm","landscapeMarginLeft":"1.2cm"},"brand":{"showCoverPage":true,"logoScale":"100%"}}', 'Diseño y branding global institucional (colores, márgenes, tipografía).'),
+(@id_sistema_dosier, 'Periodos.MaxVisibles', '3', 'Cantidad máxima de períodos académicos visibles en selectores operativos (0 = sin límite).'),
+(@id_sistema_dosier, 'Periodos.MostrarFuturos', 'false', 'Permite mostrar períodos futuros pre-creados en los selectores operativos.'),
+(@id_sistema_dosier, 'Periodos.DeshabilitadosJson', '[]', 'Lista JSON de códigos idPeriodo ocultos manualmente en selectores operativos.');
 
 -- #############################################################################
 -- SECCIÓN: DOSIER Document Engine — Plantillas y Auditoría Documental
@@ -568,6 +575,8 @@ CREATE TABLE doc_email_templates (
     uuid            VARCHAR(36)   NOT NULL UNIQUE,
     codigo          VARCHAR(100)  NOT NULL COMMENT 'Código único del template por sistema',
     nombre          VARCHAR(255)  NOT NULL,
+    categoria       VARCHAR(100)  NULL DEFAULT 'GENERAL' COMMENT 'Categoría funcional de correo (ej. GENERAL, CARRERA, EVALUACION, RECORDATORIO)',
+    idCarrera       INT(11)       NULL COMMENT 'Carrera asociada si la plantilla pertenece a una carrera específica',
     descripcion     TEXT          NULL,
     asunto          VARCHAR(255)  NOT NULL,
     cuerpoHtml      LONGTEXT      NOT NULL,
@@ -575,8 +584,28 @@ CREATE TABLE doc_email_templates (
     fechaCreado     TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     fechaActualizado TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_doc_email_tpl_sistema_codigo (id_sistema, codigo),
-    CONSTRAINT fk_doc_email_tpl_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema)
+    KEY idx_doc_email_tpl_cat_carrera (id_sistema, categoria, idCarrera),
+    CONSTRAINT fk_doc_email_tpl_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema),
+    CONSTRAINT fk_doc_email_tpl_carrera FOREIGN KEY (idCarrera) REFERENCES carreras(idCarrera) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE doc_email_grupos (
+    idGrupo          INT          AUTO_INCREMENT PRIMARY KEY,
+    id_sistema       INT(11)      NOT NULL DEFAULT 9 COMMENT 'FK a rbac_sistema (9=dosier, 10=diitra)',
+    uuid             VARCHAR(36)  NOT NULL UNIQUE,
+    nombre           VARCHAR(150) NOT NULL,
+    descripcion      VARCHAR(500) NULL,
+    idCarrera        INT(11)      NULL COMMENT 'Carrera asociada al grupo si aplica',
+    soloElegibles    TINYINT(1)   NOT NULL DEFAULT 0 COMMENT 'Si es 1, al enviar solo incluye miembros marcados como elegibles',
+    miembrosJson     JSON         NULL COMMENT 'Lista JSON de idUsuario miembros del grupo (ej. [101, 102])',
+    activo           TINYINT(1)   NOT NULL DEFAULT 1,
+    creadoPor        INT(11)      NULL,
+    fechaCreado      TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    fechaActualizado TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_doc_email_grp_sistema_carrera (id_sistema, idCarrera, activo),
+    CONSTRAINT fk_doc_email_grp_sistema FOREIGN KEY (id_sistema) REFERENCES rbac_sistema(idSistema),
+    CONSTRAINT fk_doc_email_grp_carrera FOREIGN KEY (idCarrera) REFERENCES carreras(idCarrera) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Grupos personalizados multi-sistema de personas para segmentación y envíos';
 
 CREATE TABLE doc_email_historial (
     idEmailHistorial INT          AUTO_INCREMENT PRIMARY KEY,
@@ -597,6 +626,9 @@ CREATE TABLE doc_email_historial (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TRIGGER trg_doc_email_tpl_uuid BEFORE INSERT ON doc_email_templates FOR EACH ROW
+SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
+
+CREATE TRIGGER trg_doc_email_grp_uuid BEFORE INSERT ON doc_email_grupos FOR EACH ROW
 SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
 
 CREATE TRIGGER trg_doc_email_hist_uuid BEFORE INSERT ON doc_email_historial FOR EACH ROW

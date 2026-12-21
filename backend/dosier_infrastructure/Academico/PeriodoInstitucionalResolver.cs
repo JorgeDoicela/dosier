@@ -1,8 +1,10 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using dosier_application.Academico;
 using dosier_application.Academico.Dtos;
+using dosier_application.Common.Dtos;
 using dosier_infrastructure.data.models;
 
 namespace dosier_infrastructure.Academico;
@@ -19,6 +21,10 @@ public class PeriodoInstitucionalResolver : IPeriodoInstitucionalResolver
     private readonly IMemoryCache? _cache;
     private readonly ILogger<PeriodoInstitucionalResolver> _logger;
     private const string CacheKeyPeriodos = "dosier_periodos_institucionales_ssot_v1";
+    private const string CacheKeyConfigPeriodos = "dosier_periodos_visibilidad_config_v1";
+    public const string ConfigKeyMaxVisibles = "Periodos.MaxVisibles";
+    public const string ConfigKeyMostrarFuturos = "Periodos.MostrarFuturos";
+    public const string ConfigKeyDeshabilitadosJson = "Periodos.DeshabilitadosJson";
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(10);
 
     public PeriodoInstitucionalResolver(
@@ -120,9 +126,94 @@ public class PeriodoInstitucionalResolver : IPeriodoInstitucionalResolver
         return await GetPeriodoByIdAsync(idPeriodo, cancellationToken) != null;
     }
 
+    public async Task<PeriodosVisibilidadConfigDto> GetVisibilidadConfigAsync(CancellationToken cancellationToken = default)
+    {
+        if (_cache != null && _cache.TryGetValue(CacheKeyConfigPeriodos, out PeriodosVisibilidadConfigDto? cached) && cached != null)
+        {
+            return new PeriodosVisibilidadConfigDto
+            {
+                MaxPeriodosVisibles = cached.MaxPeriodosVisibles,
+                MostrarFuturos = cached.MostrarFuturos,
+                PeriodosDeshabilitados = new List<string>(cached.PeriodosDeshabilitados)
+            };
+        }
+
+        var keys = new[] { ConfigKeyMaxVisibles, ConfigKeyMostrarFuturos, ConfigKeyDeshabilitadosJson };
+        var configs = await _context.DocConfigsGenerales
+            .AsNoTracking()
+            .Where(c => keys.Contains(c.Clave))
+            .ToListAsync(cancellationToken);
+
+        var dto = new PeriodosVisibilidadConfigDto
+        {
+            MaxPeriodosVisibles = IPeriodoInstitucionalResolver.MaxPeriodosVisibles,
+            MostrarFuturos = false,
+            PeriodosDeshabilitados = new List<string>()
+        };
+
+        var maxStr = configs.FirstOrDefault(c => c.Clave == ConfigKeyMaxVisibles)?.Valor;
+        if (int.TryParse(maxStr, out int parsedMax) && parsedMax >= 0)
+        {
+            dto.MaxPeriodosVisibles = parsedMax;
+        }
+
+        var futurosStr = configs.FirstOrDefault(c => c.Clave == ConfigKeyMostrarFuturos)?.Valor;
+        if (bool.TryParse(futurosStr, out bool parsedFuturos))
+        {
+            dto.MostrarFuturos = parsedFuturos;
+        }
+
+        var deshabStr = configs.FirstOrDefault(c => c.Clave == ConfigKeyDeshabilitadosJson)?.Valor;
+        if (!string.IsNullOrWhiteSpace(deshabStr))
+        {
+            try
+            {
+                var parsedList = JsonSerializer.Deserialize<List<string>>(deshabStr);
+                if (parsedList != null)
+                {
+                    dto.PeriodosDeshabilitados = parsedList
+                        .Where(s => !string.IsNullOrWhiteSpace(s))
+                        .Select(s => s.Trim())
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Valor JSON inválido en doc_config_general[{Key}]. Se usará lista vacía.", ConfigKeyDeshabilitadosJson);
+            }
+        }
+
+        _cache?.Set(CacheKeyConfigPeriodos, dto, CacheDuration);
+        return new PeriodosVisibilidadConfigDto
+        {
+            MaxPeriodosVisibles = dto.MaxPeriodosVisibles,
+            MostrarFuturos = dto.MostrarFuturos,
+            PeriodosDeshabilitados = new List<string>(dto.PeriodosDeshabilitados)
+        };
+    }
+
+    public async Task<List<PeriodoAcademicoDto>> GetPeriodosVisiblesOperativosAsync(CancellationToken cancellationToken = default)
+    {
+        var config = await GetVisibilidadConfigAsync(cancellationToken);
+        var todos = await GetPeriodosInstitucionalesAsync(limite: null, incluirFuturos: config.MostrarFuturos, cancellationToken);
+
+        var deshabilitados = new HashSet<string>(config.PeriodosDeshabilitados, StringComparer.OrdinalIgnoreCase);
+        IEnumerable<PeriodoAcademicoDto> visibles = todos.Where(p =>
+            p.EsActivo || !deshabilitados.Contains(p.IdPeriodo.Trim()));
+
+        if (config.MaxPeriodosVisibles > 0)
+        {
+            visibles = visibles.Take(config.MaxPeriodosVisibles);
+        }
+
+        return visibles.ToList();
+    }
+
     public void InvalidateCache()
     {
         _cache?.Remove(CacheKeyPeriodos);
+        _cache?.Remove(CacheKeyConfigPeriodos);
     }
 
     private async Task<List<PeriodoAcademicoDto>> ConsultarPeriodosDesdeBaseDatosAsync(CancellationToken cancellationToken)

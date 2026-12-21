@@ -12,6 +12,8 @@ import { useNotifications } from '../../../api/NotificationsContext';
 import { usePeriodosAcademicos } from '../../../hooks/usePeriodosAcademicos';
 import { GeistSelect } from '../../../components/Common/GeistSelect';
 import { PeriodoSelect } from '../../../components/Common/PeriodoSelect';
+import { BatchDownloadBar } from '../../../components/Common/BatchDownloadBar';
+import { useBatchSelection } from '../../../hooks/useBatchSelection';
 import { cleanTemplateTitle } from '../Expediente/expedienteUtils';
 import {
     isPeaAprobadoParaRol,
@@ -280,6 +282,20 @@ export const SupervisionExpedientesTray: React.FC = () => {
         return docs.sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
     }, [baseFilteredExpedientes, flowFilter, roleContext]);
 
+    const batchUuids = useMemo(() => {
+        const uuids: string[] = [];
+        for (const doc of flatDocuments) {
+            if (doc.uuid) uuids.push(doc.uuid);
+        }
+        return uuids;
+    }, [flatDocuments]);
+
+    const batch = useBatchSelection({
+        visibleUuids: batchUuids,
+        totalMatchingCount: batchUuids.length,
+        filterKey: `${selectedPeriodo}|${selectedCarrera}|${selectedSemester}|${selectedModalidad}|${selectedTemplate}|${flowFilter}|${search}`
+    });
+
     const openExpedienteRevision = (exp: SupervisionExpediente) => {
         navigate(`/documentacion/expediente/${exp.id_expediente}?mode=revision`);
     };
@@ -445,6 +461,27 @@ export const SupervisionExpedientesTray: React.FC = () => {
                 </div>
             </div>
 
+            {!loading && batchUuids.length > 0 && (
+                <BatchDownloadBar
+                    totalMatchingCount={batchUuids.length}
+                    effectiveCount={batch.effectiveCount}
+                    allMatchingFilter={batch.allMatchingFilter}
+                    selectedUuids={batch.selectedUuidList}
+                    resolvedFilterUuids={batchUuids}
+                    isAllVisibleSelected={batch.isAllVisibleSelected}
+                    onToggleAllVisible={batch.toggleAllVisible}
+                    onSelectAllMatching={batch.selectAllMatching}
+                    onClearSelection={batch.clearSelection}
+                    filterPayload={{
+                        id_periodo: selectedPeriodo || null,
+                        id_carrera: selectedCarrera !== 'todas' ? Number(selectedCarrera) : null,
+                        modalidad: selectedModalidad !== 'todas' ? selectedModalidad : null,
+                        search: search.trim() || null,
+                        template_code: selectedTemplate || null
+                    }}
+                />
+            )}
+
             {/* Contenido */}
             {loading ? (
                 <div className="py-16 text-center text-xs text-slate-500 dark:text-zinc-400">
@@ -530,9 +567,19 @@ export const SupervisionExpedientesTray: React.FC = () => {
                                                             key={doc.uuid}
                                                             className="flex items-center justify-between gap-2 text-xs"
                                                         >
-                                                            <span className="text-slate-600 dark:text-zinc-300 truncate">
-                                                                {cleanTemplateTitle(doc.template_name)}
-                                                            </span>
+                                                            <div className="flex items-center gap-2 min-w-0">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    aria-label={`Seleccionar ${cleanTemplateTitle(doc.template_name)}`}
+                                                                    checked={batch.isSelected(doc.uuid)}
+                                                                    onClick={(e) => e.stopPropagation()}
+                                                                    onChange={() => batch.toggleOne(doc.uuid)}
+                                                                    className="rounded border-slate-300 dark:border-zinc-700 text-[#0070f3] focus:ring-[#0070f3] shrink-0 cursor-pointer"
+                                                                />
+                                                                <span className="text-slate-600 dark:text-zinc-300 truncate">
+                                                                    {cleanTemplateTitle(doc.template_name)}
+                                                                </span>
+                                                            </div>
                                                             <span className={`inline-flex items-center gap-1.5 shrink-0 font-medium ${dv.text}`}>
                                                                 <span className={`w-1.5 h-1.5 rounded-full ${dv.dot}`} />
                                                                 <span>{dv.label}</span>

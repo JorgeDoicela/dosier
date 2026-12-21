@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -8,6 +9,8 @@ using dosier_application.Academico;
 using dosier_application.Common.Dtos;
 using dosier_application.Common.Interfaces;
 using dosier_application.Curriculum.Interfaces;
+using dosier_domain.Common.MultiSystem;
+using dosier_infrastructure.Academico;
 using dosier_infrastructure.data.models;
 
 namespace dosier_infrastructure.Common
@@ -132,11 +135,14 @@ namespace dosier_infrastructure.Common
                 .ToList();
         }
 
-        public async Task<List<PeriodoCatalogoDto>> GetPeriodosAsync()
+        public async Task<List<PeriodoCatalogoDto>> GetPeriodosAsync(bool incluirTodos = false)
         {
-            var periodos = await _periodoResolver.GetPeriodosInstitucionalesAsync(
-                limite: IPeriodoInstitucionalResolver.MaxPeriodosVisibles,
-                incluirFuturos: true);
+            var config = await _periodoResolver.GetVisibilidadConfigAsync();
+            var deshabilitados = new HashSet<string>(config.PeriodosDeshabilitados, StringComparer.OrdinalIgnoreCase);
+
+            var periodos = incluirTodos
+                ? await _periodoResolver.GetPeriodosInstitucionalesAsync(limite: null, incluirFuturos: true)
+                : await _periodoResolver.GetPeriodosVisiblesOperativosAsync();
 
             return periodos.Select(p => new PeriodoCatalogoDto
             {
@@ -147,8 +153,99 @@ namespace dosier_infrastructure.Common
                 Activo = p.EsActivo,
                 Cerrado = false,
                 EsInstituto = 1,
-                Periodoactivoinstituto = p.EsActivo ? 1 : 0
+                Periodoactivoinstituto = p.EsActivo ? 1 : 0,
+                HabilitadoEnSelectores = p.EsActivo || !deshabilitados.Contains(p.IdPeriodo.Trim())
             }).ToList();
+        }
+
+        public Task<PeriodosVisibilidadConfigDto> GetPeriodosVisibilidadConfigAsync()
+            => _periodoResolver.GetVisibilidadConfigAsync();
+
+        public async Task<PeriodosVisibilidadConfigDto> UpdatePeriodosVisibilidadConfigAsync(
+            PeriodosVisibilidadConfigDto config,
+            int? idUsuarioActor = null)
+        {
+            if (config == null)
+                throw new ArgumentNullException(nameof(config));
+
+            int maxVisibles = Math.Clamp(config.MaxPeriodosVisibles, 0, 50);
+            var periodoActivoId = await _periodoResolver.GetIdPeriodoActivoAsync();
+
+            var deshabilitadosLimpios = (config.PeriodosDeshabilitados ?? new List<string>())
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Select(s => s.Trim())
+                .Where(s => string.IsNullOrWhiteSpace(periodoActivoId) ||
+                            !string.Equals(s, periodoActivoId, StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            string deshabilitadosJson = JsonSerializer.Serialize(deshabilitadosLimpios);
+
+            await UpsertConfigGeneralAsync(
+                PeriodoInstitucionalResolver.ConfigKeyMaxVisibles,
+                maxVisibles.ToString(),
+                "Cantidad máxima de períodos académicos visibles en selectores operativos (0 = sin límite).");
+
+            await UpsertConfigGeneralAsync(
+                PeriodoInstitucionalResolver.ConfigKeyMostrarFuturos,
+                config.MostrarFuturos ? "true" : "false",
+                "Permite mostrar períodos futuros pre-creados en los selectores operativos.");
+
+            await UpsertConfigGeneralAsync(
+                PeriodoInstitucionalResolver.ConfigKeyDeshabilitadosJson,
+                deshabilitadosJson,
+                "Lista JSON de códigos idPeriodo ocultos manualmente en selectores operativos.");
+
+            if (idUsuarioActor.HasValue && idUsuarioActor.Value > 0)
+            {
+                _context.DocAuditAdmin.Add(new DocAuditAdmin
+                {
+                    IdUsuarioAdmin = idUsuarioActor.Value,
+                    Accion = "UPDATE_PERIODOS_VISIBILIDAD",
+                    Modulo = "CATALOGOS_PERIODOS",
+                    Detalle = $"Actualización de visibilidad de períodos: MaxVisibles={maxVisibles}, MostrarFuturos={config.MostrarFuturos}.",
+                    ValoresNuevos = JsonSerializer.Serialize(new
+                    {
+                        max_periodos_visibles = maxVisibles,
+                        mostrar_futuros = config.MostrarFuturos,
+                        periodos_deshabilitados = deshabilitadosLimpios
+                    }),
+                    Fecha = DateTime.UtcNow
+                });
+            }
+
+            await _context.SaveChangesAsync();
+            _periodoResolver.InvalidateCache();
+
+            return new PeriodosVisibilidadConfigDto
+            {
+                MaxPeriodosVisibles = maxVisibles,
+                MostrarFuturos = config.MostrarFuturos,
+                PeriodosDeshabilitados = deshabilitadosLimpios
+            };
+        }
+
+        private async Task UpsertConfigGeneralAsync(string clave, string valor, string descripcion)
+        {
+            var existing = await _context.DocConfigsGenerales
+                .FirstOrDefaultAsync(c => c.Clave == clave);
+
+            if (existing != null)
+            {
+                existing.Valor = valor;
+                if (string.IsNullOrWhiteSpace(existing.Descripcion))
+                    existing.Descripcion = descripcion;
+            }
+            else
+            {
+                _context.DocConfigsGenerales.Add(new DocConfigGeneral
+                {
+                    IdSistema = SistemaIds.Dosier,
+                    Clave = clave,
+                    Valor = valor,
+                    Descripcion = descripcion
+                });
+            }
         }
 
         public async Task<PeriodoCatalogoDto> CreatePeriodoAsync(PeriodoMutationDto model)

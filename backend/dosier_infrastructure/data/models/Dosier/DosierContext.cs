@@ -28,6 +28,7 @@ public partial class DosierContext : DbContext
     // --- Sistema y Seguridad ---
     public virtual DbSet<DocNotificacion>       DocNotificaciones      { get; set; }
     public virtual DbSet<DocEmailTemplate>     DocEmailTemplates      { get; set; }
+    public virtual DbSet<DocEmailGrupo>        DocEmailGrupos         { get; set; }
     public virtual DbSet<DocEmailHistorial>    DocEmailHistorials     { get; set; }
     public virtual DbSet<DocUsuarioMetadata>    DocUsuariosMetadata    { get; set; }
     public virtual DbSet<DocLopdpAuditoriaDatos> DocLopdpAuditoriaDatos  { get; set; }

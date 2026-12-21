@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import { GeistSelect } from '../../../components/Common/GeistSelect';
 import { PeriodoSelect } from '../../../components/Common/PeriodoSelect';
+import { BatchDownloadBar } from '../../../components/Common/BatchDownloadBar';
+import { useBatchSelection } from '../../../hooks/useBatchSelection';
 import { useAuth } from '../../../api/AuthContext';
 import { useRealtimeSync } from '../../../hooks/useRealtimeSync';
 import { getBandejaPeas, type PeaBandejaItemDto } from '../../../services/peaService';
@@ -225,6 +227,12 @@ export const PeaSupervisionTray: React.FC = () => {
         () => groupItemsBySemester(filteredPeas, p => ({ raw: p.semestre_nivel })),
         [filteredPeas]
     );
+
+    const batch = useBatchSelection({
+        visibleUuids: useMemo(() => filteredPeas.map(p => p.uuid).filter(Boolean), [filteredPeas]),
+        totalMatchingCount: filteredPeas.length,
+        filterKey: `${selectedPeriodo}|${selectedCarrera}|${selectedSemestre}|${selectedModalidad}|${selectedEstado}|${workflowTab}|${search}`
+    });
 
     const handleAbrirPea = (item: PeaBandejaItemDto | string) => {
         const uuid = typeof item === 'string' ? item : item.uuid;
@@ -460,6 +468,28 @@ export const PeaSupervisionTray: React.FC = () => {
                 </nav>
             </div>
 
+            {/* ── BARRA DE DESCARGA EN LOTE SEGÚN FILTRO ── */}
+            {!loading && !error && filteredPeas.length > 0 && (
+                <BatchDownloadBar
+                    totalMatchingCount={filteredPeas.length}
+                    effectiveCount={batch.effectiveCount}
+                    allMatchingFilter={batch.allMatchingFilter}
+                    selectedUuids={batch.selectedUuidList}
+                    resolvedFilterUuids={filteredPeas.map(p => p.uuid).filter(Boolean)}
+                    isAllVisibleSelected={batch.isAllVisibleSelected}
+                    onToggleAllVisible={batch.toggleAllVisible}
+                    onSelectAllMatching={batch.selectAllMatching}
+                    onClearSelection={batch.clearSelection}
+                    filterPayload={{
+                        id_periodo: selectedPeriodo || null,
+                        id_carrera: selectedCarrera !== 'todas' ? Number(selectedCarrera) : null,
+                        estado: selectedEstado !== 'todos' ? selectedEstado : null,
+                        modalidad: selectedModalidad !== 'todas' ? selectedModalidad : null,
+                        search: search.trim() || null
+                    }}
+                />
+            )}
+
             {/* ── ESTADOS DE CARGA Y ERROR ── */}
             {error && (
                 <div className="p-4 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-rose-700 dark:text-rose-400 text-sm flex items-center gap-3">
@@ -521,8 +551,18 @@ export const PeaSupervisionTray: React.FC = () => {
                                         {/* Encabezado de la Tarjeta */}
                                         <div className="space-y-2">
                                             <div className="flex items-center justify-between gap-2">
-                                                <div className="text-xs text-zinc-500 dark:text-zinc-400 font-medium truncate">
-                                                    <span className="truncate">{pea.nombre_carrera}</span>
+                                                <div className="flex items-center gap-2 min-w-0">
+                                                    <input
+                                                        type="checkbox"
+                                                        aria-label={`Seleccionar ${pea.nombre_asignatura}`}
+                                                        checked={batch.isSelected(pea.uuid)}
+                                                        onClick={e => e.stopPropagation()}
+                                                        onChange={() => batch.toggleOne(pea.uuid)}
+                                                        className="rounded border-slate-300 dark:border-zinc-700 text-[#0070f3] focus:ring-[#0070f3] shrink-0 cursor-pointer"
+                                                    />
+                                                    <div className="text-xs text-zinc-500 dark:text-zinc-400 font-medium truncate">
+                                                        <span className="truncate">{pea.nombre_carrera}</span>
+                                                    </div>
                                                 </div>
                                                 <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${descriptor.textClass} shrink-0`}>
                                                     <span className={`w-1.5 h-1.5 rounded-full ${descriptor.dotClass}`} />

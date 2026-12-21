@@ -45,7 +45,7 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
 
     public Task<List<PeriodoAcademicoDto>> GetPeriodosDisponiblesAsync()
     {
-        return _periodoResolver.GetPeriodosInstitucionalesAsync(limite: IPeriodoInstitucionalResolver.MaxPeriodosVisibles);
+        return _periodoResolver.GetPeriodosVisiblesOperativosAsync();
     }
 
     public async Task<List<DocenteAsignaturaDto>> GetMisAsignaturasAsync(string idProfesor, string? idPeriodo = null)

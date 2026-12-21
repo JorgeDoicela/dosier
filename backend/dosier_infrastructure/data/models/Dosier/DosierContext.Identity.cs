@@ -156,6 +156,7 @@ public partial class DosierContext
             entity.Property(e => e.IdUsuario).HasColumnName("idUsuario");
             entity.Property(e => e.AceptoTerminosFirma).HasColumnName("aceptoTerminosFirma").HasColumnType("tinyint(1)").HasDefaultValue(false);
             entity.Property(e => e.FechaConsentimientoFirma).HasColumnName("fechaConsentimientoFirma");
+            entity.Property(e => e.Elegible).HasColumnName("elegible").HasColumnType("tinyint(1)").HasDefaultValue(true).HasSentinel(true);
             entity.Property(e => e.Configuracion).HasColumnName("configuracion").HasColumnType("json");
             entity.Property(e => e.FechaRegistro).HasColumnName("fechaRegistro").HasDefaultValueSql("CURRENT_TIMESTAMP");
             entity.Property(e => e.FechaUltimoAcceso).HasColumnName("fechaUltimoAcceso");
@@ -259,12 +260,33 @@ public partial class DosierContext
             entity.Property(e => e.Codigo).HasColumnName("codigo").HasMaxLength(100).IsRequired();
             entity.HasIndex(e => new { e.IdSistema, e.Codigo }).IsUnique().HasDatabaseName("uq_doc_email_tpl_sistema_codigo");
             entity.Property(e => e.Nombre).HasColumnName("nombre").HasMaxLength(255).IsRequired();
+            entity.Property(e => e.Categoria).HasColumnName("categoria").HasMaxLength(100).HasDefaultValue("GENERAL");
+            entity.Property(e => e.IdCarrera).HasColumnName("idCarrera");
             entity.Property(e => e.Descripcion).HasColumnName("descripcion").HasColumnType("text");
             entity.Property(e => e.Asunto).HasColumnName("asunto").HasMaxLength(255).IsRequired();
             entity.Property(e => e.CuerpoHtml).HasColumnName("cuerpoHtml").HasColumnType("longtext").IsRequired();
-            entity.Property(e => e.Activo).HasColumnName("activo").HasColumnType("tinyint(1)").HasDefaultValue(true);
+            entity.Property(e => e.Activo).HasColumnName("activo").HasColumnType("tinyint(1)").HasDefaultValue(true).HasSentinel(true);
             entity.Property(e => e.FechaCreado).HasColumnName("fechaCreado").HasDefaultValueSql("CURRENT_TIMESTAMP");
             entity.Property(e => e.FechaActualizado).HasColumnName("fechaActualizado").HasDefaultValueSql("CURRENT_TIMESTAMP").ValueGeneratedOnAddOrUpdate();
+        });
+
+        modelBuilder.Entity<DocEmailGrupo>(entity =>
+        {
+            entity.HasKey(e => e.IdGrupo);
+            entity.ToTable("doc_email_grupos");
+            entity.Property(e => e.IdGrupo).HasColumnName("idGrupo");
+            entity.Property(e => e.IdSistema).HasColumnName("id_sistema").IsRequired();
+            entity.Property(e => e.Uuid).HasColumnName("uuid").HasMaxLength(36).IsRequired();
+            entity.HasIndex(e => e.Uuid).IsUnique();
+            entity.Property(e => e.Nombre).HasColumnName("nombre").HasMaxLength(150).IsRequired();
+            entity.Property(e => e.Descripcion).HasColumnName("descripcion").HasMaxLength(500);
+            entity.Property(e => e.IdCarrera).HasColumnName("idCarrera");
+            entity.Property(e => e.SoloElegibles).HasColumnName("soloElegibles").HasColumnType("tinyint(1)").HasDefaultValue(false);
+            entity.Property(e => e.MiembrosJson).HasColumnName("miembrosJson").HasColumnType("json");
+            entity.Property(e => e.Activo).HasColumnName("activo").HasColumnType("tinyint(1)").HasDefaultValue(true).HasSentinel(true);
+            entity.Property(e => e.CreadoPor).HasColumnName("creadoPor");
+            entity.Property(e => e.FechaCreado).HasColumnName("fechaCreado").HasDefaultValueSql("CURRENT_TIMESTAMP");
+            entity.Property(e => e.FechaActualizado).HasColumnName("fechaActualizado").HasDefaultValueSql("CURRENT_TIMESTAMP");
         });
 
         modelBuilder.Entity<DocEmailHistorial>(entity =>

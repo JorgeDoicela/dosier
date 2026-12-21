@@ -33,6 +33,10 @@ export const EmailComposerSection: React.FC<EmailComposerSectionProps> = ({
         selectedTemplate,
         selectedPeople,
         setSelectedPeople,
+        selectedGroupIds,
+        setSelectedGroupIds,
+        soloElegibles,
+        setSoloElegibles,
         selectedRole,
         setSelectedRole,
         selectedCarreraId,
@@ -111,6 +115,10 @@ export const EmailComposerSection: React.FC<EmailComposerSectionProps> = ({
                         periodos={periodos}
                         selected={selectedPeople}
                         onSelected={setSelectedPeople}
+                        selectedGroupIds={selectedGroupIds}
+                        onSelectedGroupIds={setSelectedGroupIds}
+                        soloElegibles={soloElegibles}
+                        onSoloElegibles={setSoloElegibles}
                         broadcastRole={selectedRole}
                         onBroadcastRole={setSelectedRole}
                         broadcastCarreraId={selectedCarreraId}

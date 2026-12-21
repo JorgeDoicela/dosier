@@ -182,6 +182,7 @@ const EmailEnginePage: React.FC = () => {
                         {activeTab === 'templates' && scope.canManageTemplates && (
                             <EmailTemplatesSection
                                 templates={templates}
+                                carreras={carreras}
                                 canManageTemplates={scope.canManageTemplates}
                                 canDeleteTemplates={scope.canDeleteTemplates}
                                 openCreateTemplateModal={templatesHook.openCreateTemplateModal}
@@ -202,7 +203,7 @@ const EmailEnginePage: React.FC = () => {
             </div>
 
             {/* MODAL: CREAR/EDITAR PLANTILLA */}
-            <EmailTemplateModal templatesHook={templatesHook} />
+            <EmailTemplateModal templatesHook={templatesHook} carreras={carreras} />
 
             {/* DRAWER: DETALLE INSPECCIÓN DE ENVÍO */}
             <EmailHistoryDrawer historyHook={historyHook} />

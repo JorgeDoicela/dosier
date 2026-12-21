@@ -268,7 +268,7 @@ CREATE TABLE IF NOT EXISTS doc_autoridades_curriculares (
     uuid                VARCHAR(36) NOT NULL UNIQUE,
     idSigafi            VARCHAR(20) NOT NULL COMMENT 'Cédula del docente o funcionario institucional',
     nombreCompleto      VARCHAR(255) NOT NULL,
-    cargoCurricular     ENUM('VICERRECTOR', 'COORD_ACADEMICO', 'COORD_CARRERA') NOT NULL,
+    cargoCurricular     ENUM('RECTOR', 'VICERRECTOR', 'COORD_ACADEMICO', 'COORD_CARRERA') NOT NULL,
     idCarrera           INT(11) NULL COMMENT 'Solo para COORD_CARRERA (FK carreras)',
     idPeriodo           CHAR(7) CHARACTER SET latin1 COLLATE latin1_swedish_ci NULL COMMENT 'Período académico SIGAFI (NULL = designación base general)',
     esActivo            TINYINT(1) NOT NULL DEFAULT 1,

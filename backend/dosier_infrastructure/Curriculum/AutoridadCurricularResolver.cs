@@ -142,6 +142,15 @@ namespace dosier_infrastructure.Curriculum
                 .ToList();
         }
 
+        public async Task<DocAutoridadCurricular?> GetRectorAsync(
+            string? idPeriodo = null,
+            CancellationToken cancellationToken = default)
+        {
+            var autoridades = await GetAutoridadesVigentesAsync(idPeriodo, cancellationToken);
+            return autoridades.FirstOrDefault(a =>
+                string.Equals(a.CargoCurricular, "RECTOR", StringComparison.OrdinalIgnoreCase));
+        }
+
         public async Task<DocAutoridadCurricular?> GetVicerrectorAsync(
             string? idPeriodo = null,
             CancellationToken cancellationToken = default)

@@ -240,4 +240,35 @@ public class DocumentPortfolioServiceTests
         Assert.Equal(1, exp.Aprobados);
         Assert.Equal(2, exp.Documentos.Count);
     }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "MultiDocumentPortfolio")]
+    public async Task GetScopeDocuments_AcotaResultadosPorCarrerasPermitidas()
+    {
+        await using var db = CreateContext(nameof(GetScopeDocuments_AcotaResultadosPorCarrerasPermitidas));
+
+        db.DocumentTemplates.Add(DocumentTemplate.Create(
+            "INFORME_CARRERA",
+            "Informe de Carrera",
+            "<html></html>",
+            DocumentCategory.PeaCurricular,
+            scopeType: "CARRERA",
+            cardinality: "SINGLE"));
+
+        db.DocumentInstances.AddRange(
+            DocumentInstance.Create("INFORME_CARRERA", 1, "e-c5", "10", scopeType: "CARRERA", idCarrera: 5, idPeriodo: "2026A"),
+            DocumentInstance.Create("INFORME_CARRERA", 1, "e-c9", "11", scopeType: "CARRERA", idCarrera: 9, idPeriodo: "2026A")
+        );
+        await db.SaveChangesAsync();
+
+        var sut = new DocumentPortfolioService(db);
+
+        var soloCarrera5 = await sut.GetScopeDocumentsAsync("CARRERA", idPeriodo: "2026A", allowedCarreraIds: new[] { 5 });
+        var item = Assert.Single(soloCarrera5);
+        Assert.Equal("INFORME_CARRERA", item.TemplateCode);
+
+        var carreraNoPermitida = await sut.GetScopeDocumentsAsync("CARRERA", idPeriodo: "2026A", idCarrera: 9, allowedCarreraIds: new[] { 5 });
+        Assert.Empty(carreraNoPermitida);
+    }
 }

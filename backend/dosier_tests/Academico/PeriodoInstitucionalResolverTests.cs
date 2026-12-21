@@ -262,14 +262,19 @@ public class PeriodoInstitucionalResolverTests
         var visibles = await resolver.GetPeriodosInstitucionalesAsync(
             limite: dosier_application.Academico.IPeriodoInstitucionalResolver.MaxPeriodosVisibles);
         var visiblesCatalogo = await catalogsService.GetPeriodosAsync();
+        var todosCatalogo = await catalogsService.GetPeriodosAsync(incluirTodos: true);
 
         Assert.Equal(3, visibles.Count);
         Assert.Equal(new[] { "OCT2026", "ABR2026", "OCT2025" }, visibles.Select(p => p.IdPeriodo).ToArray());
         Assert.DoesNotContain(visibles, p => p.IdPeriodo == "ABR2027");
 
-        // En el catálogo administrativo sí se incluyen períodos futuros pre-creados para poder activarlos
+        // El catálogo operativo por defecto también respeta MostrarFuturos=false y el límite configurable
         Assert.Equal(3, visiblesCatalogo.Count);
-        Assert.Equal(new[] { "OCT2026", "ABR2027", "ABR2026" }, visiblesCatalogo.Select(p => p.IdPeriodo).ToArray());
+        Assert.Equal(new[] { "OCT2026", "ABR2026", "OCT2025" }, visiblesCatalogo.Select(p => p.IdPeriodo).ToArray());
+
+        // En el catálogo administrativo (incluirTodos: true) sí se incluyen períodos futuros pre-creados para poder activarlos
+        Assert.Equal(5, todosCatalogo.Count);
+        Assert.Contains(todosCatalogo, p => p.IdPeriodo == "ABR2027");
 
         // Los lookups históricos y futuros por ID siguen resolviendo períodos fuera del top 3
         Assert.Equal("ABRIL - SEPTIEMBRE 2027", await resolver.GetNombrePeriodoAsync("ABR2027"));
@@ -363,6 +368,71 @@ public class PeriodoInstitucionalResolverTests
         Assert.False(caps!.PuedeEditar);
         Assert.False(caps.PuedeFirmar);
         Assert.False(caps.PuedeEnviarRevision);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "PeriodoInstitucional")]
+    public async Task ConfiguracionDinamicaVisibilidad_AplicaLimiteDeshabilitadosYFuturos_SinOcultarActivo()
+    {
+        await using var context = CreateInMemoryContext(Guid.NewGuid().ToString());
+        context.Periodos.AddRange(
+            new Periodo { IdPeriodo = "ABR2027", Detalle = "ABRIL 2027", EsConduccion = 0, EsInstituto = 1, Periodoactivoinstituto = 0, FechaInicial = new DateOnly(2027, 4, 1) },
+            new Periodo { IdPeriodo = "OCT2026", Detalle = "OCTUBRE 2026", EsConduccion = 0, EsInstituto = 1, Periodoactivoinstituto = 1, FechaInicial = new DateOnly(2026, 10, 1) },
+            new Periodo { IdPeriodo = "ABR2026", Detalle = "ABRIL 2026", EsConduccion = 0, EsInstituto = 1, Periodoactivoinstituto = 0, FechaInicial = new DateOnly(2026, 4, 1) },
+            new Periodo { IdPeriodo = "OCT2025", Detalle = "OCTUBRE 2025", EsConduccion = 0, EsInstituto = 1, Periodoactivoinstituto = 0, FechaInicial = new DateOnly(2025, 10, 1) },
+            new Periodo { IdPeriodo = "ABR2025", Detalle = "ABRIL 2025", EsConduccion = 0, EsInstituto = 1, Periodoactivoinstituto = 0, FechaInicial = new DateOnly(2025, 4, 1) }
+        );
+        await context.SaveChangesAsync();
+
+        var resolver = new PeriodoInstitucionalResolver(context, NullLogger<PeriodoInstitucionalResolver>.Instance);
+        var catalogsService = new dosier_infrastructure.Common.CatalogsService(context, resolver);
+
+        // Configurar límite = 4, incluir futuros = true y deshabilitar ABR2026 + intento de deshabilitar el activo OCT2026
+        var saved = await catalogsService.UpdatePeriodosVisibilidadConfigAsync(
+            new dosier_application.Common.Dtos.PeriodosVisibilidadConfigDto
+            {
+                MaxPeriodosVisibles = 4,
+                MostrarFuturos = true,
+                PeriodosDeshabilitados = new List<string> { "ABR2026", "OCT2026" }
+            },
+            idUsuarioActor: 1);
+
+        Assert.Equal(4, saved.MaxPeriodosVisibles);
+        Assert.True(saved.MostrarFuturos);
+        Assert.Equal(new[] { "ABR2026" }, saved.PeriodosDeshabilitados);
+
+        var visibles = await resolver.GetPeriodosVisiblesOperativosAsync();
+        Assert.Equal(new[] { "OCT2026", "ABR2027", "OCT2025", "ABR2025" }, visibles.Select(p => p.IdPeriodo).ToArray());
+
+        // El catálogo administrativo con incluirTodos = true sigue mostrando todos (incluido el oculto) con su bandera
+        var todosAdmin = await catalogsService.GetPeriodosAsync(incluirTodos: true);
+        Assert.Equal(5, todosAdmin.Count);
+        Assert.False(todosAdmin.Single(p => p.IdPeriodo == "ABR2026").HabilitadoEnSelectores);
+        Assert.True(todosAdmin.Single(p => p.IdPeriodo == "OCT2026").HabilitadoEnSelectores);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "PeriodoInstitucional")]
+    public void CatalogsController_AutorizaVicerrectorEnGestionYConfiguracionDePeriodos()
+    {
+        var controllerType = typeof(dosier_api.Controllers.CatalogsController);
+        var methods = new[] { "CreatePeriodo", "UpdatePeriodo", "TogglePeriodo", "GetPeriodosConfig", "UpdatePeriodosConfig" };
+
+        foreach (var methodName in methods)
+        {
+            var method = controllerType.GetMethod(methodName);
+            Assert.NotNull(method);
+            var authAttr = method!
+                .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), inherit: true)
+                .OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
+                .FirstOrDefault();
+
+            Assert.NotNull(authAttr);
+            Assert.Contains("dosier_vicerrector", authAttr!.Roles ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("dosier_admin", authAttr.Roles ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        }
     }
 }
 

@@ -796,12 +796,12 @@ namespace dosier_tests.Curriculum
         }
 
         [Fact]
-        public void CarreraCurricularController_AccionesCoordinador_RestringidasAVicerrectorYAdmin()
+        public void CarreraCurricularController_AccionesCoordinador_AutorizaRolesEsperados()
         {
             var buscar = typeof(CarreraCurricularController).GetMethod(nameof(CarreraCurricularController.BuscarCandidatosCoordinador));
             var designar = typeof(CarreraCurricularController).GetMethod(nameof(CarreraCurricularController.DesignarCoordinadorCarrera));
 
-            Assert.Equal("dosier_admin,dosier_vicerrector", buscar?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
+            Assert.Equal("dosier_admin,dosier_vicerrector,dosier_coord_acad", buscar?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
             Assert.Equal("dosier_admin,dosier_vicerrector", designar?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
         }
 
@@ -899,14 +899,14 @@ namespace dosier_tests.Curriculum
         }
 
         [Fact]
-        public void CarreraCurricularController_AccionesAutoridadesPeriodo_RestringidasAVicerrectorYAdmin()
+        public void CarreraCurricularController_AccionesAutoridadesPeriodo_AutorizaRolesEsperados()
         {
             var get = typeof(CarreraCurricularController).GetMethod(nameof(CarreraCurricularController.GetAutoridadesPorPeriodo));
             var put = typeof(CarreraCurricularController).GetMethod(nameof(CarreraCurricularController.DesignarAutoridadPeriodo));
             var clonar = typeof(CarreraCurricularController).GetMethod(nameof(CarreraCurricularController.ClonarAutoridadesPeriodo));
 
-            Assert.Equal("dosier_admin,dosier_vicerrector", get?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
-            Assert.Equal("dosier_admin,dosier_vicerrector", put?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
+            Assert.Equal("dosier_admin,dosier_vicerrector,dosier_coord_acad", get?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
+            Assert.Equal("dosier_admin,dosier_vicerrector,dosier_coord_acad", put?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
             Assert.Equal("dosier_admin,dosier_vicerrector", clonar?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
         }
 

@@ -51,7 +51,7 @@ const ConfiguracionPage: React.FC<ConfiguracionPageProps> = ({ embedded = false 
                             className="input-vercel !pl-9 w-full"
                         />
                     </div>
-                    {activeTab === 'periodos' && (
+                    {activeTab === 'periodos' && hook.canManagePeriodos && (
                         <button 
                             onClick={() => handleOpenPeriodoModal()}
                             className="btn-vercel-primary"

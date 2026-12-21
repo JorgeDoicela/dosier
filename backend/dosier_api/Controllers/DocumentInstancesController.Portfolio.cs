@@ -39,17 +39,25 @@ public partial class DocumentInstancesController
         var portfolio = HttpContext.RequestServices.GetRequiredService<IDocumentPortfolioService>();
         var (_, callerSigafi, roles) = await ResolveCallerAsync(ct);
 
-        bool isAuthority = roles.Any(r =>
+        bool isInstitutionalAuthority = roles.Any(r =>
             r.Equals("dosier_admin", StringComparison.OrdinalIgnoreCase) ||
             r.Equals("dosier_vicerrector", StringComparison.OrdinalIgnoreCase) ||
-            r.Equals("dosier_coord_acad", StringComparison.OrdinalIgnoreCase) ||
-            r.Equals("dosier_coord_carrera", StringComparison.OrdinalIgnoreCase));
+            r.Equals("dosier_coord_acad", StringComparison.OrdinalIgnoreCase));
 
-        string? effectiveDocente = string.Equals(scopeType, "DOCENTE", StringComparison.OrdinalIgnoreCase) && !isAuthority
+        bool isCoordCarrera = !isInstitutionalAuthority &&
+            roles.Any(r => r.Equals("dosier_coord_carrera", StringComparison.OrdinalIgnoreCase));
+
+        IReadOnlyCollection<int>? allowedCarreras = isCoordCarrera
+            ? await ResolveAllowedCarrerasForCallerAsync(ct)
+            : null;
+
+        bool canQueryOtherDocentes = isInstitutionalAuthority || isCoordCarrera;
+
+        string? effectiveDocente = string.Equals(scopeType, "DOCENTE", StringComparison.OrdinalIgnoreCase) && !canQueryOtherDocentes
             ? callerSigafi
             : idDocente;
 
-        var items = await portfolio.GetScopeDocumentsAsync(scopeType, idPeriodo, idCarrera, effectiveDocente, ct);
+        var items = await portfolio.GetScopeDocumentsAsync(scopeType, idPeriodo, idCarrera, effectiveDocente, allowedCarreras, ct);
         return Ok(items);
     }
 

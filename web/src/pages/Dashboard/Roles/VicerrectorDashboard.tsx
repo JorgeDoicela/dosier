@@ -12,6 +12,8 @@ import { AuditoriaCacesModal } from './Modals/AuditoriaCacesModal';
 import { GeistSelect } from '../../../components/Common/GeistSelect';
 import { PeriodoSelect } from '../../../components/Common/PeriodoSelect';
 import { PageHeader } from '../../../components/Common/PageHeader';
+import { BatchDownloadBar } from '../../../components/Common/BatchDownloadBar';
+import { useBatchSelection } from '../../../hooks/useBatchSelection';
 import { usePeriodosAcademicos } from '../../../hooks/usePeriodosAcademicos';
 import { useRealtimeSync } from '../../../hooks/useRealtimeSync';
 import { 
@@ -216,6 +218,12 @@ export const VicerrectorDashboard: React.FC = () => {
 
         return sortSubjectsByRecentOpen(filtrados);
     }, [peas, filterCarrera, filterSemestre, filterModalidad, search, filterEstado, recentsVersion]);
+
+    const batch = useBatchSelection({
+        visibleUuids: useMemo(() => peasFiltrados.map(p => p.uuid).filter(Boolean), [peasFiltrados]),
+        totalMatchingCount: peasFiltrados.length,
+        filterKey: `${selectedPeriodo}|${filterCarrera}|${filterSemestre}|${filterModalidad}|${filterEstado}|${search}`
+    });
 
     const peasPorSemestre = useMemo(
         () => groupItemsBySemester(peasFiltrados, p => ({ raw: p.semestre_nivel })),
@@ -436,6 +444,29 @@ export const VicerrectorDashboard: React.FC = () => {
                 </div>
             </div>
 
+            {/* Barra de selección y descarga en lote */}
+            {!loading && peasFiltrados.length > 0 && (
+                <BatchDownloadBar
+                    totalMatchingCount={peasFiltrados.length}
+                    effectiveCount={batch.effectiveCount}
+                    allMatchingFilter={batch.allMatchingFilter}
+                    selectedUuids={batch.selectedUuidList}
+                    resolvedFilterUuids={peasFiltrados.map(p => p.uuid).filter(Boolean)}
+                    isAllVisibleSelected={batch.isAllVisibleSelected}
+                    onToggleAllVisible={batch.toggleAllVisible}
+                    onSelectAllMatching={batch.selectAllMatching}
+                    onClearSelection={batch.clearSelection}
+                    filterPayload={{
+                        id_periodo: selectedPeriodo || null,
+                        id_carrera: filterCarrera !== 'todas'
+                            ? (peas.find(p => p.nombre_carrera === filterCarrera)?.id_carrera ?? null)
+                            : null,
+                        modalidad: filterModalidad !== 'todas' ? filterModalidad : null,
+                        search: search.trim() || null
+                    }}
+                />
+            )}
+
             {/* Contenido: Cuadros de Legalización */}
             {loading ? (
                 <div className="py-16 flex flex-col items-center justify-center text-zinc-400 space-y-2">
@@ -476,8 +507,18 @@ export const VicerrectorDashboard: React.FC = () => {
                                     >
                                         <div className="space-y-2">
                                             <div className="flex items-center justify-between gap-2">
-                                                <div className="text-xs text-zinc-500 dark:text-zinc-400 font-medium truncate">
-                                                    <span className="truncate">{p.nombre_carrera}</span>
+                                                <div className="flex items-center gap-2 min-w-0">
+                                                    <input
+                                                        type="checkbox"
+                                                        aria-label={`Seleccionar ${p.nombre_asignatura}`}
+                                                        checked={batch.isSelected(p.uuid)}
+                                                        onClick={e => e.stopPropagation()}
+                                                        onChange={() => batch.toggleOne(p.uuid)}
+                                                        className="rounded border-slate-300 dark:border-zinc-700 text-[#0070f3] focus:ring-[#0070f3] shrink-0 cursor-pointer"
+                                                    />
+                                                    <div className="text-xs text-zinc-500 dark:text-zinc-400 font-medium truncate">
+                                                        <span className="truncate">{p.nombre_carrera}</span>
+                                                    </div>
                                                 </div>
                                                 {estaAprobado ? (
                                                     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400 shrink-0">

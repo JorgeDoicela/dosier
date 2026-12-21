@@ -20,6 +20,8 @@ import { AuditoriaCacesModal } from './Modals/AuditoriaCacesModal';
 import { GeistSelect } from '../../../components/Common/GeistSelect';
 import { PageHeader } from '../../../components/Common/PageHeader';
 import { SurfaceCard } from '../../../components/Common/SurfaceCard';
+import { BatchDownloadBar } from '../../../components/Common/BatchDownloadBar';
+import { useBatchSelection } from '../../../hooks/useBatchSelection';
 import { 
     formatModalidad,
     isPeaPropio,
@@ -232,6 +234,12 @@ export const CoordCarreraDashboard: React.FC = () => {
         [peasFiltrados]
     );
 
+    const batch = useBatchSelection({
+        visibleUuids: useMemo(() => peasFiltrados.map(p => p.uuid).filter(Boolean), [peasFiltrados]),
+        totalMatchingCount: peasFiltrados.length,
+        filterKey: `${selectedPeriodo}|${selectedCarreraId}|${filterTab}|${searchQuery}`
+    });
+
     // Navegación inteligente centralizada (editor si es propia vs mesa de revisión técnica)
     const handleAbrirRevision = (p: PeaBandejaItemDto) => {
         recordRecentSubjectOpen({ uuid: p.uuid, id_pea: p.id_pea });
@@ -407,6 +415,26 @@ export const CoordCarreraDashboard: React.FC = () => {
                             )}
                         </div>
 
+                        {/* Barra de descarga en lote según filtro */}
+                        {!isLoading && peasFiltrados.length > 0 && (
+                            <BatchDownloadBar
+                                totalMatchingCount={peasFiltrados.length}
+                                effectiveCount={batch.effectiveCount}
+                                allMatchingFilter={batch.allMatchingFilter}
+                                selectedUuids={batch.selectedUuidList}
+                                resolvedFilterUuids={peasFiltrados.map(p => p.uuid).filter(Boolean)}
+                                isAllVisibleSelected={batch.isAllVisibleSelected}
+                                onToggleAllVisible={batch.toggleAllVisible}
+                                onSelectAllMatching={batch.selectAllMatching}
+                                onClearSelection={batch.clearSelection}
+                                filterPayload={{
+                                    id_periodo: selectedPeriodo || null,
+                                    id_carrera: selectedCarreraId !== 'todas' ? Number(selectedCarreraId) : null,
+                                    search: searchQuery.trim() || null
+                                }}
+                            />
+                        )}
+
                         {/* Lista Continua (Folio Idéntico a Docentes) */}
                         {isLoading ? (
                             <div className="space-y-3 py-2">
@@ -455,30 +483,40 @@ export const CoordCarreraDashboard: React.FC = () => {
                                                 >
                                                     {/* Fila Superior */}
                                                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                                                        <div className="space-y-1 min-w-0">
-                                                            <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 font-medium">
-                                                                <span className="truncate">{p.nombre_carrera}</span>
-                                                                {p.semestre_nivel && (
-                                                                    <>
-                                                                        <span className="text-zinc-300 dark:text-zinc-700">·</span>
-                                                                        <span>{p.semestre_nivel}</span>
-                                                                    </>
-                                                                )}
-                                                                <span className="text-zinc-300 dark:text-zinc-700">·</span>
-                                                                <span>{formatModalidad(p.modalidad)}</span>
-                                                            </div>
+                                                        <div className="flex items-start gap-2.5 min-w-0">
+                                                            <input
+                                                                type="checkbox"
+                                                                aria-label={`Seleccionar ${p.nombre_asignatura}`}
+                                                                checked={batch.isSelected(p.uuid)}
+                                                                onClick={e => e.stopPropagation()}
+                                                                onChange={() => batch.toggleOne(p.uuid)}
+                                                                className="mt-0.5 rounded border-slate-300 dark:border-zinc-700 text-[#0070f3] focus:ring-[#0070f3] shrink-0 cursor-pointer"
+                                                            />
+                                                            <div className="space-y-1 min-w-0">
+                                                                <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 font-medium">
+                                                                    <span className="truncate">{p.nombre_carrera}</span>
+                                                                    {p.semestre_nivel && (
+                                                                        <>
+                                                                            <span className="text-zinc-300 dark:text-zinc-700">·</span>
+                                                                            <span>{p.semestre_nivel}</span>
+                                                                        </>
+                                                                    )}
+                                                                    <span className="text-zinc-300 dark:text-zinc-700">·</span>
+                                                                    <span>{formatModalidad(p.modalidad)}</span>
+                                                                </div>
 
-                                                            <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 leading-snug group-hover:text-[#0070f3] transition-colors">
-                                                                {p.nombre_asignatura}
-                                                            </h3>
+                                                                <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 leading-snug group-hover:text-[#0070f3] transition-colors">
+                                                                    {p.nombre_asignatura}
+                                                                </h3>
 
-                                                            <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-                                                                <span className="truncate">{p.nombre_docente_elaborador || 'Docente Responsable'}</span>
-                                                                {isMiMateria(p) && (
-                                                                    <span className="text-[11px] font-semibold text-[#0070f3] dark:text-blue-400 shrink-0">
-                                                                        · Tú
-                                                                    </span>
-                                                                )}
+                                                                <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                                                                    <span className="truncate">{p.nombre_docente_elaborador || 'Docente Responsable'}</span>
+                                                                    {isMiMateria(p) && (
+                                                                        <span className="text-[11px] font-semibold text-[#0070f3] dark:text-blue-400 shrink-0">
+                                                                            · Tú
+                                                                        </span>
+                                                                    )}
+                                                                </div>
                                                             </div>
                                                         </div>
 

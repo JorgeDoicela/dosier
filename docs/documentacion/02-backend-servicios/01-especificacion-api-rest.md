@@ -289,7 +289,11 @@ Panel de control administrativo institucional (`DOSIER_ADMIN`).
 
 | Método | Ruta | Autorización | Descripción |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/users` | `DOSIER_ADMIN` | Gestión paginada de docentes y personal con filtros de carga docente y departamento. |
+| `GET` | `/users` | `DOSIER_ADMIN`, `DOSIER_COORD_ACAD`, `DOSIER_VICERRECTOR` | Gestión paginada de docentes y personal con filtros de carga docente, departamento y elegibilidad (`soloElegibles`). |
+| `PATCH` | `/users/{idUsuario}/elegible` | `DOSIER_ADMIN`, `DOSIER_COORD_ACAD`, `DOSIER_VICERRECTOR` | Actualiza el estado de elegibilidad operativa de una persona en `doc_usuarios_metadata`. |
+| `GET` / `POST` / `PUT` / `DELETE` | `/email-engine/groups` | `DOSIER_ADMIN`, `DOSIER_COORD_ACAD`, `DOSIER_VICERRECTOR`, `DOSIER_COORD_CARRERA` | Gestión de grupos personalizados de personas (`doc_email_grupos`) con soporte de carrera y filtro `solo_elegibles`. |
+| `GET` / `PUT` | `/api/catalogs/periodos/config` | `DOSIER_ADMIN`, `DOSIER_VICERRECTOR` | Consulta y actualiza la configuración de visibilidad de períodos académicos en `doc_config_general` (`max_periodos_visibles`, `mostrar_futuros`, `periodos_deshabilitados`). |
+| `POST` | `/api/pea/descarga-lote` | `DOSIER_ADMIN`, `DOSIER_VICERRECTOR`, `DOSIER_COORD_ACAD`, `DOSIER_COORD_CARRERA` | Descarga en lote (`.zip` con PDFs individuales o `pdf_consolidado`) según filtros activos o lista de UUIDs, con aislamiento por carrera para `DOSIER_COORD_CARRERA`. |
 | `GET` | `/gobernanza-carreras` | Autenticado | Estructura jerárquica institucional: Vicerrectorado, Coordinación Académica, carreras y claustro docente. |
 | `GET` | `/roles` | `DOSIER_ADMIN` | Catálogo de roles curriculares institucionales. |
 | `GET` | `/departments` | `DOSIER_ADMIN` | Departamentos y áreas académicas institucionales. |

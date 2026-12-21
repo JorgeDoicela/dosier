@@ -28,7 +28,7 @@ namespace dosier_infrastructure.Curriculum
 
         public async Task<List<PeriodoAcademicoDto>> GetPeriodosAcademicosAsync()
         {
-            var periodos = await _periodoResolver.GetPeriodosInstitucionalesAsync(limite: IPeriodoInstitucionalResolver.MaxPeriodosVisibles);
+            var periodos = await _periodoResolver.GetPeriodosVisiblesOperativosAsync();
 
             return periodos.Select(p => new PeriodoAcademicoDto
             {

@@ -310,11 +310,50 @@ namespace dosier_infrastructure.Curriculum
                     .AsNoTracking()
                     .FirstOrDefaultAsync(d => d.Uuid == uuidOrEntityUuid, ct);
 
-                if (docInstance != null && !string.IsNullOrWhiteSpace(docInstance.EntityUuid))
+                if (docInstance != null)
                 {
-                    pea = await _context.DocPeas
-                        .AsNoTracking()
-                        .FirstOrDefaultAsync(p => p.Uuid == docInstance.EntityUuid && p.Activo, ct);
+                    if (!string.IsNullOrWhiteSpace(docInstance.EntityUuid))
+                    {
+                        pea = await _context.DocPeas
+                            .AsNoTracking()
+                            .FirstOrDefaultAsync(p => p.Uuid == docInstance.EntityUuid && p.Activo, ct);
+                    }
+
+                    // Si la instancia pertenece a otro instrumento curricular (PLAN_ANALITICO, GUIA_APE, GUIA_ESTUDIO, etc.),
+                    // intentar resolver el PEA hermano del mismo expediente/asignatura o construir contexto curricular en memoria.
+                    if (pea == null && docInstance.IdExpediente.HasValue)
+                    {
+                        pea = await _context.DocPeas
+                            .AsNoTracking()
+                            .Where(p => p.IdExpediente == docInstance.IdExpediente.Value && p.Activo)
+                            .OrderByDescending(p => p.FechaModificacion)
+                            .FirstOrDefaultAsync(ct);
+                    }
+
+                    if (pea == null && docInstance.IdAsignatura.HasValue && docInstance.IdCarrera.HasValue)
+                    {
+                        pea = await _context.DocPeas
+                            .AsNoTracking()
+                            .Where(p => p.IdAsignatura == docInstance.IdAsignatura.Value &&
+                                        p.IdCarrera == docInstance.IdCarrera.Value &&
+                                        (string.IsNullOrWhiteSpace(docInstance.IdPeriodo) || p.IdPeriodo == docInstance.IdPeriodo) &&
+                                        p.Activo)
+                            .OrderByDescending(p => p.FechaModificacion)
+                            .FirstOrDefaultAsync(ct);
+                    }
+
+                    if (pea == null)
+                    {
+                        pea = new dosier_domain.Curriculum.Entities.DocPea
+                        {
+                            Uuid = docInstance.Uuid,
+                            IdCarrera = docInstance.IdCarrera ?? 0,
+                            IdAsignatura = docInstance.IdAsignatura ?? 0,
+                            IdPeriodo = docInstance.IdPeriodo ?? string.Empty,
+                            Estado = docInstance.WorkflowState ?? "Borrador",
+                            Activo = true
+                        };
+                    }
                 }
             }
 

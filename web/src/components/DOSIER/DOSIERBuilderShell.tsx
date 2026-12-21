@@ -316,7 +316,9 @@ const DOSIERBuilderShell: React.FC<DOSIERBuilderShellProps> = (props) => {
         setAiModalOpen(true);
     }, []);
 
-    const isAiSupportedSection = templateCode === 'PEA_OFICIAL' &&
+    const isAiEnabledDocument = Boolean(resolvedPeaUuid || documentUuid);
+
+    const isAiSupportedSection = isAiEnabledDocument &&
         layout.activeTab !== 'pea_general_section' &&
         layout.activeTab !== 'pea_signatures_section' &&
         layout.activeTab !== 'output';
@@ -618,7 +620,7 @@ const DOSIERBuilderShell: React.FC<DOSIERBuilderShellProps> = (props) => {
                                     >
                                         <div className="h-full w-full lg:w-[var(--right-sidebar-width)] flex flex-col shrink-0">
                                             <CollaborationSidebar
-                                                instanceUuid={cowork.session.documentId}
+                                                instanceUuid={cowork.session.documentId || documentUuid || ''}
                                                 sectionName={layout.activeTab}
                                                 cowork={cowork}
                                                 allSections={allSectionIds}
@@ -639,10 +641,10 @@ const DOSIERBuilderShell: React.FC<DOSIERBuilderShellProps> = (props) => {
                                                     setImportDocModalOpen(true);
                                                 } : undefined}
                                                 onTriggerDocExtraction={templateCode === 'PEA_OFICIAL' && !isLockedOrOfficial ? handleTriggerDocExtraction : undefined}
-                                                onOpenAiModal={templateCode === 'PEA_OFICIAL' && !isLockedOrOfficial ? handleOpenAiConfigModal : undefined}
-                                                onTriggerAiGeneration={props.onTriggerAiGeneration || (templateCode === 'PEA_OFICIAL' && !isLockedOrOfficial ? handleTriggerAiGeneration : undefined)}
-                                                onOpenAiConfigModal={templateCode === 'PEA_OFICIAL' && !isLockedOrOfficial ? handleOpenAiConfigModal : undefined}
-                                                onApplyStructuredDraft={templateCode === 'PEA_OFICIAL' && !isLockedOrOfficial ? (patch) => {
+                                                onOpenAiModal={isAiEnabledDocument && !isLockedOrOfficial ? handleOpenAiConfigModal : undefined}
+                                                onTriggerAiGeneration={props.onTriggerAiGeneration || (isAiEnabledDocument && !isLockedOrOfficial ? handleTriggerAiGeneration : undefined)}
+                                                onOpenAiConfigModal={isAiEnabledDocument && !isLockedOrOfficial ? handleOpenAiConfigModal : undefined}
+                                                onApplyStructuredDraft={isAiEnabledDocument && !isLockedOrOfficial ? (patch) => {
                                                     if (onApplyStructuredDraft) {
                                                         onApplyStructuredDraft(patch);
                                                     } else if (onUpdateField) {
@@ -656,7 +658,6 @@ const DOSIERBuilderShell: React.FC<DOSIERBuilderShellProps> = (props) => {
                                                 } : undefined}
                                                 isGeneratingAi={isGeneratingAi}
                                                 aiConfigVersion={aiConfigVersion}
-                                                instanceUuid={documentUuid}
                                                 resolvedPeaUuid={resolvedPeaUuid}
                                                 formData={formData}
                                                 readOnly={isLockedOrOfficial}
@@ -736,7 +737,7 @@ const DOSIERBuilderShell: React.FC<DOSIERBuilderShellProps> = (props) => {
                         </div>
                     )}
                     {/* ── Modal de Previsualización de Propuesta IA ── */}
-                    {templateCode === 'PEA_OFICIAL' && (
+                    {isAiEnabledDocument && (
                         <PeaAiProposalModal
                             isOpen={isAiProposalModalOpen}
                             onClose={() => {
@@ -749,11 +750,11 @@ const DOSIERBuilderShell: React.FC<DOSIERBuilderShellProps> = (props) => {
                     )}
 
                     {/* ── Modal de Configuración de API Key del Asistente Curricular IA ── */}
-                    {templateCode === 'PEA_OFICIAL' && (
+                    {isAiEnabledDocument && (
                         <PeaAiAssistantModal
                             isOpen={aiModalOpen}
                             onClose={() => setAiModalOpen(false)}
-                            peaUuid={resolvedPeaUuid}
+                            peaUuid={resolvedPeaUuid || documentUuid}
                             formData={formData}
                             isAdmin={isAdmin}
                             onConfigSaved={() => setAiConfigVersion(v => v + 1)}

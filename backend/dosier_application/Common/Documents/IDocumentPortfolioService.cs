@@ -21,6 +21,7 @@ public interface IDocumentPortfolioService
         string? idPeriodo = null,
         int? idCarrera = null,
         string? idDocente = null,
+        IReadOnlyCollection<int>? allowedCarreraIds = null,
         CancellationToken cancellationToken = default);
 
     Task<CreatePortfolioInstanceResult> CreatePortfolioInstanceAsync(

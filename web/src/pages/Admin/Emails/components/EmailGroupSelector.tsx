@@ -5,7 +5,8 @@ import type {
     AudiencePreviewResult,
     Carrera,
     EmailEngineScope,
-    PeriodoAcademicoItem
+    PeriodoAcademicoItem,
+    SelectedPerson
 } from '../emailEngineTypes';
 import { ROLE_OPTIONS } from './RecipientPicker';
 import { GeistSelect } from '../../../../components/Common/GeistSelect';
@@ -25,6 +26,9 @@ export interface EmailGroupSelectorProps {
     scope: EmailEngineScope;
     carreras: Carrera[];
     periodos: PeriodoAcademicoItem[];
+    selectedPeople?: SelectedPerson[];
+    selectedGroupIds?: number[];
+    soloElegibles?: boolean;
     broadcastRole: string;
     onBroadcastRole: (role: string) => void;
     selectedCarreraIds: number[];
@@ -41,6 +45,9 @@ export const EmailGroupSelector: React.FC<EmailGroupSelectorProps> = ({
     scope,
     carreras,
     periodos,
+    selectedPeople = [],
+    selectedGroupIds = [],
+    soloElegibles = false,
     broadcastRole,
     onBroadcastRole,
     selectedCarreraIds,
@@ -78,7 +85,9 @@ export const EmailGroupSelector: React.FC<EmailGroupSelectorProps> = ({
         broadcastRole ||
         selectedCarreraIds.length > 0 ||
         selectedModalidadIds.length > 0 ||
-        selectedPeaEstado
+        selectedPeaEstado ||
+        selectedGroupIds.length > 0 ||
+        selectedPeople.length > 0
     );
 
     // Previsualización en vivo del conteo de destinatarios
@@ -100,7 +109,11 @@ export const EmailGroupSelector: React.FC<EmailGroupSelectorProps> = ({
                     target_carrera_ids: selectedCarreraIds,
                     target_modalidad_ids: selectedModalidadIds,
                     target_pea_estado: selectedPeaEstado || null,
-                    target_periodo_id: selectedPeriodoFiltro || null
+                    target_periodo_id: selectedPeriodoFiltro || null,
+                    group_ids: selectedGroupIds,
+                    solo_elegibles: soloElegibles,
+                    destinatarios_user_ids: selectedPeople.filter(p => p.idUsuario > 0).map(p => p.idUsuario),
+                    destinatarios_emails: selectedPeople.filter(p => !p.idUsuario).map(p => p.email)
                 });
                 const total = res.total_recipients ?? res.totalRecipients ?? 0;
                 const sample = (res.sample ?? []).map(s => ({
@@ -123,6 +136,9 @@ export const EmailGroupSelector: React.FC<EmailGroupSelectorProps> = ({
         hasAnyGroupCriteria,
         broadcastRole,
         selectedCarreraIds,
+        selectedGroupIds,
+        selectedPeople,
+        soloElegibles,
         selectedModalidadIds,
         selectedPeaEstado,
         selectedPeriodoFiltro

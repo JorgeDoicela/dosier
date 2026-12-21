@@ -9,6 +9,7 @@ import {
 import { usePeriodosAcademicos } from '../../../../hooks/usePeriodosAcademicos';
 import { PeriodoSelect } from '../../../../components/Common/PeriodoSelect';
 import { useNotifications } from '../../../../api/NotificationsContext';
+import { useAuth } from '../../../../api/AuthContext';
 import { DesignarCoordinadorModal } from './DesignarCoordinadorModal';
 import { ClonarAutoridadesPeriodoModal } from './ClonarAutoridadesPeriodoModal';
 
@@ -43,6 +44,8 @@ export const AutoridadesPeriodoTab: React.FC<AutoridadesPeriodoTabProps> = ({
     onAutoridadesChanged
 }) => {
     const { addToast } = useNotifications();
+    const { isAdmin, isVicerrector } = useAuth();
+    const canManageUpperAuthorities = isAdmin || isVicerrector;
     const {
         periodos,
         periodoActivo,
@@ -207,8 +210,9 @@ export const AutoridadesPeriodoTab: React.FC<AutoridadesPeriodoTabProps> = ({
 
     const renderCargoInstitucionalCard = (
         titulo: string,
-        cargo: 'VICERRECTOR' | 'COORD_ACADEMICO',
-        autoridad: AutoridadPeriodoItemDto | null
+        cargo: 'RECTOR' | 'VICERRECTOR' | 'COORD_ACADEMICO',
+        autoridad: AutoridadPeriodoItemDto | null,
+        canEdit: boolean
     ) => {
         const ratKey = `${cargo}-inst`;
         const isRatifying = ratifyingKey === ratKey;
@@ -228,36 +232,41 @@ export const AutoridadesPeriodoTab: React.FC<AutoridadesPeriodoTabProps> = ({
                             </div>
                         )}
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                        {autoridad && autoridad.es_heredada && (
+                    {canEdit && (
+                        <div className="flex items-center gap-2 shrink-0">
+                            {autoridad && autoridad.es_heredada && (
+                                <button
+                                    type="button"
+                                    disabled={isRatifying}
+                                    onClick={() => handleRatificar(cargo, autoridad, null, titulo)}
+                                    className="btn-vercel-secondary shrink-0 disabled:opacity-40"
+                                >
+                                    {isRatifying ? 'Ratificando...' : 'Ratificar'}
+                                </button>
+                            )}
                             <button
                                 type="button"
-                                disabled={isRatifying}
-                                onClick={() => handleRatificar(cargo, autoridad, null, titulo)}
-                                className="btn-vercel-secondary shrink-0 disabled:opacity-40"
+                                onClick={() =>
+                                    setModalTarget({
+                                        cargo,
+                                        idCarrera: null,
+                                        nombreCarrera: titulo,
+                                        actualSigafi: autoridad?.id_sigafi ?? null,
+                                        actualEsHeredada: Boolean(autoridad?.es_heredada)
+                                    })
+                                }
+                                className="btn-vercel-secondary shrink-0"
                             >
-                                {isRatifying ? 'Ratificando...' : 'Ratificar'}
+                                {autoridad ? 'Cambiar' : 'Designar'}
                             </button>
-                        )}
-                        <button
-                            type="button"
-                            onClick={() =>
-                                setModalTarget({
-                                    cargo,
-                                    idCarrera: null,
-                                    nombreCarrera: titulo,
-                                    actualSigafi: autoridad?.id_sigafi ?? null,
-                                    actualEsHeredada: Boolean(autoridad?.es_heredada)
-                                })
-                            }
-                            className="btn-vercel-secondary shrink-0"
-                        >
-                            {autoridad ? 'Cambiar' : 'Designar'}
-                        </button>
-                    </div>
+                        </div>
+                    )}
                 </div>
                 <div className="pt-3 border-t border-slate-100 dark:border-zinc-800 flex items-center justify-between text-xs">
                     {renderEstadoOrigen(autoridad)}
+                    {!canEdit && (
+                        <span className="text-[11px] text-slate-400 dark:text-zinc-500">Solo lectura</span>
+                    )}
                 </div>
             </div>
         );
@@ -312,7 +321,7 @@ export const AutoridadesPeriodoTab: React.FC<AutoridadesPeriodoTabProps> = ({
                     )}
                 </div>
 
-                {resumen && periodos.length > 1 && (
+                {canManageUpperAuthorities && resumen && periodos.length > 1 && (
                     <button
                         type="button"
                         disabled={loadingResumen}
@@ -334,16 +343,24 @@ export const AutoridadesPeriodoTab: React.FC<AutoridadesPeriodoTabProps> = ({
                     aria-busy={loadingResumen}
                 >
                     {/* Autoridades institucionales superiores */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        {renderCargoInstitucionalCard(
+                            'Rector',
+                            'RECTOR',
+                            resumen.rector ?? null,
+                            canManageUpperAuthorities
+                        )}
                         {renderCargoInstitucionalCard(
                             'Vicerrector Académico',
                             'VICERRECTOR',
-                            resumen.vicerrector
+                            resumen.vicerrector,
+                            canManageUpperAuthorities
                         )}
                         {renderCargoInstitucionalCard(
                             'Coordinador Académico',
                             'COORD_ACADEMICO',
-                            resumen.coordinador_academico
+                            resumen.coordinador_academico,
+                            true
                         )}
                     </div>
 

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Dosier.Domain.Common.Documents;
 using Dosier.Infrastructure.Common.Documents.Validators;
 using Xunit;
@@ -84,5 +85,65 @@ public class PlanAnaliticoValidatorTests
 
         Assert.False(result.IsValid);
         Assert.Contains(result.Errors, e => e.Contains("Experto"));
+    }
+
+    [Fact]
+    public async Task PeaCacesValidator_ValidaUnidadesTituloContenidosYCuadrePorComponente()
+    {
+        var options = new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<dosier_infrastructure.data.models.DosierContext>()
+            .UseInMemoryDatabase(nameof(PeaCacesValidator_ValidaUnidadesTituloContenidosYCuadrePorComponente))
+            .Options;
+        await using var db = new dosier_infrastructure.data.models.DosierContext(options);
+        var validator = new PeaCacesValidator(db);
+
+        // 1. Caso con desfase interno CD/APE/TA aunque el total sea 96h
+        var instDesfase = DocumentInstance.Create("PEA_OFICIAL", 1, "pea-1", "10");
+        instDesfase.UpdateDataSnapshot(JsonSerializer.Serialize(new
+        {
+            TotalHorasAsignatura = 96,
+            HorasContactoDocente = 48,
+            HorasPracticoExperimental = 24,
+            HorasAutonomo = 24,
+            Unidades = new[]
+            {
+                new { titulo = "Fundamentos", contenidos = "Tema 1: Bases", horasCD = 40, horasAPE = 32, horasTA = 24 }
+            }
+        }));
+        var resDesfase = await validator.ValidateAsync(instDesfase);
+        Assert.False(resDesfase.IsValid);
+        Assert.Contains(resDesfase.Errors, e => e.Contains("Desfase en unidades (CD)"));
+        Assert.Contains(resDesfase.Errors, e => e.Contains("Desfase en unidades (APE)"));
+
+        // 2. Caso sin unidades
+        var instSinUnidades = DocumentInstance.Create("PEA_OFICIAL", 1, "pea-2", "10");
+        instSinUnidades.UpdateDataSnapshot(JsonSerializer.Serialize(new
+        {
+            TotalHorasAsignatura = 96,
+            HorasContactoDocente = 48,
+            HorasPracticoExperimental = 24,
+            HorasAutonomo = 24,
+            Unidades = Array.Empty<object>()
+        }));
+        var resSin = await validator.ValidateAsync(instSinUnidades);
+        Assert.False(resSin.IsValid);
+        Assert.Contains(resSin.Errors, e => e.Contains("al menos una unidad"));
+
+        // 3. Caso conforme completo
+        var instOk = DocumentInstance.Create("PEA_OFICIAL", 1, "pea-3", "10");
+        instOk.UpdateDataSnapshot(JsonSerializer.Serialize(new
+        {
+            TotalHorasAsignatura = 96,
+            HorasContactoDocente = 48,
+            HorasPracticoExperimental = 24,
+            HorasAutonomo = 24,
+            Unidades = new[]
+            {
+                new { titulo = "Unidad 1", contenidos = "Tema 1: Intro", horasCD = 24, horasAPE = 12, horasTA = 12 },
+                new { titulo = "Unidad 2", contenidos = "Tema 2: Avance", horasCD = 24, horasAPE = 12, horasTA = 12 }
+            }
+        }));
+        var resOk = await validator.ValidateAsync(instOk);
+        Assert.True(resOk.IsValid);
+        Assert.Empty(resOk.Errors);
     }
 }

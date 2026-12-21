@@ -552,5 +552,84 @@ namespace dosier_tests.Notifications
             Assert.Equal(1, preview.TotalRecipients);
             Assert.Equal("observado@istpet.edu.ec", preview.Sample[0].Email);
         }
+
+        [Fact]
+        public async Task CategoriasPlantillaPorCarrera_GruposDePersonas_YElegibilidad_FuncionanCombinados()
+        {
+            using var context = CreateInMemoryContext();
+
+            context.Carreras.Add(new Carrera { IdCarrera = 10, Carrera1 = "Desarrollo de Software", EsInstituto = 1 });
+            context.Users.AddRange(
+                new User { IdUsuario = 101, IdSigafi = "DOC-ELIG", Nombre = "Docente Elegible", EmailInstitucional = "elegible@istpet.edu.ec", Activo = true, Contrasenia = "h" },
+                new User { IdUsuario = 102, IdSigafi = "DOC-NOELIG", Nombre = "Docente No Elegible", EmailInstitucional = "noelegible@istpet.edu.ec", Activo = true, Contrasenia = "h" }
+            );
+            context.DocUsuariosMetadata.AddRange(
+                new DocUsuarioMetadata { IdUsuario = 101, Uuid = Guid.NewGuid(), Elegible = true },
+                new DocUsuarioMetadata { IdUsuario = 102, Uuid = Guid.NewGuid(), Elegible = false }
+            );
+            await context.SaveChangesAsync();
+
+            var tplService = new EmailTemplateService(context);
+
+            // 1. Categoría + Carrera en plantillas
+            var createdTpl = await tplService.CreateTemplateAsync(new EmailTemplateDto
+            {
+                Codigo = "TPL_SOF_01",
+                Nombre = "Aviso Software",
+                Categoria = "CARRERA",
+                IdCarrera = 10,
+                Asunto = "Asunto Software",
+                CuerpoHtml = "<p>Hola</p>",
+                Activo = true
+            });
+            Assert.Equal("CARRERA", createdTpl.Categoria);
+            Assert.Equal(10, createdTpl.IdCarrera);
+
+            var filteredTpls = (await tplService.GetTemplatesAsync("CARRERA", 10)).ToList();
+            Assert.Single(filteredTpls);
+            Assert.Equal("Desarrollo de Software", filteredTpls[0].NombreCarrera);
+
+            // 2. Grupo personalizado de personas
+            var group = await tplService.CreateGroupAsync(new SaveEmailGrupoRequest
+            {
+                Nombre = "Comisión Software",
+                IdCarrera = 10,
+                SoloElegibles = false,
+                MiembrosUserIds = new List<int> { 101, 102 }
+            }, creadoPor: 1);
+            Assert.Equal(2, group.TotalMiembros);
+
+            // 3. Preview combinado con grupo + filtro SoloElegibles = true
+            var appUrlMock = new Mock<IAppUrlService>();
+            appUrlMock.Setup(a => a.GetFrontendUrl()).Returns("https://dosier.istpet.edu.ec");
+            var config = CreateConfiguration();
+            var sender = new EmailSenderSubservice(
+                context,
+                config,
+                Mock.Of<ILogger<EmailSenderSubservice>>(),
+                Mock.Of<IDocumentEngine>(),
+                Mock.Of<IFirmaElectronicaService>(),
+                new EmailMasterLayoutRenderer(config, Mock.Of<ILogger<EmailMasterLayoutRenderer>>(), appUrlMock.Object),
+                tplService,
+                appUrlMock.Object,
+                Mock.Of<IServiceProvider>());
+
+            var adminActor = new EmailActorContext { UserId = 1, Roles = new List<string> { "dosier_admin" } };
+
+            var previewTodos = await sender.PreviewAudienceAsync(new EmailAudiencePreviewRequest
+            {
+                GroupIds = new List<int> { group.IdGrupo },
+                SoloElegibles = false
+            }, adminActor);
+            Assert.Equal(2, previewTodos.TotalRecipients);
+
+            var previewSoloElegibles = await sender.PreviewAudienceAsync(new EmailAudiencePreviewRequest
+            {
+                GroupIds = new List<int> { group.IdGrupo },
+                SoloElegibles = true
+            }, adminActor);
+            Assert.Equal(1, previewSoloElegibles.TotalRecipients);
+            Assert.Equal("elegible@istpet.edu.ec", previewSoloElegibles.Sample[0].Email);
+        }
     }
 }

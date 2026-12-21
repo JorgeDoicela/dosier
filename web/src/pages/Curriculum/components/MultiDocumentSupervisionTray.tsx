@@ -9,6 +9,8 @@ import {
 import { buildWorkspacePath } from '../../../core/documents/templateUrl';
 import { useNotifications } from '../../../api/NotificationsContext';
 import { cleanTemplateTitle } from '../Expediente/expedienteUtils';
+import { BatchDownloadBar } from '../../../components/Common/BatchDownloadBar';
+import { useBatchSelection } from '../../../hooks/useBatchSelection';
 
 const getStateMeta = (state: string) => {
     const s = (state || '').toLowerCase();
@@ -99,6 +101,12 @@ export const MultiDocumentSupervisionTray: React.FC = () => {
     useEffect(() => {
         loadData();
     }, [loadData]);
+
+    const batch = useBatchSelection({
+        visibleUuids: useMemo(() => filteredItems.map(i => i.uuid).filter(Boolean), [filteredItems]),
+        totalMatchingCount: filteredItems.length,
+        filterKey: `${selectedTemplate}|${selectedState}|${search}`
+    });
 
     return (
         <div className="space-y-6">
@@ -191,11 +199,40 @@ export const MultiDocumentSupervisionTray: React.FC = () => {
                 ))}
             </div>
 
+            {/* Barra de selección y descarga en lote */}
+            {!loading && filteredItems.length > 0 && (
+                <BatchDownloadBar
+                    totalMatchingCount={filteredItems.length}
+                    effectiveCount={batch.effectiveCount}
+                    allMatchingFilter={batch.allMatchingFilter}
+                    selectedUuids={batch.selectedUuidList}
+                    resolvedFilterUuids={filteredItems.map(i => i.uuid).filter(Boolean)}
+                    isAllVisibleSelected={batch.isAllVisibleSelected}
+                    onToggleAllVisible={batch.toggleAllVisible}
+                    onSelectAllMatching={batch.selectAllMatching}
+                    onClearSelection={batch.clearSelection}
+                    filterPayload={{
+                        template_code: selectedTemplate || null,
+                        estado: selectedState || null,
+                        search: search.trim() || null
+                    }}
+                />
+            )}
+
             {/* Tabla de instancias documentales */}
             <div className="overflow-x-auto border border-slate-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-zinc-950">
                 <table className="w-full text-left border-collapse">
                     <thead>
                         <tr className="bg-zinc-50 dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 text-[11px] font-mono text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
+                            <th className="py-3 px-3 w-8">
+                                <input
+                                    type="checkbox"
+                                    aria-label="Seleccionar todos visibles"
+                                    checked={batch.isAllVisibleSelected}
+                                    onChange={batch.toggleAllVisible}
+                                    className="rounded border-slate-300 dark:border-zinc-700 text-[#0070f3]"
+                                />
+                            </th>
                             <th className="py-3 px-4">Documento</th>
                             <th className="py-3 px-4">Contexto</th>
                             <th className="py-3 px-4">Estado</th>
@@ -206,13 +243,13 @@ export const MultiDocumentSupervisionTray: React.FC = () => {
                     <tbody className="divide-y divide-slate-100 dark:divide-zinc-800">
                         {loading ? (
                             <tr>
-                                <td colSpan={5} className="py-6 px-4 text-xs text-slate-500 dark:text-zinc-400">
+                                <td colSpan={6} className="py-6 px-4 text-xs text-slate-500 dark:text-zinc-400">
                                     Cargando instancias del portafolio...
                                 </td>
                             </tr>
                         ) : filteredItems.length === 0 ? (
                             <tr>
-                                <td colSpan={5} className="py-6 px-4 text-xs text-slate-500 dark:text-zinc-400">
+                                <td colSpan={6} className="py-6 px-4 text-xs text-slate-500 dark:text-zinc-400">
                                     No existen documentos registrados para los filtros seleccionados.
                                 </td>
                             </tr>
@@ -221,6 +258,15 @@ export const MultiDocumentSupervisionTray: React.FC = () => {
                                 const st = getStateMeta(item.workflow_state);
                                 return (
                                     <tr key={item.uuid} className="hover:bg-slate-50/60 dark:hover:bg-zinc-900/60 transition-colors">
+                                        <td className="py-3.5 px-3">
+                                            <input
+                                                type="checkbox"
+                                                aria-label={`Seleccionar ${cleanTemplateTitle(item.template_name)}`}
+                                                checked={batch.isSelected(item.uuid)}
+                                                onChange={() => batch.toggleOne(item.uuid)}
+                                                className="rounded border-slate-300 dark:border-zinc-700 text-[#0070f3]"
+                                            />
+                                        </td>
                                         <td className="py-3.5 px-4">
                                             <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
                                                 {cleanTemplateTitle(item.title || item.template_name)}

@@ -8,6 +8,7 @@ import { UsersTable } from './components/UsersPage/UsersTable';
 import { UserDetailPanel } from './components/UsersPage/UserDetailPanel';
 import { ConfirmDialogModal } from './components/UsersPage/ConfirmDialogModal';
 import { GobernanzaTopDownView } from './components/UsersPage/Gobernanza/GobernanzaTopDownView';
+import { GruposPersonasTab } from './components/UsersPage/GruposPersonasTab';
 
 const UsersPage = () => {
     const {
@@ -23,6 +24,9 @@ const UsersPage = () => {
         setSoloConHoras,
         filtroDocente,
         setFiltroDocente,
+        filtroElegible,
+        setFiltroElegible,
+        handleToggleElegible,
         departamento,
         setDepartamento,
         availableDepartments,
@@ -69,6 +73,8 @@ const UsersPage = () => {
                     setSoloConHoras={setSoloConHoras}
                     filtroDocente={filtroDocente}
                     setFiltroDocente={setFiltroDocente}
+                    filtroElegible={filtroElegible}
+                    setFiltroElegible={setFiltroElegible}
                     departamento={departamento}
                     setDepartamento={setDepartamento}
                     availableDepartments={availableDepartments}
@@ -80,6 +86,8 @@ const UsersPage = () => {
 
                 {activeTab === 'CARRERAS' ? (
                     <GobernanzaTopDownView />
+                ) : activeTab === 'GRUPOS' ? (
+                    <GruposPersonasTab />
                 ) : (
                     <>
                         <DraftBanners
@@ -105,6 +113,7 @@ const UsersPage = () => {
                             setLastActiveUserId={setLastActiveUserId}
                             setSelectedUser={setSelectedUser}
                             openedAtRef={openedAtRef}
+                            onToggleElegible={handleToggleElegible}
                         />
                     </>
                 )}

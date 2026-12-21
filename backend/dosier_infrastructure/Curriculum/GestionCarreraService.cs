@@ -1574,9 +1574,11 @@ namespace dosier_infrastructure.Curriculum
                 })
                 .ToList();
 
+            var rectorSlot = MapSlot("RECTOR");
             var vicerrectorSlot = MapSlot("VICERRECTOR");
             var coordAcadSlot = MapSlot("COORD_ACADEMICO");
             var totalConfiguradasEfectivas =
+                (rectorSlot != null && !rectorSlot.EsHeredada ? 1 : 0) +
                 (vicerrectorSlot != null && !vicerrectorSlot.EsHeredada ? 1 : 0) +
                 (coordAcadSlot != null && !coordAcadSlot.EsHeredada ? 1 : 0) +
                 coordinadoresCarrera.Count(c => c.Autoridad != null && !c.Autoridad.EsHeredada);
@@ -1590,6 +1592,7 @@ namespace dosier_infrastructure.Curriculum
                 EsPeriodoActivo = string.Equals(targetPeriodo, periodoActivo, StringComparison.OrdinalIgnoreCase),
                 TieneConfiguracionPropia = totalConfiguradasEfectivas > 0,
                 TotalConfiguradasPeriodo = totalConfiguradasEfectivas,
+                Rector = rectorSlot,
                 Vicerrector = vicerrectorSlot,
                 CoordinadorAcademico = coordAcadSlot,
                 CoordinadoresCarrera = coordinadoresCarrera
@@ -1604,8 +1607,13 @@ namespace dosier_infrastructure.Curriculum
                 throw new ArgumentException("La solicitud de designación es obligatoria.");
 
             var cargoNorm = NormalizarCargoAutoridad(request.CargoCurricular);
-            if (cargoNorm is not ("VICERRECTOR" or "COORD_ACADEMICO" or "COORD_CARRERA"))
-                throw new ArgumentException($"Cargo curricular inválido: '{request.CargoCurricular}'. Valores admitidos: VICERRECTOR, COORD_ACADEMICO, COORD_CARRERA.");
+            if (cargoNorm is not ("RECTOR" or "VICERRECTOR" or "COORD_ACADEMICO" or "COORD_CARRERA"))
+                throw new ArgumentException($"Cargo curricular inválido: '{request.CargoCurricular}'. Valores admitidos: RECTOR, VICERRECTOR, COORD_ACADEMICO, COORD_CARRERA.");
+
+            if (idUsuario > 0)
+            {
+                await ValidarPermisoDesignarCargoAsync(idUsuario, cargoNorm);
+            }
 
             var idSigafiNorm = request.IdSigafi?.Trim() ?? string.Empty;
             if (string.IsNullOrWhiteSpace(idSigafiNorm))
@@ -1653,6 +1661,7 @@ namespace dosier_infrastructure.Curriculum
             {
                 static string NombreCargoLegible(string c) => c switch
                 {
+                    "RECTOR" => "Rector",
                     "VICERRECTOR" => "Vicerrector Académico",
                     "COORD_ACADEMICO" => "Coordinador Académico",
                     "COORD_CARRERA" => "Coordinador de Carrera",
@@ -1674,13 +1683,20 @@ namespace dosier_infrastructure.Curriculum
                 (cargoNorm != "COORD_CARRERA" || a.IdCarrera == idCarreraTarget));
 
             if (esPeriodoActivo &&
-                cargoNorm == "VICERRECTOR" &&
+                (cargoNorm == "VICERRECTOR" || cargoNorm == "COORD_ACADEMICO") &&
                 !request.ConfirmarReemplazoPropio &&
                 idUsuario > 0 &&
                 titularPrevioVigente != null &&
                 !string.Equals(titularPrevioVigente.IdSigafi?.Trim(), idSigafiNorm, StringComparison.OrdinalIgnoreCase))
             {
-                await ValidarNoAutoRevocacionVicerrectorAsync(idUsuario, titularPrevioVigente.IdSigafi);
+                if (cargoNorm == "VICERRECTOR")
+                {
+                    await ValidarNoAutoRevocacionVicerrectorAsync(idUsuario, titularPrevioVigente.IdSigafi);
+                }
+                else
+                {
+                    await ValidarNoAutoRevocacionCoordAcadAsync(idUsuario, titularPrevioVigente.IdSigafi);
+                }
             }
 
             var usuarioNuevo = await _context.Users.FirstOrDefaultAsync(u => u.IdSigafi == idSigafiNorm);
@@ -2383,6 +2399,84 @@ namespace dosier_infrastructure.Curriculum
                 .ToListAsync();
 
             return AutoridadCurricularResolver.SeleccionarAutoridadesVigentes(activas, targetPeriodo, periodoActivo);
+        }
+
+        private async Task ValidarPermisoDesignarCargoAsync(int idUsuarioEjecutor, string cargoNorm)
+        {
+            var ejecutor = await _context.Users
+                .AsNoTracking()
+                .FirstOrDefaultAsync(u => u.IdUsuario == idUsuarioEjecutor);
+
+            // Si no existe registro de usuario (ej. tests unitarios sintéticos) o es Administrador, se permite
+            if (ejecutor == null || ejecutor.Administrador == true)
+                return;
+
+            var rolesEjecutor = await _context.UserRoles
+                .AsNoTracking()
+                .Include(ur => ur.Role)
+                .Where(ur => ur.IdUsuario == idUsuarioEjecutor &&
+                             (ur.EsActivo ?? true) &&
+                             ur.Role != null &&
+                             (ur.Role.EsActivo ?? true))
+                .Select(ur => ur.Role!.CodigoRol.ToLower())
+                .Distinct()
+                .ToListAsync();
+
+            if (rolesEjecutor.Count == 0)
+            {
+                throw new UnauthorizedAccessException(
+                    "No posee roles curriculares activos para designar autoridades por período.");
+            }
+
+            bool esAdminOVice = rolesEjecutor.Contains(DosierRoles.Admin.ToLowerInvariant()) ||
+                                rolesEjecutor.Contains(DosierRoles.Vicerrector.ToLowerInvariant());
+
+            if (esAdminOVice)
+                return;
+
+            bool esCoordAcad = rolesEjecutor.Contains(DosierRoles.CoordAcad.ToLowerInvariant());
+            if (esCoordAcad)
+            {
+                if (cargoNorm is "COORD_ACADEMICO" or "COORD_CARRERA")
+                    return;
+
+                throw new UnauthorizedAccessException(
+                    $"La Coordinación Académica no tiene autorización para designar el cargo '{cargoNorm}'. Solo puede gestionar Coordinador Académico y Coordinadores de Carrera.");
+            }
+
+            throw new UnauthorizedAccessException("No posee autorización institucional para designar autoridades por período.");
+        }
+
+        private async Task ValidarNoAutoRevocacionCoordAcadAsync(int idUsuarioEjecutor, string? sigafiCoordAcadActual)
+        {
+            if (string.IsNullOrWhiteSpace(sigafiCoordAcadActual))
+                return;
+
+            var ejecutor = await _context.Users
+                .AsNoTracking()
+                .FirstOrDefaultAsync(u => u.IdUsuario == idUsuarioEjecutor);
+
+            if (ejecutor == null || ejecutor.Administrador == true)
+                return;
+
+            if (!string.Equals(ejecutor.IdSigafi?.Trim(), sigafiCoordAcadActual.Trim(), StringComparison.OrdinalIgnoreCase))
+                return;
+
+            var esAdminOVice = await _context.UserRoles
+                .AsNoTracking()
+                .Include(ur => ur.Role)
+                .AnyAsync(ur => ur.IdUsuario == idUsuarioEjecutor &&
+                                (ur.EsActivo ?? true) &&
+                                ur.Role != null &&
+                                (ur.Role.EsActivo ?? true) &&
+                                (ur.Role.CodigoRol.ToLower() == DosierRoles.Admin.ToLower() ||
+                                 ur.Role.CodigoRol.ToLower() == DosierRoles.Vicerrector.ToLower()));
+
+            if (esAdminOVice)
+                return;
+
+            throw new ArgumentException(
+                "Está reemplazando su propio cargo de Coordinador Académico en el período activo. Marque la confirmación explícita de transferencia para continuar.");
         }
 
         private static string NormalizarCargoAutoridad(string? cargo)

@@ -48,16 +48,39 @@ namespace dosier_api.Controllers
             return Ok(careers);
         }
 
+        private const string RolesGestionPeriodos = "dosier_admin,DOSIER_ADMIN,dosier_vicerrector,DOSIER_VICERRECTOR";
+
         // --- CRUD Periodos Académicos ---
         [HttpGet("periodos")]
-        public async Task<IActionResult> GetPeriodos()
+        public async Task<IActionResult> GetPeriodos([FromQuery] bool todos = false)
         {
-            var data = await _catalogsService.GetPeriodosAsync();
+            var data = await _catalogsService.GetPeriodosAsync(incluirTodos: todos);
             return Ok(data);
         }
 
+        [HttpGet("periodos/config")]
+        [Authorize(Roles = RolesGestionPeriodos)]
+        public async Task<IActionResult> GetPeriodosConfig()
+        {
+            var config = await _catalogsService.GetPeriodosVisibilidadConfigAsync();
+            return Ok(config);
+        }
+
+        [HttpPut("periodos/config")]
+        [Authorize(Roles = RolesGestionPeriodos)]
+        public async Task<IActionResult> UpdatePeriodosConfig([FromBody] PeriodosVisibilidadConfigDto model)
+        {
+            var userIdStr = User.FindFirst("id_usuario")?.Value
+                ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                ?? User.FindFirst("sub")?.Value;
+            int? idActor = int.TryParse(userIdStr, out int parsed) ? parsed : null;
+
+            var result = await _catalogsService.UpdatePeriodosVisibilidadConfigAsync(model, idActor);
+            return Ok(result);
+        }
+
         [HttpPost("periodos")]
-        [Authorize(Roles = "dosier_admin,DOSIER_ADMIN")]
+        [Authorize(Roles = RolesGestionPeriodos)]
         public async Task<IActionResult> CreatePeriodo([FromBody] PeriodoMutationDto model)
         {
             var result = await _catalogsService.CreatePeriodoAsync(model);
@@ -65,7 +88,7 @@ namespace dosier_api.Controllers
         }
 
         [HttpPut("periodos/{id}")]
-        [Authorize(Roles = "dosier_admin,DOSIER_ADMIN")]
+        [Authorize(Roles = RolesGestionPeriodos)]
         public async Task<IActionResult> UpdatePeriodo(string id, [FromBody] PeriodoMutationDto model)
         {
             var result = await _catalogsService.UpdatePeriodoAsync(id, model);
@@ -74,7 +97,7 @@ namespace dosier_api.Controllers
         }
 
         [HttpDelete("periodos/{id}")]
-        [Authorize(Roles = "dosier_admin,DOSIER_ADMIN")]
+        [Authorize(Roles = RolesGestionPeriodos)]
         public async Task<IActionResult> TogglePeriodo(string id)
         {
             var result = await _catalogsService.TogglePeriodoAsync(id);

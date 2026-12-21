@@ -33,6 +33,11 @@ export interface EmailTemplateDto {
     uuid: string;
     codigo: string;
     nombre: string;
+    categoria?: string | null;
+    id_carrera?: number | null;
+    idCarrera?: number | null;
+    nombre_carrera?: string | null;
+    nombreCarrera?: string | null;
     descripcion?: string;
     asunto: string;
     cuerpo_html?: string;
@@ -49,16 +54,59 @@ export interface SaveEmailTemplateDto {
     uuid?: string;
     codigo: string;
     nombre: string;
+    categoria?: string | null;
+    id_carrera?: number | null;
     descripcion?: string;
     asunto: string;
     cuerpo_html: string;
     activo: boolean;
 }
 
+export interface EmailGrupoMiembroDto {
+    id_usuario?: number;
+    idUsuario?: number;
+    nombre_completo?: string;
+    nombreCompleto?: string;
+    email?: string;
+    elegible?: boolean;
+}
+
+export interface EmailGrupoDto {
+    id_grupo?: number;
+    idGrupo?: number;
+    uuid?: string;
+    nombre: string;
+    descripcion?: string | null;
+    id_carrera?: number | null;
+    idCarrera?: number | null;
+    nombre_carrera?: string | null;
+    nombreCarrera?: string | null;
+    solo_elegibles?: boolean;
+    soloElegibles?: boolean;
+    activo?: boolean;
+    total_miembros?: number;
+    totalMiembros?: number;
+    miembros_user_ids?: number[];
+    miembrosUserIds?: number[];
+    miembros?: EmailGrupoMiembroDto[];
+    fecha_creado?: string;
+}
+
+export interface SaveEmailGrupoDto {
+    nombre: string;
+    descripcion?: string | null;
+    id_carrera?: number | null;
+    solo_elegibles?: boolean;
+    activo?: boolean;
+    miembros_user_ids: number[];
+}
+
 export interface SendEmailPayloadDto {
     template_codigo?: string;
     destinatarios_emails: string[];
     destinatarios_user_ids: number[];
+    group_ids?: number[];
+    solo_elegibles?: boolean;
     target_role: string | null;
     target_carrera_id: number | null;
     target_carrera_ids?: number[];
@@ -142,6 +190,10 @@ export interface EmailEngineScopeDto {
 }
 
 export interface EmailAudiencePreviewPayloadDto {
+    destinatarios_emails?: string[];
+    destinatarios_user_ids?: number[];
+    group_ids?: number[];
+    solo_elegibles?: boolean;
     target_role: string | null;
     target_carrera_id?: number | null;
     target_carrera_ids: number[];
@@ -164,6 +216,7 @@ export interface EmailRecipientOptionDto {
     email: string;
     tipo?: string;
     carrera?: string;
+    elegible?: boolean;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -174,8 +227,22 @@ export const emailService = {
     getEmailHistory: (limit = 100): Promise<EmailHistoryItemDto[]> =>
         api.get<EmailHistoryItemDto[]>(`/Admin/email-engine/history?limit=${limit}`).then(r => r.data || []),
 
-    getTemplates: (): Promise<EmailTemplateDto[]> =>
-        api.get<EmailTemplateDto[]>('/Admin/email-engine/templates').then(r => r.data || []),
+    getTemplates: (params?: { categoria?: string; idCarrera?: number }): Promise<EmailTemplateDto[]> =>
+        api.get<EmailTemplateDto[]>('/Admin/email-engine/templates', { params }).then(r => r.data || []),
+
+    getGroups: (idCarrera?: number): Promise<EmailGrupoDto[]> =>
+        api.get<EmailGrupoDto[]>('/Admin/email-engine/groups', {
+            params: idCarrera ? { idCarrera } : undefined
+        }).then(r => r.data || []),
+
+    createGroup: (payload: SaveEmailGrupoDto): Promise<EmailGrupoDto> =>
+        api.post<EmailGrupoDto>('/Admin/email-engine/groups', payload).then(r => r.data),
+
+    updateGroup: (id: number, payload: SaveEmailGrupoDto): Promise<EmailGrupoDto> =>
+        api.put<EmailGrupoDto>(`/Admin/email-engine/groups/${id}`, payload).then(r => r.data),
+
+    deleteGroup: (id: number): Promise<void> =>
+        api.delete(`/Admin/email-engine/groups/${id}`).then(() => undefined),
 
     createTemplate: (payload: SaveEmailTemplateDto): Promise<EmailTemplateDto> =>
         api.post<EmailTemplateDto>('/Admin/email-engine/templates', payload).then(r => r.data),
@@ -210,6 +277,7 @@ export const emailService = {
         type?: string;
         carreraId?: string | number;
         limit?: number;
+        soloElegibles?: boolean;
     }): Promise<EmailRecipientOptionDto[]> =>
         api.get<EmailRecipientOptionDto[]>('/Admin/email-engine/recipients', { params }).then(r => r.data || []),
 

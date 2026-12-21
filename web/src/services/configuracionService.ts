@@ -1,5 +1,5 @@
 import api from '../api/axios_config';
-import { invalidatePeriodosCache, MAX_PERIODOS_VISIBLES } from './periodosService';
+import { invalidatePeriodosCache } from './periodosService';
 
 // ─────────────────────────────────────────────────────────────
 //  Tipos y Contratos DTO
@@ -12,7 +12,14 @@ export interface PeriodoAcademicoDto {
     fechaFinal?: string;
     activo?: boolean;
     cerrado?: boolean;
+    habilitadoEnSelectores?: boolean;
     [key: string]: any;
+}
+
+export interface PeriodosVisibilidadConfigDto {
+    maxPeriodosVisibles: number;
+    mostrarFuturos: boolean;
+    periodosDeshabilitados: string[];
 }
 
 export interface SavePeriodoDto {
@@ -64,10 +71,45 @@ export interface SaveEventoNormativoDto {
 
 export const configuracionService = {
     /**
-     * Obtiene el catálogo oficial de períodos académicos.
+     * Obtiene el catálogo completo de períodos académicos institucionales para gestión.
      */
     getPeriodos: (): Promise<PeriodoAcademicoDto[]> =>
-        api.get<PeriodoAcademicoDto[]>('/catalogs/periodos').then(r => (r.data || []).slice(0, MAX_PERIODOS_VISIBLES)),
+        api.get<PeriodoAcademicoDto[]>('/catalogs/periodos?todos=true').then(r => r.data || []),
+
+    /**
+     * Obtiene la configuración persistida de visibilidad de períodos académicos.
+     */
+    getPeriodosVisibilidadConfig: (): Promise<PeriodosVisibilidadConfigDto> =>
+        api.get('/catalogs/periodos/config').then(r => {
+            const d = r.data || {};
+            return {
+                maxPeriodosVisibles: Number(d.max_periodos_visibles ?? d.maxPeriodosVisibles ?? 3),
+                mostrarFuturos: Boolean(d.mostrar_futuros ?? d.mostrarFuturos ?? false),
+                periodosDeshabilitados: Array.isArray(d.periodos_deshabilitados ?? d.periodosDeshabilitados)
+                    ? (d.periodos_deshabilitados ?? d.periodosDeshabilitados).map(String)
+                    : []
+            };
+        }),
+
+    /**
+     * Actualiza la configuración de visibilidad de períodos académicos en doc_config_general.
+     */
+    updatePeriodosVisibilidadConfig: (payload: PeriodosVisibilidadConfigDto): Promise<PeriodosVisibilidadConfigDto> =>
+        api.put('/catalogs/periodos/config', {
+            max_periodos_visibles: payload.maxPeriodosVisibles,
+            mostrar_futuros: payload.mostrarFuturos,
+            periodos_deshabilitados: payload.periodosDeshabilitados
+        }).then(r => {
+            invalidatePeriodosCache();
+            const d = r.data || {};
+            return {
+                maxPeriodosVisibles: Number(d.max_periodos_visibles ?? d.maxPeriodosVisibles ?? payload.maxPeriodosVisibles),
+                mostrarFuturos: Boolean(d.mostrar_futuros ?? d.mostrarFuturos ?? payload.mostrarFuturos),
+                periodosDeshabilitados: Array.isArray(d.periodos_deshabilitados ?? d.periodosDeshabilitados)
+                    ? (d.periodos_deshabilitados ?? d.periodosDeshabilitados).map(String)
+                    : payload.periodosDeshabilitados
+            };
+        }),
 
     /**
      * Registra un nuevo período académico en el sistema.
