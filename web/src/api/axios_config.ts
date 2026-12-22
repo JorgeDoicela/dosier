@@ -59,15 +59,18 @@ function addCamelCaseKeys(obj: any): any {
  */
 /**
  * Resuelve la URL base de la API de forma automática:
- * - En IIS (/dosier): conecta directamente con '/apiDosier/api'.
+ * - En IIS (/appDosier o /dosier): conecta directamente con '/apiDosier/api'.
  * - En Desarrollo local (localhost): conecta con '/api' (a través del proxy de Vite).
  */
 export function getApiBaseUrl(): string {
     if (import.meta.env.VITE_API_BASE_URL) {
         return import.meta.env.VITE_API_BASE_URL;
     }
-    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/dosier')) {
-        return '/apiDosier/api';
+    if (typeof window !== 'undefined') {
+        const path = window.location.pathname.toLowerCase();
+        if (path.startsWith('/appdosier') || path.startsWith('/dosier')) {
+            return '/apiDosier/api';
+        }
     }
     return '/api';
 }
