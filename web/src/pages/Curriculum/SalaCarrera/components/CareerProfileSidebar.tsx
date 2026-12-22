@@ -1,6 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { getPerfilEgreso, type PerfilEgresoDto } from '../../../../services/normativaService';
+import { carreraCurricularService, type RdaOficialPeaItem } from '../../../../services/carreraCurricularService';
 import type { SalaAsignaturaItemDto } from '../../../../services/salaCarreraService';
+
+interface PerfilEgresoView {
+    descripcionGeneral: string;
+    resultados: RdaOficialPeaItem[];
+}
 
 interface CareerProfileSidebarProps {
     carreraNombre: string;
@@ -17,7 +22,7 @@ export const CareerProfileSidebar: React.FC<CareerProfileSidebarProps> = ({
     asignaturaSeleccionada,
     hideHeader = false
 }) => {
-    const [perfil, setPerfil] = useState<PerfilEgresoDto | null>(null);
+    const [perfil, setPerfil] = useState<PerfilEgresoView | null>(null);
     const [isLoading, setIsLoading] = useState(false);
 
     useEffect(() => {
@@ -26,10 +31,12 @@ export const CareerProfileSidebar: React.FC<CareerProfileSidebarProps> = ({
             if (!idCarrera) return;
             setIsLoading(true);
             try {
-                const mallaId = idMalla || 1;
-                const data = await getPerfilEgreso(idCarrera, mallaId);
+                const data = await carreraCurricularService.getRdasOficialesParaPea(idCarrera, idMalla);
                 if (mounted && data) {
-                    setPerfil(data);
+                    setPerfil({
+                        descripcionGeneral: data.descripcion_perfil_egreso || '',
+                        resultados: data.resultados || [],
+                    });
                 }
             } catch (err) {
                 console.error('Error al cargar perfil de egreso:', err);
@@ -105,7 +112,7 @@ export const CareerProfileSidebar: React.FC<CareerProfileSidebarProps> = ({
 
                             <div className="divide-y divide-slate-100 dark:divide-zinc-800/80">
                                 {perfil.resultados.map((rda) => (
-                                    <div key={rda.idResultadoPerfil || rda.codigo} className="py-2.5 first:pt-1 last:pb-0">
+                                    <div key={rda.id_resultado_perfil || rda.codigo} className="py-2.5 first:pt-1 last:pb-0">
                                         <div className="font-mono text-[11px] font-bold text-slate-900 dark:text-white mb-0.5">
                                             {rda.codigo}
                                         </div>

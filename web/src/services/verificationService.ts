@@ -45,8 +45,10 @@ export interface DocenteSearchItemDto {
     nombre_completo: string;
     email?: string;
     titulo?: string;
+    rol_principal?: string;
     total_asignaturas: number;
     total_documentos: number;
+    total_firmas?: number;
     carreras: string[];
 }
 
@@ -64,7 +66,9 @@ export interface DocenteAsignaturaResumenDto {
 export interface DocenteDocumentoResumenDto {
     tipo_origen: 'PEA' | 'INSTANCIA' | string;
     documento_uuid: string;
+    entity_uuid?: string;
     titulo: string;
+    asignatura?: string;
     codigo_plantilla: string;
     estado: string;
     carrera?: string;

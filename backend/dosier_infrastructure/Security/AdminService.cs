@@ -52,7 +52,8 @@ public class AdminService : IAdminService
         bool soloConInvestigacion = false,
         string estadoEstudiante = "ACTIVO",
         string origenEstudiante = "INSTITUTO",
-        string? departamento = null)
+        string? departamento = null,
+        bool? soloElegibles = null)
     {
         searchTerm = searchTerm?.ToLower() ?? "";
         if (page < 1) page = 1;
@@ -134,6 +135,20 @@ public class AdminService : IAdminService
                 }
             }
 
+            if (soloElegibles.HasValue)
+            {
+                if (soloElegibles.Value)
+                {
+                    query = query.Where(p => !_context.DocUsuariosMetadata.Any(m =>
+                        !m.Elegible && _context.Users.Any(u => u.IdUsuario == m.IdUsuario && u.IdSigafi == p.IdProfesor)));
+                }
+                else
+                {
+                    query = query.Where(p => _context.DocUsuariosMetadata.Any(m =>
+                        !m.Elegible && _context.Users.Any(u => u.IdUsuario == m.IdUsuario && u.IdSigafi == p.IdProfesor)));
+                }
+            }
+
             result.TotalCount = await query.CountAsync();
 
             var admins = await query
@@ -181,7 +196,7 @@ public class AdminService : IAdminService
 
             var metadatas = await _context.DocUsuariosMetadata.AsNoTracking()
                 .Where(m => userIds.Contains(m.IdUsuario))
-                .Select(m => new { m.IdUsuario, m.Uuid, m.AceptoTerminosFirma })
+                .Select(m => new { m.IdUsuario, m.Uuid, m.AceptoTerminosFirma, m.Elegible })
                 .ToListAsync();
 
             result.Items = admins.Select(p => {
@@ -209,6 +224,7 @@ public class AdminService : IAdminService
                     Roles = roleInfo.Select(ur => ur.RoleNombre).ToList(),
                     RoleCodes = roleInfo.Select(ur => ur.RoleCodigo).ToList(),
                     FirmaHabilitada = userMeta?.AceptoTerminosFirma ?? false,
+                    Elegible = userMeta?.Elegible ?? true,
                     Departamento = contract?.Departamento ?? "Sin departamento asignado",
                     CargoInstituto = contract?.CargoInstituto ?? "Personal Institucional",
                     TipoContrato = contract?.TipoContrato ?? "Sin contrato registrado",
@@ -268,6 +284,20 @@ public class AdminService : IAdminService
                         (p.EmailInstitucional != null && p.EmailInstitucional.ToLower().Contains(term)) ||
                         (p.Email != null && p.Email.ToLower().Contains(term))
                     );
+                }
+            }
+
+            if (soloElegibles.HasValue)
+            {
+                if (soloElegibles.Value)
+                {
+                    query = query.Where(p => !_context.DocUsuariosMetadata.Any(m =>
+                        !m.Elegible && _context.Users.Any(u => u.IdUsuario == m.IdUsuario && u.IdSigafi == p.IdProfesor)));
+                }
+                else
+                {
+                    query = query.Where(p => _context.DocUsuariosMetadata.Any(m =>
+                        !m.Elegible && _context.Users.Any(u => u.IdUsuario == m.IdUsuario && u.IdSigafi == p.IdProfesor)));
                 }
             }
 
@@ -341,7 +371,7 @@ public class AdminService : IAdminService
 
             var metadatas = await _context.DocUsuariosMetadata.AsNoTracking()
                 .Where(m => userIds.Contains(m.IdUsuario))
-                .Select(m => new { m.IdUsuario, m.Uuid, m.AceptoTerminosFirma })
+                .Select(m => new { m.IdUsuario, m.Uuid, m.AceptoTerminosFirma, m.Elegible })
                 .ToListAsync();
 
             result.Items = professors.Select(p => {
@@ -391,6 +421,7 @@ public class AdminService : IAdminService
                     Roles = roleNames,
                     RoleCodes = roleCodes,
                     FirmaHabilitada = userMeta?.AceptoTerminosFirma ?? false,
+                    Elegible = userMeta?.Elegible ?? true,
                     Carrera = carreraNom,
                     Nivel = "N/A",
                     HorasDocente = horasDocenciaTotal > 0 ? horasDocenciaTotal : (horasClase > 0 ? horasClase : (numMaterias > 0 ? (decimal?)numMaterias : null)),
@@ -445,7 +476,8 @@ public class AdminService : IAdminService
 
         return new UserMetadataDto {
             Nombre = meta.User?.Nombre,
-            Email = meta.User?.EmailInstitucional
+            Email = meta.User?.EmailInstitucional,
+            Elegible = meta.Elegible
         };
     }
 
@@ -455,6 +487,11 @@ public class AdminService : IAdminService
             .FirstOrDefaultAsync(m => m.Uuid.ToString() == userUuid);
 
         if (meta == null) return false;
+
+        if (dto.Elegible.HasValue)
+        {
+            meta.Elegible = dto.Elegible.Value;
+        }
 
         var beforeState = new
         {
@@ -511,6 +548,33 @@ public class AdminService : IAdminService
             afterJson
         );
 
+        return true;
+    }
+
+    public async Task<bool> UpdateUserElegibleAsync(int idUsuario, bool elegible)
+    {
+        var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.IdUsuario == idUsuario);
+        if (user == null) return false;
+
+        var meta = await _context.DocUsuariosMetadata.FirstOrDefaultAsync(m => m.IdUsuario == idUsuario);
+        if (meta == null)
+        {
+            meta = new DocUsuarioMetadata
+            {
+                Uuid = Guid.NewGuid(),
+                IdUsuario = idUsuario,
+                Elegible = elegible,
+                FechaRegistro = DateTime.UtcNow,
+                Version = 1
+            };
+            _context.DocUsuariosMetadata.Add(meta);
+        }
+        else
+        {
+            meta.Elegible = elegible;
+        }
+
+        await _context.SaveChangesAsync();
         return true;
     }
 

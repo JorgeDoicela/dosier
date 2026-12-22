@@ -60,27 +60,26 @@ namespace dosier_infrastructure.Curriculum
         private IAutoridadCurricularResolver? GetAutoridadResolver() =>
             _autoridadResolver ?? _serviceProvider?.GetService<IAutoridadCurricularResolver>();
 
-        private IPeriodoInstitucionalResolver? GetPeriodoResolver() =>
-            _periodoResolver ?? _serviceProvider?.GetService<IPeriodoInstitucionalResolver>();
+        private IPeriodoInstitucionalResolver GetPeriodoResolver() =>
+            _periodoResolver
+            ?? _serviceProvider?.GetService<IPeriodoInstitucionalResolver>()
+            ?? new dosier_infrastructure.Academico.PeriodoInstitucionalResolver(
+                _context,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<dosier_infrastructure.Academico.PeriodoInstitucionalResolver>.Instance);
 
         private ICatalogoAcademicoResolver GetCatalogoResolver() =>
             _serviceProvider?.GetService<ICatalogoAcademicoResolver>()
             ?? new dosier_infrastructure.Academico.CatalogoAcademicoResolver(_context);
 
-        private async Task<string> ResolverIdPeriodoActivoAsync(System.Threading.CancellationToken cancellationToken = default)
+        private Task<string> ResolverIdPeriodoActivoAsync(System.Threading.CancellationToken cancellationToken = default) =>
+            GetPeriodoResolver().GetIdPeriodoActivoAsync(cancellationToken);
+
+        private async Task<bool> EsPeriodoHistoricoAsync(string? idPeriodo, System.Threading.CancellationToken cancellationToken = default)
         {
-            var resolver = GetPeriodoResolver();
-            if (resolver != null)
-                return await resolver.GetIdPeriodoActivoAsync(cancellationToken);
-
-            var periodoActivo = await _context.Periodos.AsNoTracking()
-                .Where(p => p.EsConduccion == 0 || p.EsConduccion == null)
-                .OrderByDescending(p => p.Periodoactivoinstituto == 1)
-                .ThenByDescending(p => p.FechaInicial)
-                .Select(p => p.IdPeriodo)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            return periodoActivo ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(idPeriodo)) return false;
+            var periodoActivo = await ResolverIdPeriodoActivoAsync(cancellationToken);
+            if (string.IsNullOrWhiteSpace(periodoActivo)) return false;
+            return !string.Equals(idPeriodo.Trim(), periodoActivo.Trim(), StringComparison.OrdinalIgnoreCase);
         }
 
         private async Task<List<DocAutoridadCurricular>> ResolverAutoridadesPeaAsync(
@@ -121,6 +120,101 @@ namespace dosier_infrastructure.Curriculum
                 .ToList();
         }
 
+        private static void ValidarConsistenciaUnidadesPea(DocPea pea)
+        {
+            if (string.IsNullOrWhiteSpace(pea.ContenidoEstructuradoJson))
+                return;
+
+            var contenido = pea.ObtenerContenidoEstructurado();
+            if (contenido.Unidades == null || contenido.Unidades.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    "Inconsistencia CACES: El PEA debe registrar al menos una unidad temática con título y contenidos antes de avanzar o firmar.");
+            }
+
+            decimal sumCd = 0m, sumApe = 0m, sumTa = 0m;
+            for (int i = 0; i < contenido.Unidades.Count; i++)
+            {
+                var u = contenido.Unidades[i];
+                int num = i + 1;
+                if (string.IsNullOrWhiteSpace(u.NombreUnidad))
+                {
+                    throw new InvalidOperationException(
+                        $"Inconsistencia CACES: La Unidad {num} no tiene título definido.");
+                }
+
+                bool tieneContenidos = u.Temas != null && u.Temas.Any(t =>
+                    !string.IsNullOrWhiteSpace(t.DescripcionSubtemas) ||
+                    (!string.IsNullOrWhiteSpace(t.TituloTema) &&
+                     !string.Equals(t.TituloTema.Trim(), "Contenidos y Subtemas de Aprendizaje", StringComparison.OrdinalIgnoreCase)));
+
+                if (!tieneContenidos)
+                {
+                    throw new InvalidOperationException(
+                        $"Inconsistencia CACES: La Unidad {num} ({u.NombreUnidad}) debe incluir temas o contenidos temáticos.");
+                }
+
+                if (u.HorasDocencia < 0m || u.HorasPracticoExp < 0m || u.HorasAutonomo < 0m)
+                {
+                    throw new InvalidOperationException(
+                        $"Inconsistencia CACES: La Unidad {num} ({u.NombreUnidad}) contiene horas negativas.");
+                }
+
+                sumCd += u.HorasDocencia;
+                sumApe += u.HorasPracticoExp;
+                sumTa += u.HorasAutonomo;
+            }
+
+            if (Math.Abs(sumCd - pea.HorasContactoDocente) > 0.05m)
+            {
+                throw new InvalidOperationException(
+                    $"Inconsistencia CACES en Unidades (CD): La suma de Contacto Docente en las unidades ({sumCd}h) no coincide con la Sección 1 ({pea.HorasContactoDocente}h).");
+            }
+            if (Math.Abs(sumApe - pea.HorasPracticoExperimental) > 0.05m)
+            {
+                throw new InvalidOperationException(
+                    $"Inconsistencia CACES en Unidades (APE): La suma de Práctico-Experimental en las unidades ({sumApe}h) no coincide con la Sección 1 ({pea.HorasPracticoExperimental}h).");
+            }
+            if (Math.Abs(sumTa - pea.HorasAutonomo) > 0.05m)
+            {
+                throw new InvalidOperationException(
+                    $"Inconsistencia CACES en Unidades (TA): La suma de Aprendizaje Autónomo en las unidades ({sumTa}h) no coincide con la Sección 1 ({pea.HorasAutonomo}h).");
+            }
+        }
+
+        private async Task ValidarPertenenciaCarreraCoordinadorAsync(
+            User? user,
+            IReadOnlyCollection<string> userRoles,
+            DocPea pea,
+            string accionDescripcion,
+            bool forzarValidacionComoCoordinador = false)
+        {
+            if (userRoles.Contains("dosier_admin"))
+                return;
+
+            if (!forzarValidacionComoCoordinador &&
+                (userRoles.Contains("dosier_vicerrector") || userRoles.Contains("dosier_coord_acad")))
+            {
+                return;
+            }
+
+            if (!forzarValidacionComoCoordinador && !userRoles.Contains("dosier_coord_carrera"))
+                return;
+
+            if (user == null || string.IsNullOrWhiteSpace(user.IdSigafi))
+            {
+                throw new UnauthorizedAccessException(
+                    $"No posee una identificación institucional vinculada para {accionDescripcion} en esta carrera.");
+            }
+
+            var carrerasCoordinadas = await ResolverCarrerasCoordinadasAsync(user.IdSigafi, pea.IdPeriodo);
+            if (!carrerasCoordinadas.Contains(pea.IdCarrera))
+            {
+                throw new UnauthorizedAccessException(
+                    $"No posee autorización para {accionDescripcion}: el PEA pertenece a una carrera fuera de su coordinación asignada.");
+            }
+        }
+
         private dosier_application.Common.Notifications.INotificationService? GetNotificationService()
         {
             return _notificationService ?? _serviceProvider?.GetService<dosier_application.Common.Notifications.INotificationService>();
@@ -146,6 +240,12 @@ namespace dosier_infrastructure.Curriculum
                     await _context.SaveChangesAsync();
                 }
                 return await MapToDtoAsync(existing);
+            }
+
+            if (await EsPeriodoHistoricoAsync(academicContext.IdPeriodo))
+            {
+                throw new InvalidOperationException(
+                    $"No se puede crear un nuevo PEA en el período académico anterior '{academicContext.IdPeriodo}' (solo lectura).");
             }
 
             // Asegurar que exista el Expediente Curricular Institucional
@@ -292,6 +392,23 @@ namespace dosier_infrastructure.Curriculum
                 }
             }
 
+            // Consulta histórica en modo solo lectura: docentes que dictan la misma asignatura en el período activo
+            // pueden consultar PEAs de períodos anteriores aunque no hayan sido sus autores.
+            if (!string.IsNullOrEmpty(user.IdSigafi) && await EsPeriodoHistoricoAsync(pea.IdPeriodo))
+            {
+                var periodoActivo = await ResolverIdPeriodoActivoAsync();
+                if (!string.IsNullOrWhiteSpace(periodoActivo))
+                {
+                    bool dictaEnPeriodoActivo = await _context.AsignacionesProfesores.AsNoTracking()
+                        .AnyAsync(a => a.IdProfesor == user.IdSigafi
+                            && a.IdPeriodo == periodoActivo
+                            && a.IdAsignatura == pea.IdAsignatura
+                            && a.Activo == 1);
+                    if (dictaEnPeriodoActivo)
+                        return true;
+                }
+            }
+
             return false;
         }
 
@@ -405,6 +522,12 @@ namespace dosier_infrastructure.Curriculum
                 {
                     throw new InvalidOperationException(
                         $"El PEA id {dto.IdPea} se encuentra en estado '{entity.Estado}' y está legalmente cerrado bajo Ley 67. No puede modificarse directamente. Genere una nueva versión o use la función de clonación.");
+                }
+
+                if (await EsPeriodoHistoricoAsync(entity.IdPeriodo))
+                {
+                    throw new InvalidOperationException(
+                        $"El PEA id {dto.IdPea} pertenece a un período académico anterior ({entity.IdPeriodo}) y es de solo lectura para consulta.");
                 }
 
                 entity.Modalidad = dto.Modalidad;
@@ -571,6 +694,12 @@ namespace dosier_infrastructure.Curriculum
 
             if (entity == null) return false;
 
+            if (await EsPeriodoHistoricoAsync(entity.IdPeriodo))
+            {
+                throw new InvalidOperationException(
+                    $"No se puede modificar el estado del PEA porque pertenece a un período académico anterior ({entity.IdPeriodo}) en modo solo lectura.");
+            }
+
             // Blindaje de integridad CACES: No permitir transiciones hacia revisión o aprobación con horas desbalanceadas o en cero
             if (nuevoEstado == "EnRevision" || nuevoEstado == "RevisadoCoord" || nuevoEstado == "RevisadoAcad" || nuevoEstado == "Aprobado")
             {
@@ -584,6 +713,7 @@ namespace dosier_infrastructure.Curriculum
                 {
                     throw new InvalidOperationException($"Inconsistencia CACES: La suma de componentes ({suma}h: {entity.HorasContactoDocente}h Docencia, {entity.HorasPracticoExperimental}h APE, {entity.HorasAutonomo}h Autónomo) no coincide con el total de {total}h de la asignatura. Verifique y cuadre la Sección 1 antes de enviar a revisión.");
                 }
+                ValidarConsistenciaUnidadesPea(entity);
             }
 
             // Resolución del usuario y validación RBAC de máquina de estados
@@ -638,6 +768,8 @@ namespace dosier_infrastructure.Curriculum
                     {
                         throw new UnauthorizedAccessException("Solo el Coordinador de Carrera puede emitir el Aval de Carrera.");
                     }
+                    await ValidarPertenenciaCarreraCoordinadorAsync(
+                        userActuante, userRoles, entity, "emitir el Aval de Carrera", forzarValidacionComoCoordinador: true);
                     if (entity.Estado != "EnRevision" && entity.Estado != "Corregido")
                     {
                         throw new InvalidOperationException($"Transición inválida: Solo se puede emitir Aval de Carrera si el PEA está en estado 'EnRevision' o 'Corregido'. Estado actual: '{entity.Estado}'.");
@@ -668,13 +800,24 @@ namespace dosier_infrastructure.Curriculum
                 else if (nuevoEstado == "Observado")
                 {
                     bool puedeObservar = false;
-                    if ((entity.Estado == "EnRevision" || entity.Estado == "Corregido") && userRoles.Contains("dosier_coord_carrera")) puedeObservar = true;
+                    bool actuaComoCoordCarrera = false;
+                    if ((entity.Estado == "EnRevision" || entity.Estado == "Corregido") && userRoles.Contains("dosier_coord_carrera"))
+                    {
+                        puedeObservar = true;
+                        actuaComoCoordCarrera = true;
+                    }
                     if (entity.Estado == "RevisadoCoord" && userRoles.Contains("dosier_coord_acad")) puedeObservar = true;
                     if (entity.Estado == "RevisadoAcad" && userRoles.Contains("dosier_vicerrector")) puedeObservar = true;
 
                     if (!puedeObservar)
                     {
                         throw new UnauthorizedAccessException($"No posee autorización jerárquica para devolver este PEA en su estado actual ('{entity.Estado}').");
+                    }
+
+                    if (actuaComoCoordCarrera)
+                    {
+                        await ValidarPertenenciaCarreraCoordinadorAsync(
+                            userActuante, userRoles, entity, "devolver con observaciones este PEA", forzarValidacionComoCoordinador: true);
                     }
                 }
             }
@@ -809,6 +952,12 @@ namespace dosier_infrastructure.Curriculum
                 .Include(p => p.Trazabilidades)
                 .FirstOrDefaultAsync(p => p.IdPea == idPea && p.Activo)
                 ?? throw new KeyNotFoundException($"No se encontró el PEA con id {idPea}");
+
+            if (await EsPeriodoHistoricoAsync(pea.IdPeriodo))
+            {
+                throw new InvalidOperationException(
+                    $"No se puede firmar un PEA perteneciente a un período académico anterior ({pea.IdPeriodo}) en modo solo lectura.");
+            }
 
             var user = await _context.Users.FirstOrDefaultAsync(u => u.IdUsuario == idUsuario)
                 ?? throw new UnauthorizedAccessException("Usuario firmante no encontrado en el sistema.");
@@ -951,6 +1100,12 @@ namespace dosier_infrastructure.Curriculum
                 if (!isAdmin && !userRoles.Contains("dosier_coord_carrera"))
                     throw new UnauthorizedAccessException("El usuario no posee el rol de Coordinador de Carrera (dosier_coord_carrera) para emitir el aval curricular.");
 
+                if (!isAdmin)
+                {
+                    await ValidarPertenenciaCarreraCoordinadorAsync(
+                        user, userRoles, pea, "firmar el aval de Coordinación de Carrera", forzarValidacionComoCoordinador: true);
+                }
+
                 if (pea.Estado != "EnRevision")
                     throw new InvalidOperationException($"El coordinador de carrera solo puede revisar PEAs en estado EnRevision. Estado actual: {pea.Estado}");
 
@@ -998,6 +1153,7 @@ namespace dosier_infrastructure.Curriculum
             {
                 throw new InvalidOperationException($"Inconsistencia CACES: La suma de componentes ({sumaComponentesVal}h: {pea.HorasContactoDocente}h Docencia, {pea.HorasPracticoExperimental}h APE, {pea.HorasAutonomo}h Autónomo) no coincide con el total de {totalHorasVal}h de la asignatura. Verifique y cuadre la Sección 1 antes de firmar.");
             }
+            ValidarConsistenciaUnidadesPea(pea);
 
             // 3. Generación Forense del Hash SHA-256 del PEA
             string docHash = CalcularHashSha256(pea);
@@ -1207,6 +1363,14 @@ namespace dosier_infrastructure.Curriculum
             if (user == null)
                 throw new UnauthorizedAccessException("Usuario observador no encontrado.");
 
+            var peaPeriodoCheck = await _context.DocPeas.AsNoTracking()
+                .FirstOrDefaultAsync(p => p.IdPea == idPea && p.Activo);
+            if (peaPeriodoCheck != null && await EsPeriodoHistoricoAsync(peaPeriodoCheck.IdPeriodo))
+            {
+                throw new InvalidOperationException(
+                    $"No se pueden registrar observaciones en un PEA de un período académico anterior ({peaPeriodoCheck.IdPeriodo}) en modo solo lectura.");
+            }
+
             int effectiveUserId = user.IdUsuario;
 
             var userRoles = await _context.UserRoles
@@ -1233,6 +1397,9 @@ namespace dosier_infrastructure.Curriculum
 
             var pea = await _context.DocPeas.FirstOrDefaultAsync(p => p.IdPea == idPea && p.Activo)
                 ?? throw new KeyNotFoundException($"No se encontró el PEA con id {idPea}");
+
+            await ValidarPertenenciaCarreraCoordinadorAsync(
+                user, userRoles, pea, "registrar observaciones en este PEA");
 
             // La adición de una observación durante la revisión técnica NO debe mutar el estado global del PEA.
             // El estado solo cambia a 'Observado' cuando la autoridad emite formalmente el dictamen de devolución al docente.
@@ -1295,6 +1462,14 @@ namespace dosier_infrastructure.Curriculum
             var obs = await _context.DocPeaObservaciones.FirstOrDefaultAsync(o => o.IdObservacion == idObservacion);
             if (obs == null) return false;
 
+            var peaObsPeriodo = await _context.DocPeas.AsNoTracking()
+                .FirstOrDefaultAsync(p => p.IdPea == obs.IdPea && p.Activo);
+            if (peaObsPeriodo != null && await EsPeriodoHistoricoAsync(peaObsPeriodo.IdPeriodo))
+            {
+                throw new InvalidOperationException(
+                    $"No se pueden subsanar observaciones en un PEA de un período académico anterior ({peaObsPeriodo.IdPeriodo}) en modo solo lectura.");
+            }
+
             obs.Estado = "Subsanada";
             obs.RespuestaDocente = respuestaDocente;
             obs.FechaResolucion = DateTime.UtcNow;
@@ -1329,6 +1504,14 @@ namespace dosier_infrastructure.Curriculum
             var obs = await _context.DocPeaObservaciones.FirstOrDefaultAsync(o => o.IdObservacion == idObservacion);
             if (obs == null) return false;
 
+            var peaObsPeriodo = await _context.DocPeas.AsNoTracking()
+                .FirstOrDefaultAsync(p => p.IdPea == obs.IdPea && p.Activo);
+            if (peaObsPeriodo != null && await EsPeriodoHistoricoAsync(peaObsPeriodo.IdPeriodo))
+            {
+                throw new InvalidOperationException(
+                    $"No se pueden subsanar observaciones en un PEA de un período académico anterior ({peaObsPeriodo.IdPeriodo}) en modo solo lectura.");
+            }
+
             var user = await _context.Users.FirstOrDefaultAsync(u => u.IdUsuario == idUsuario.Value);
             var userRoles = await _context.UserRoles
                 .AsNoTracking()
@@ -1344,6 +1527,12 @@ namespace dosier_infrastructure.Curriculum
             if (!isAdmin && !isCoord && obs.IdUsuarioObservador != idUsuario)
             {
                 throw new UnauthorizedAccessException("No posee permisos para eliminar esta observación.");
+            }
+
+            if (peaObsPeriodo != null)
+            {
+                await ValidarPertenenciaCarreraCoordinadorAsync(
+                    user, userRoles, peaObsPeriodo, "eliminar observaciones en este PEA");
             }
 
             int idPea = obs.IdPea;
@@ -1970,10 +2159,8 @@ namespace dosier_infrastructure.Curriculum
             var docente = !string.IsNullOrEmpty(pea.IdDocenteElaborador)
                 ? await _context.Profesores.AsNoTracking().FirstOrDefaultAsync(p => p.IdProfesor == pea.IdDocenteElaborador)
                 : null;
-            var periodo = !string.IsNullOrEmpty(pea.IdPeriodo)
-                ? await _context.Periodos.AsNoTracking().FirstOrDefaultAsync(p => p.IdPeriodo == pea.IdPeriodo)
-                : null;
-            string nombrePeriodo = !string.IsNullOrWhiteSpace(periodo?.Detalle) ? periodo.Detalle : pea.IdPeriodo;
+            string nombrePeriodo = await GetPeriodoResolver().GetNombrePeriodoAsync(pea.IdPeriodo) ?? pea.IdPeriodo;
+            bool esPeriodoHistorico = await EsPeriodoHistoricoAsync(pea.IdPeriodo);
 
             // Cargar autoridades oficiales activas del período del PEA
             var autoridades = await ResolverAutoridadesPeaAsync(pea.IdPeriodo);
@@ -2098,6 +2285,7 @@ namespace dosier_infrastructure.Curriculum
                 CodigoAsignatura = asignatura?.Codigo,
                 IdPeriodo = pea.IdPeriodo,
                 NombrePeriodo = nombrePeriodo,
+                EsPeriodoHistorico = esPeriodoHistorico,
                 IdAsignacion = pea.IdAsignacion,
                 IdMalla = pea.IdMalla,
                 IdDetalleMalla = pea.IdDetalleMalla,
@@ -2330,6 +2518,12 @@ namespace dosier_infrastructure.Curriculum
 
             if (entity == null) return false;
 
+            if (await EsPeriodoHistoricoAsync(entity.IdPeriodo))
+            {
+                throw new InvalidOperationException(
+                    $"No se puede modificar el estado del PEA porque pertenece a un período académico anterior ({entity.IdPeriodo}) en modo solo lectura.");
+            }
+
             // Inmutabilidad bajo Ley 67 si el PEA estÃ¡ cerrado/aprobado
             if (entity.Estado is "Aprobado" or "Publicado")
             {
@@ -2473,6 +2667,18 @@ namespace dosier_infrastructure.Curriculum
                             });
                         }
 
+                        var rdasRelacionados = new List<string>();
+                        if (SafeTryGetProperty(uEl, new[] { "rdas_relacionados", "RdasRelacionados", "rdasRelacionados" }, out var unitRdaProp) &&
+                            unitRdaProp.ValueKind == System.Text.Json.JsonValueKind.Array)
+                        {
+                            foreach (var rEl in unitRdaProp.EnumerateArray())
+                            {
+                                var rVal = SafeParseString(rEl);
+                                if (!string.IsNullOrWhiteSpace(rVal))
+                                    rdasRelacionados.Add(rVal);
+                            }
+                        }
+
                         var nuevaUnidad = new DocPeaUnidad
                         {
                             IdUnidad = uIdx,
@@ -2485,6 +2691,7 @@ namespace dosier_infrastructure.Curriculum
                             HorasPracticoExp = ape,
                             HorasAutonomo = ta,
                             Orden = uIdx,
+                            RdasRelacionados = rdasRelacionados,
                             Temas = temasList
                         };
                         contenido.Unidades.Add(nuevaUnidad);
@@ -3112,6 +3319,7 @@ namespace dosier_infrastructure.Curriculum
                 }
 
                 if (string.IsNullOrWhiteSpace(targetPeriodo)) return;
+                if (await EsPeriodoHistoricoAsync(targetPeriodo, cancellationToken)) return;
 
                 var asigQuery = _context.AsignacionesProfesores.AsNoTracking()
                     .Where(a => a.IdPeriodo == targetPeriodo && a.Activo == 1 && a.ExtraCurricular != 1);
@@ -3177,7 +3385,7 @@ namespace dosier_infrastructure.Curriculum
             }
 
             // 2. Obtener las carreras en las que el docente tiene carga académica en este período
-            // Un docente solo debe poder ver los PEAs de otros docentes que pertenezcan a su(s) misma(s) carrera(s)
+            // (si es docente nuevo consultando un período anterior, usar sus carreras del período activo)
             var misCarreraIds = new List<int>();
             if (!string.IsNullOrEmpty(idSigafi))
             {
@@ -3186,6 +3394,19 @@ namespace dosier_infrastructure.Curriculum
                     .Select(a => a.IdNivel)
                     .Distinct()
                     .ToListAsync(cancellationToken);
+
+                if (!misNivelesDocente.Any() && await EsPeriodoHistoricoAsync(targetPeriodo, cancellationToken))
+                {
+                    var periodoActivo = await ResolverIdPeriodoActivoAsync(cancellationToken);
+                    if (!string.IsNullOrWhiteSpace(periodoActivo))
+                    {
+                        misNivelesDocente = await _context.AsignacionesProfesores.AsNoTracking()
+                            .Where(a => a.IdProfesor == idSigafi && a.IdPeriodo == periodoActivo && a.Activo == 1)
+                            .Select(a => a.IdNivel)
+                            .Distinct()
+                            .ToListAsync(cancellationToken);
+                    }
+                }
 
                 if (misNivelesDocente.Any())
                 {
@@ -3269,7 +3490,39 @@ namespace dosier_infrastructure.Curriculum
                 .GroupBy(p => $"{p.IdAsignatura}_{p.IdDocenteElaborador}")
                 .ToDictionary(g => g.Key, g => g.OrderByDescending(p => p.Version).First());
 
-            // 5. La colaboración vive directamente en doc_pea (columnas idDocenteColaborador / colaboradoresJson)
+            // 5. Resolver expedientes curriculares del período y colaboraciones multi-documento en doc_documento_colaboradores
+            var expedientesPeriodo = await _context.DocExpedientesCurriculares.AsNoTracking()
+                .Where(e => e.IdPeriodo == targetPeriodo)
+                .ToListAsync(cancellationToken);
+
+            var expPorAsignacion = expedientesPeriodo
+                .Where(e => e.IdAsignacion.HasValue)
+                .GroupBy(e => e.IdAsignacion!.Value)
+                .ToDictionary(g => g.Key, g => g.First().IdExpediente);
+
+            var expPorCarreraMateria = expedientesPeriodo
+                .GroupBy(e => $"{e.IdCarrera}_{e.IdAsignatura}")
+                .ToDictionary(g => g.Key, g => g.First().IdExpediente);
+
+            // Colaboraciones multi-documento del docente actual sobre instancias de estos expedientes
+            var misColabsMultiDoc = !string.IsNullOrWhiteSpace(idSigafi)
+                ? await _context.DocDocumentoColaboradores.AsNoTracking()
+                    .Where(c => c.IdSigafiDocente == idSigafi && (c.EstadoInvitacion == "Aceptado" || c.EstadoInvitacion == "Pendiente"))
+                    .Join(
+                        _context.DocumentInstances.AsNoTracking().Where(i => i.IdExpediente.HasValue),
+                        c => c.InstanceUuid,
+                        i => i.Uuid,
+                        (c, i) => new { IdExpediente = i.IdExpediente!.Value, c.EstadoInvitacion, c.InstanceUuid }
+                    )
+                    .ToListAsync(cancellationToken)
+                : new();
+
+            var colabMultiPorExpediente = misColabsMultiDoc
+                .GroupBy(x => x.IdExpediente)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.Any(x => x.EstadoInvitacion == "Aceptado") ? "Aprobada" : "Pendiente"
+                );
 
             var resultado = new List<PeaBandejaItemDto>();
 
@@ -3291,6 +3544,21 @@ namespace dosier_infrastructure.Curriculum
 
 
 
+                // Resolver expediente curricular multi-documento (si existe)
+                int? idExpedienteResuelto = null;
+                if (expPorAsignacion.TryGetValue(asig.IdAsignacion, out var expByAsig))
+                {
+                    idExpedienteResuelto = expByAsig;
+                }
+                else if (expPorCarreraMateria.TryGetValue($"{carrera.IdCarrera}_{asignatura.IdAsignatura}", out var expByMat))
+                {
+                    idExpedienteResuelto = expByMat;
+                }
+
+                string? estadoColabMulti = (idExpedienteResuelto.HasValue && colabMultiPorExpediente.TryGetValue(idExpedienteResuelto.Value, out var stMulti))
+                    ? stMulti
+                    : null;
+
                 // Buscar si existe un PEA para esta asignación institucional
                 DocPea? pea = null;
                 if (peasPorAsignacion.TryGetValue(asig.IdAsignacion, out var pAsig))
@@ -3304,11 +3572,17 @@ namespace dosier_infrastructure.Curriculum
 
                 if (pea != null)
                 {
+                    var estadoColabPea = pea.IdDocenteColaborador == idSigafi ? pea.EstadoColaboracion : null;
+                    var estadoColabFinal = estadoColabMulti == "Aprobada" || estadoColabPea == "Aprobada"
+                        ? "Aprobada"
+                        : (estadoColabPea ?? estadoColabMulti);
+
                     resultado.Add(new PeaBandejaItemDto
                     {
                         IdPea = pea.IdPea,
                         Uuid = pea.Uuid,
                         IdAsignacion = asig.IdAsignacion,
+                        IdExpediente = pea.IdExpediente ?? idExpedienteResuelto,
                         IdCarrera = carrera.IdCarrera,
                         NombreCarrera = carrera.Nombre ?? "Carrera ISTPET",
                         IdAsignatura = asignatura.IdAsignatura,
@@ -3328,7 +3602,7 @@ namespace dosier_infrastructure.Curriculum
                         Estado = pea.Estado,
                         Version = pea.Version,
                         FechaModificacion = pea.FechaModificacion,
-                        EstadoColaboracion = pea.IdDocenteColaborador == idSigafi ? pea.EstadoColaboracion : null,
+                        EstadoColaboracion = estadoColabFinal,
                         UuidColaboracion = pea.IdDocenteColaborador == idSigafi ? pea.Uuid : null,
                         FirmaDocente = !string.IsNullOrEmpty(pea.FirmaElaboradoDocente),
                         FechaElaborado = pea.FechaElaborado,
@@ -3349,6 +3623,7 @@ namespace dosier_infrastructure.Curriculum
                         IdPea = 0,
                         Uuid = string.Empty,
                         IdAsignacion = asig.IdAsignacion,
+                        IdExpediente = idExpedienteResuelto,
                         IdCarrera = carrera.IdCarrera,
                         NombreCarrera = carrera.Nombre ?? "Carrera ISTPET",
                         IdAsignatura = asignatura.IdAsignatura,
@@ -3368,7 +3643,7 @@ namespace dosier_infrastructure.Curriculum
                         Estado = "NoIniciado",
                         Version = 1,
                         FechaModificacion = null,
-                        EstadoColaboracion = null,
+                        EstadoColaboracion = estadoColabMulti,
                         UuidColaboracion = null,
                         FirmaDocente = false,
                         FirmaCoord = false,
@@ -3407,6 +3682,12 @@ namespace dosier_infrastructure.Curriculum
             var asignacion = await _context.AsignacionesProfesores.AsNoTracking()
                 .FirstOrDefaultAsync(a => a.IdAsignacion == dto.IdAsignacion, cancellationToken)
                 ?? throw new KeyNotFoundException("No se encontró la asignación académica especificada.");
+
+            if (await EsPeriodoHistoricoAsync(asignacion.IdPeriodo, cancellationToken))
+            {
+                throw new InvalidOperationException(
+                    $"No se puede solicitar colaboración en un período académico anterior ({asignacion.IdPeriodo}) en modo solo lectura.");
+            }
 
             // Obtener nombre de la asignatura
             var asignatura = await _context.Asignaturas.AsNoTracking()

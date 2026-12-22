@@ -3,30 +3,28 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
     AlertCircle,
     Search,
-    Loader2,
-    GraduationCap,
-    Users,
-    UserCheck,
-    Clock,
-    UserPlus
+    Loader2
 } from 'lucide-react';
 import { PageHeader } from '../../components/Common/PageHeader';
+import { PageContainer } from '../../components/Common/PageContainer';
+import { SurfaceCard } from '../../components/Common/SurfaceCard';
 import { GeistSelect } from '../../components/Common/GeistSelect';
 import { ScopeDocumentsPanel } from './components/ScopeDocumentsPanel';
 import { PeriodoSelect } from '../../components/Common/PeriodoSelect';
 import { useNotifications } from '../../api/NotificationsContext';
 import { useAuth } from '../../api/AuthContext';
-import {
-    getMisMaterias,
-    getPeriodosAcademicos
-} from '../../services/docenteAsignaturasService';
-import type {
-    DocenteAsignaturaDto,
-    PeriodoAcademicoDto
-} from '../../services/docenteAsignaturasService';
+import { getMisMaterias } from '../../services/docenteAsignaturasService';
+import type { DocenteAsignaturaDto } from '../../services/docenteAsignaturasService';
+import { usePeriodosAcademicos } from '../../hooks/usePeriodosAcademicos';
 import { crearPeaDesdeAsignacion, getPeasOtrosDocentes, solicitarColaboracion, cancelarSolicitudColaboracion } from '../../services/peaService';
 import type { PeaBandejaItemDto } from '../../services/peaService';
 import { configuracionService } from '../../services/configuracionService';
+import {
+    documentPortfolioService,
+    type DocumentColaboracionInvitacion
+} from '../../services/documentPortfolioService';
+import { buildWorkspacePath } from '../../core/documents/templateUrl';
+import { cleanTemplateTitle } from './Expediente/expedienteUtils';
 import { SolicitarColaboracionModal } from './components/SolicitarColaboracionModal';
 import { CancelarColaboracionModal } from './components/CancelarColaboracionModal';
 import {
@@ -35,7 +33,14 @@ import {
     sortOtherPeasIntelligently
 } from '../../utils/recentSubjectStorage';
 import { useRealtimeSync } from '../../hooks/useRealtimeSync';
-import { isPeaPendienteParaRol, isPeaAprobadoParaRol } from './utils/peaStatusWorkflow';
+import { isPeaAprobadoParaRol } from './utils/peaStatusWorkflow';
+import {
+    extractSemesterOptions,
+    groupItemsBySemester,
+    matchesSemesterFilter,
+    normalizeSemesterInfo
+} from './utils/semesterGrouping';
+import { SemesterSectionList } from './components/SemesterSectionGroup';
 
 const formatModalidad = (mod?: string, idModalidad?: number): string => {
     if (mod && mod.trim()) {
@@ -80,10 +85,9 @@ export const MisAsignaturasPage: React.FC = () => {
 
     const [searchParams, setSearchParams] = useSearchParams();
     const tabParam = searchParams.get('tab');
-    const [vistaActiva, setVistaActiva] = useState<'mis_asignaturas' | 'aprobados' | 'gestion_docente' | 'otros_docentes'>(() => {
+    const [vistaActiva, setVistaActiva] = useState<'mis_asignaturas' | 'gestion_docente' | 'otros_docentes'>(() => {
         if (tabParam === 'otros-docentes' || tabParam === 'otros_docentes') return 'otros_docentes';
         if (tabParam === 'gestion-docente' || tabParam === 'gestion_docente') return 'gestion_docente';
-        if (tabParam === 'aprobados') return 'aprobados';
         return 'mis_asignaturas';
     });
 
@@ -94,14 +98,12 @@ export const MisAsignaturasPage: React.FC = () => {
             setVistaActiva('otros_docentes');
         } else if (tab === 'gestion-docente' || tab === 'gestion_docente') {
             setVistaActiva('gestion_docente');
-        } else if (tab === 'aprobados') {
-            setVistaActiva('aprobados');
-        } else if (tab === 'mis-asignaturas' || tab === 'mis_asignaturas' || !tab) {
+        } else {
             setVistaActiva('mis_asignaturas');
         }
     }, [searchParams]);
 
-    const handleTabChange = useCallback((nuevaVista: 'mis_asignaturas' | 'aprobados' | 'gestion_docente' | 'otros_docentes') => {
+    const handleTabChange = useCallback((nuevaVista: 'mis_asignaturas' | 'gestion_docente' | 'otros_docentes') => {
         setVistaActiva(nuevaVista);
         if (nuevaVista !== 'otros_docentes') {
             setFilterDocente('todos');
@@ -111,18 +113,25 @@ export const MisAsignaturasPage: React.FC = () => {
             newParams.set('tab', 'otros-docentes');
         } else if (nuevaVista === 'gestion_docente') {
             newParams.set('tab', 'gestion-docente');
-        } else if (nuevaVista === 'aprobados') {
-            newParams.set('tab', 'aprobados');
         } else {
             newParams.delete('tab');
         }
         setSearchParams(newParams, { replace: true });
     }, [searchParams, setSearchParams]);
 
+    const { periodos, periodoActivo, loading: loadingPeriodos } = usePeriodosAcademicos();
     const [materias, setMaterias] = useState<DocenteAsignaturaDto[]>([]);
     const [otrosPeas, setOtrosPeas] = useState<PeaBandejaItemDto[]>([]);
-    const [periodos, setPeriodos] = useState<PeriodoAcademicoDto[]>([]);
+    const [invitacionesDoc, setInvitacionesDoc] = useState<DocumentColaboracionInvitacion[]>([]);
+    const [colaboracionesActivas, setColaboracionesActivas] = useState<DocumentColaboracionInvitacion[]>([]);
+    const [showDirectorioOtros, setShowDirectorioOtros] = useState<boolean>(false);
+    const [respondingInvId, setRespondingInvId] = useState<number | null>(null);
     const [selectedPeriodo, setSelectedPeriodo] = useState<string>('');
+    const esPeriodoHistorico = Boolean(
+        selectedPeriodo &&
+        periodoActivo?.id_periodo &&
+        selectedPeriodo.trim().toUpperCase() !== periodoActivo.id_periodo.trim().toUpperCase()
+    );
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [loadingOtros, setLoadingOtros] = useState(false);
@@ -134,10 +143,29 @@ export const MisAsignaturasPage: React.FC = () => {
     const [filterEstado, setFilterEstado] = useState<string>('todos');
     const [filterCarrera, setFilterCarrera] = useState<string>('todas');
     const [filterModalidad, setFilterModalidad] = useState<string>('todas');
+    const [filterSemestre, setFilterSemestre] = useState<string>('todos');
     const [filterDocente, setFilterDocente] = useState<string>('todos');
 
     // Catálogo de estados dinámicos desde la BD (tabla doc_config_workflow)
     const [workflowEstados, setWorkflowEstados] = useState<Array<{ estado: string; etiqueta?: string; color?: string }>>([]);
+    const [hasGestionDocenteTemplates, setHasGestionDocenteTemplates] = useState<boolean>(false);
+
+    useEffect(() => {
+        let mounted = true;
+        documentPortfolioService.getTemplateCatalog('DOCENTE')
+            .then(list => {
+                if (!mounted) return;
+                const hasTemplates = Array.isArray(list) && list.length > 0;
+                setHasGestionDocenteTemplates(hasTemplates);
+                if (!hasTemplates) {
+                    setVistaActiva(prev => (prev === 'gestion_docente' ? 'mis_asignaturas' : prev));
+                }
+            })
+            .catch(() => {
+                if (mounted) setHasGestionDocenteTemplates(false);
+            });
+        return () => { mounted = false; };
+    }, []);
 
     useEffect(() => {
         configuracionService.getWorkflowEstados()
@@ -162,12 +190,16 @@ export const MisAsignaturasPage: React.FC = () => {
         if (!periodoId) return;
         if (!silent) setRefreshing(true);
         try {
-            const [misMaterias, otros] = await Promise.all([
+            const [misMaterias, otros, invs, colabsActivas] = await Promise.all([
                 getMisMaterias(periodoId).catch(() => []),
-                getPeasOtrosDocentes({ idPeriodo: periodoId }).catch(() => [])
+                getPeasOtrosDocentes({ idPeriodo: periodoId }).catch(() => []),
+                documentPortfolioService.getMisInvitacionesColaboracion().catch(() => []),
+                documentPortfolioService.getMisColaboracionesActivas().catch(() => [])
             ]);
             setMaterias(misMaterias);
             setOtrosPeas(otros);
+            setInvitacionesDoc(invs);
+            setColaboracionesActivas(colabsActivas);
             setError(null);
         } catch (err: unknown) {
             console.error('[DOSIER] Error al actualizar materias:', err);
@@ -179,28 +211,28 @@ export const MisAsignaturasPage: React.FC = () => {
         }
     }, []);
 
-    const cargarPeriodosYDatos = useCallback(async () => {
+    const cargarDatosPeriodo = useCallback(async (targetPeriodo: string) => {
         setLoading(true);
         setError(null);
         try {
-            const periodosList = await getPeriodosAcademicos();
-
-            setPeriodos(periodosList);
-
-            const periodoActivo = periodosList.find(p => p.es_activo) ?? periodosList[0];
-            const initialPeriod = periodoActivo?.id_periodo || '';
-            setSelectedPeriodo(initialPeriod);
-
-            if (initialPeriod) {
-                const [misMaterias, otros] = await Promise.all([
-                    getMisMaterias(initialPeriod).catch(() => []),
-                    getPeasOtrosDocentes({ idPeriodo: initialPeriod }).catch(() => [])
+            if (targetPeriodo) {
+                const [misMaterias, otros, invs, colabsActivas] = await Promise.all([
+                    getMisMaterias(targetPeriodo).catch(() => []),
+                    getPeasOtrosDocentes({ idPeriodo: targetPeriodo }).catch(() => []),
+                    documentPortfolioService.getMisInvitacionesColaboracion().catch(() => []),
+                    documentPortfolioService.getMisColaboracionesActivas().catch(() => [])
                 ]);
                 setMaterias(misMaterias);
                 setOtrosPeas(otros);
+                setInvitacionesDoc(invs);
+                setColaboracionesActivas(colabsActivas);
+            } else {
+                setMaterias([]);
+                setOtrosPeas([]);
+                setColaboracionesActivas([]);
             }
         } catch (err: unknown) {
-            console.error('[DOSIER] Error al cargar períodos y materias:', err);
+            console.error('[DOSIER] Error al cargar materias:', err);
             setError('No se pudo cargar la información curricular institucional. Verifique la conexión con el servidor.');
         } finally {
             setLoading(false);
@@ -208,8 +240,14 @@ export const MisAsignaturasPage: React.FC = () => {
     }, []);
 
     useEffect(() => {
-        cargarPeriodosYDatos();
-    }, [cargarPeriodosYDatos]);
+        if (loadingPeriodos) return;
+        const initialPeriod = selectedPeriodo || periodoActivo?.id_periodo || '';
+        if (initialPeriod && !selectedPeriodo) {
+            setSelectedPeriodo(initialPeriod);
+        }
+        cargarDatosPeriodo(initialPeriod);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [loadingPeriodos, periodoActivo, cargarDatosPeriodo]);
 
     // Sincronización continua en tiempo real (SignalR, visibilidad de pestaña y heartbeat pasivo)
     useRealtimeSync({
@@ -370,7 +408,52 @@ export const MisAsignaturasPage: React.FC = () => {
         }
     };
 
+    const handleResponderInvitacionDoc = async (inv: DocumentColaboracionInvitacion, aceptar: boolean) => {
+        if (respondingInvId !== null) return;
+        setRespondingInvId(inv.id_colaborador);
+        try {
+            await documentPortfolioService.respondColaboracion(inv.instance_uuid, aceptar);
+            setInvitacionesDoc(prev => prev.filter(i => i.id_colaborador !== inv.id_colaborador));
+            addToast(
+                aceptar ? 'Colaboración aceptada' : 'Invitación rechazada',
+                aceptar
+                    ? `Ahora puedes colaborar en "${cleanTemplateTitle(inv.template_name)}".`
+                    : `Se rechazó la invitación para "${cleanTemplateTitle(inv.template_name)}".`,
+                aceptar ? 'success' : 'info'
+            );
+            if (aceptar) {
+                setColaboracionesActivas(prev => [
+                    { ...inv, estado_invitacion: 'Aceptado' },
+                    ...prev.filter(c => c.instance_uuid !== inv.instance_uuid)
+                ]);
+                navigate(
+                    buildWorkspacePath(
+                        inv.template_code,
+                        inv.instance_uuid,
+                        inv.id_expediente ? `?expediente=${inv.id_expediente}` : '',
+                        '/documentacion/mis-proyectos?tab=otros-docentes'
+                    )
+                );
+            }
+        } catch {
+            addToast('Error', 'No se pudo procesar la respuesta a la invitación.', 'error');
+        } finally {
+            setRespondingInvId(null);
+        }
+    };
+
     const handleColaborarPea = async (pea: PeaBandejaItemDto) => {
+        // Priorizar el Expediente multi-documento de la asignatura (PEA, Plan Analítico, Proyecto, Tutorías, Acompañamiento)
+        if (pea.id_expediente) {
+            recordRecentSubjectOpen({
+                id_asignacion: pea.id_asignacion || pea.id_pea,
+                uuid_pea: pea.uuid,
+                id_pea: pea.id_pea
+            });
+            navigate(`/documentacion/expediente/${pea.id_expediente}`);
+            return;
+        }
+
         if (pea.id_pea && pea.id_pea > 0 && pea.uuid) {
             recordRecentSubjectOpen({
                 id_asignacion: pea.id_asignacion || pea.id_pea,
@@ -427,35 +510,30 @@ export const MisAsignaturasPage: React.FC = () => {
         );
         if (dbMatch?.etiqueta) return dbMatch.etiqueta;
 
-        // 2. Diccionario normativo institucional oficial
+        // 2. Diccionario normativo institucional oficial (Portafolio multi-documento + workflow)
         const labels: Record<string, string> = {
-            'NoIniciado': 'No Iniciado',
+            'SinIniciar': 'Sin iniciar',
+            'NoIniciado': 'Sin iniciar',
+            'EnProgreso': 'En progreso',
             'Borrador': 'Borrador',
-            'EnRevision': 'En Revisión',
-            'Observado': 'Con Observaciones',
+            'EnRevision': 'En revisión',
+            'Observado': 'Con observaciones',
             'Corregido': 'Corregido',
-            'RevisadoCoord': 'Aprobado por Carrera',
-            'RevisadoAcad': 'Aprobado por Académica',
-            'Aprobado': 'Aprobado Oficial',
+            'RevisadoCoord': 'Aval de carrera',
+            'RevisadoAcad': 'Aval académico',
+            'Aprobado': 'Aprobado',
             'Publicado': 'Publicado',
-            'Rechazado': 'Rechazado'
+            'Rechazado': 'Rechazado',
+            'NoAplica': 'Acompañamiento'
         };
         return labels[estado] || estado;
     }, [workflowEstados]);
 
-    // Asignaturas pendientes de formulación o corrección según la regla única del workflow docente
-    const materiasPendientes = useMemo(
-        () => materias.filter(m => isPeaPendienteParaRol(m.estado_pea, 'dosier_docente')),
-        [materias]
-    );
-
-    // Asignaturas del docente cuyos PEAs ya cuentan con aprobación/aval institucional (misma regla que Coordinación)
-    const materiasAprobadas = useMemo(
-        () => materias.filter(m => isPeaAprobadoParaRol(m.estado_pea, 'dosier_docente')),
-        [materias]
-    );
-
-    const materiasVistaActual = vistaActiva === 'aprobados' ? materiasAprobadas : materiasPendientes;
+    const getPortfolioStatus = useCallback((m: DocenteAsignaturaDto): string => {
+        if (m.estado_portafolio) return m.estado_portafolio;
+        if (m.es_extracurricular || m.estado_pea === 'NoAplica') return 'NoAplica';
+        return m.estado_pea || 'SinIniciar';
+    }, []);
 
     // Conjunto de carreras en las que el docente tiene carga académica asignada
     const carrerasPropiasDocente = useMemo(() => {
@@ -469,19 +547,19 @@ export const MisAsignaturasPage: React.FC = () => {
     // Lista única de carreras para filtro combinando materias propias y de otros docentes
     const carrerasDisponibles = useMemo(() => {
         const unique = new Set<string>();
-        materiasVistaActual.forEach(m => {
+        materias.forEach(m => {
             if (m.nombre_carrera) unique.add(m.nombre_carrera);
         });
         otrosPeas.forEach(p => {
             if (p.nombre_carrera) unique.add(p.nombre_carrera);
         });
         return Array.from(unique).sort();
-    }, [materiasVistaActual, otrosPeas]);
+    }, [materias, otrosPeas]);
 
     // Lista única de modalidades normalizadas para filtro
     const modalidadesDisponibles = useMemo(() => {
         const unique = new Set<string>();
-        materiasVistaActual.forEach(m => {
+        materias.forEach(m => {
             const mod = formatModalidad(m.nombre_modalidad, m.id_modalidad);
             if (mod) unique.add(mod);
         });
@@ -490,7 +568,7 @@ export const MisAsignaturasPage: React.FC = () => {
             if (mod) unique.add(mod);
         });
         return Array.from(unique).sort();
-    }, [materiasVistaActual, otrosPeas]);
+    }, [materias, otrosPeas]);
 
     // Lista única y dinámica de estados presentes
         // Lista única de docentes disponibles para filtro (PEAs de otros docentes)
@@ -509,18 +587,45 @@ export const MisAsignaturasPage: React.FC = () => {
         }
     }, [docentesDisponibles, filterDocente]);
 
+    // Lista única de semestres ordenados cronológicamente según la pestaña activa
+    const semestresDisponibles = useMemo(() => {
+        if (vistaActiva === 'otros_docentes') {
+            return extractSemesterOptions(otrosPeas, p => ({
+                raw: p.semestre_nivel ?? (p as { ciclo?: string }).ciclo
+            }));
+        }
+        return extractSemesterOptions(materias, m => ({
+            raw: m.nombre_nivel,
+            idNivel: m.id_nivel
+        }));
+    }, [vistaActiva, materias, otrosPeas]);
+
+    useEffect(() => {
+        if (filterSemestre !== 'todos' && !semestresDisponibles.some(s => s.value === filterSemestre)) {
+            setFilterSemestre('todos');
+        }
+    }, [semestresDisponibles, filterSemestre]);
+
     const estadosDisponibles = useMemo(() => {
-        const unique = new Set<string>();
-        materiasVistaActual.forEach(m => {
-            if (m.estado_pea) unique.add(m.estado_pea);
+        const baseStates = ['SinIniciar', 'EnProgreso', 'EnRevision', 'Observado', 'Aprobado', 'NoAplica'];
+
+        const ordered = new Map<string, string>();
+        baseStates.forEach(estado => {
+            ordered.set(estado.toLowerCase(), estado);
         });
-        return Array.from(unique)
-            .map(estado => ({
-                value: estado,
-                label: getEstadoLabel(estado)
-            }))
-            .sort((a, b) => a.label.localeCompare(b.label));
-    }, [materiasVistaActual, getEstadoLabel]);
+
+        materias.forEach(m => {
+            const st = getPortfolioStatus(m);
+            if (st && !ordered.has(st.toLowerCase())) {
+                ordered.set(st.toLowerCase(), st);
+            }
+        });
+
+        return Array.from(ordered.values()).map(estado => ({
+            value: estado,
+            label: getEstadoLabel(estado)
+        }));
+    }, [materias, getEstadoLabel, getPortfolioStatus]);
 
     // Resetear filtros si la selección previa ya no existe en el conjunto disponible
     useEffect(() => {
@@ -541,23 +646,29 @@ export const MisAsignaturasPage: React.FC = () => {
         }
     }, [estadosDisponibles, filterEstado]);
 
-    // Filtrado en vivo y ordenamiento invisible por más recientemente abierto (Mis Asignaturas / Aprobados)
+    // Filtrado en vivo y ordenamiento invisible por más recientemente abierto (Mis Asignaturas)
     const materiasFiltradas = useMemo(() => {
-        const filtradas = materiasVistaActual.filter(m => {
+        const filtradas = materias.filter(m => {
             const modNombre = formatModalidad(m.nombre_modalidad, m.id_modalidad);
-            const estadoLabel = getEstadoLabel(m.estado_pea || '');
+            const portfolioStatus = getPortfolioStatus(m);
+            const estadoLabel = getEstadoLabel(portfolioStatus);
 
-            const matchesSearch =
-                m.nombre_asignatura?.toLowerCase().includes(search.toLowerCase()) ||
-                m.codigo_asignatura?.toLowerCase().includes(search.toLowerCase()) ||
-                m.nombre_carrera?.toLowerCase().includes(search.toLowerCase()) ||
-                m.paralelo?.toLowerCase().includes(search.toLowerCase()) ||
-                modNombre.toLowerCase().includes(search.toLowerCase()) ||
-                estadoLabel.toLowerCase().includes(search.toLowerCase());
+            const semInfo = normalizeSemesterInfo(m.nombre_nivel, m.id_nivel);
+            const q = search.trim().toLowerCase();
+
+            const matchesSearch = !q ||
+                m.nombre_asignatura?.toLowerCase().includes(q) ||
+                m.codigo_asignatura?.toLowerCase().includes(q) ||
+                m.nombre_carrera?.toLowerCase().includes(q) ||
+                m.paralelo?.toLowerCase().includes(q) ||
+                (m.nombre_nivel || '').toLowerCase().includes(q) ||
+                semInfo.label.toLowerCase().includes(q) ||
+                modNombre.toLowerCase().includes(q) ||
+                estadoLabel.toLowerCase().includes(q);
 
             const matchesEstado =
                 filterEstado === 'todos' ||
-                m.estado_pea?.toLowerCase() === filterEstado.toLowerCase();
+                portfolioStatus.toLowerCase() === filterEstado.toLowerCase();
 
             const matchesCarrera = filterCarrera === 'todas' || m.nombre_carrera === filterCarrera;
 
@@ -565,28 +676,40 @@ export const MisAsignaturasPage: React.FC = () => {
                 filterModalidad === 'todas' ||
                 modNombre.toLowerCase() === filterModalidad.toLowerCase();
 
+            const matchesSemestre = matchesSemesterFilter(filterSemestre, m.nombre_nivel, m.id_nivel);
+
             const matchesDocente =
                 filterDocente === 'todos' ||
-                ((m as any).nombre_docente_elaborador || '').trim().toLowerCase() === filterDocente.toLowerCase();
+                ((m as { nombre_docente_elaborador?: string }).nombre_docente_elaborador || '').trim().toLowerCase() === filterDocente.toLowerCase();
 
-            return matchesSearch && matchesEstado && matchesCarrera && matchesModalidad && matchesDocente;
+            return matchesSearch && matchesEstado && matchesCarrera && matchesModalidad && matchesSemestre && matchesDocente;
         });
 
         // Algoritmo invisible: ubica de primero la materia más recientemente abierta, sea del estado que sea
         return sortSubjectsByRecentOpen(filtradas);
-    }, [materiasVistaActual, search, filterEstado, filterCarrera, filterModalidad, filterDocente, getEstadoLabel, recentsVersion]);
+    }, [materias, search, filterEstado, filterCarrera, filterModalidad, filterSemestre, filterDocente, getEstadoLabel, getPortfolioStatus, recentsVersion]);
+
+    const materiasPorSemestre = useMemo(
+        () => groupItemsBySemester(materiasFiltradas, m => ({ raw: m.nombre_nivel, idNivel: m.id_nivel })),
+        [materiasFiltradas]
+    );
 
     // Filtrado en vivo y ordenamiento invisible para PEAs de otros docentes (para solicitar colaboración)
     const otrosPeasFiltrados = useMemo(() => {
         const filtrados = otrosPeas.filter(p => {
             const modNombre = formatModalidad(p.modalidad);
+            const rawSemestre = p.semestre_nivel ?? (p as { ciclo?: string }).ciclo;
+            const semInfo = normalizeSemesterInfo(rawSemestre);
+            const q = search.trim().toLowerCase();
 
-            const matchesSearch =
-                p.nombre_asignatura?.toLowerCase().includes(search.toLowerCase()) ||
-                p.codigo_asignatura?.toLowerCase().includes(search.toLowerCase()) ||
-                p.nombre_carrera?.toLowerCase().includes(search.toLowerCase()) ||
-                p.nombre_docente_elaborador?.toLowerCase().includes(search.toLowerCase()) ||
-                modNombre.toLowerCase().includes(search.toLowerCase());
+            const matchesSearch = !q ||
+                p.nombre_asignatura?.toLowerCase().includes(q) ||
+                p.codigo_asignatura?.toLowerCase().includes(q) ||
+                p.nombre_carrera?.toLowerCase().includes(q) ||
+                p.nombre_docente_elaborador?.toLowerCase().includes(q) ||
+                (rawSemestre || '').toLowerCase().includes(q) ||
+                semInfo.label.toLowerCase().includes(q) ||
+                modNombre.toLowerCase().includes(q);
 
             const matchesCarrera = filterCarrera === 'todas' || p.nombre_carrera === filterCarrera;
 
@@ -594,11 +717,13 @@ export const MisAsignaturasPage: React.FC = () => {
                 filterModalidad === 'todas' ||
                 modNombre.toLowerCase() === filterModalidad.toLowerCase();
 
+            const matchesSemestre = matchesSemesterFilter(filterSemestre, rawSemestre);
+
             const matchesDocente =
                 filterDocente === 'todos' ||
                 (p.nombre_docente_elaborador || '').trim().toLowerCase() === filterDocente.toLowerCase();
 
-            return matchesSearch && matchesCarrera && matchesModalidad && matchesDocente;
+            return matchesSearch && matchesCarrera && matchesModalidad && matchesSemestre && matchesDocente;
         });
 
         // Algoritmo Inteligente Invisible (sin botones extra):
@@ -616,10 +741,56 @@ export const MisAsignaturasPage: React.FC = () => {
             })),
             carrerasPropiasDocente
         );
-    }, [otrosPeas, search, filterCarrera, filterModalidad, filterDocente, carrerasPropiasDocente, recentsVersion]);
+    }, [otrosPeas, search, filterCarrera, filterModalidad, filterSemestre, filterDocente, carrerasPropiasDocente, recentsVersion]);
 
-    const renderEstadoBadge = (estado: string) => {
-        const label = getEstadoLabel(estado);
+    const otrosPeasPorSemestre = useMemo(
+        () => groupItemsBySemester(otrosPeasFiltrados, p => ({ raw: p.semestre_nivel ?? (p as { ciclo?: string }).ciclo })),
+        [otrosPeasFiltrados]
+    );
+
+    const colaboracionesActivasPeriodo = useMemo(() => {
+        if (!selectedPeriodo) return colaboracionesActivas;
+        const target = selectedPeriodo.trim().toUpperCase();
+        return colaboracionesActivas.filter(c =>
+            !c.id_periodo || c.id_periodo.trim().toUpperCase() === target
+        );
+    }, [colaboracionesActivas, selectedPeriodo]);
+
+    const colaboracionesActivasFiltradas = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        return colaboracionesActivasPeriodo.filter(c => {
+            const matchesSearch = !q ||
+                cleanTemplateTitle(c.template_name).toLowerCase().includes(q) ||
+                (c.nombre_asignatura || '').toLowerCase().includes(q) ||
+                (c.nombre_carrera || '').toLowerCase().includes(q) ||
+                (c.nombre_propietario || '').toLowerCase().includes(q);
+            const matchesCarrera = filterCarrera === 'todas' || c.nombre_carrera === filterCarrera;
+            const matchesDocente = filterDocente === 'todos' ||
+                (c.nombre_propietario || '').trim().toLowerCase() === filterDocente.toLowerCase();
+            return matchesSearch && matchesCarrera && matchesDocente;
+        });
+    }, [colaboracionesActivasPeriodo, search, filterCarrera, filterDocente]);
+
+    const totalColaboracionesReales = useMemo(() => {
+        const otrosActivos = otrosPeas.filter(
+            p => p.estado_colaboracion === 'Aprobada' || p.estado_colaboracion === 'Pendiente'
+        ).length;
+        return invitacionesDoc.length + colaboracionesActivasPeriodo.length + otrosActivos;
+    }, [invitacionesDoc.length, colaboracionesActivasPeriodo.length, otrosPeas]);
+
+    const mostrarDirectorio = showDirectorioOtros || Boolean(search.trim()) || filterDocente !== 'todos';
+
+    const renderPortfolioBadge = (materia: DocenteAsignaturaDto) => {
+        const estado = getPortfolioStatus(materia);
+        const total = materia.documentos_requeridos ?? 0;
+        const creados = materia.documentos_creados ?? 0;
+        const aprobados = materia.documentos_aprobados ?? 0;
+        const progressSuffix = total > 0
+            ? estado === 'Aprobado'
+                ? ` · ${aprobados}/${total}`
+                : ` · ${creados}/${total}`
+            : '';
+
         switch (estado) {
             case 'NoAplica':
                 return (
@@ -628,78 +799,63 @@ export const MisAsignaturasPage: React.FC = () => {
                         <span>Acompañamiento</span>
                     </span>
                 );
+            case 'SinIniciar':
             case 'NoIniciado':
                 return (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-zinc-400" />
-                        <span>{label}</span>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                        <span className="w-1.5 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-600" />
+                        <span>Sin iniciar{progressSuffix}</span>
                     </span>
                 );
+            case 'EnProgreso':
             case 'Borrador':
                 return (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 dark:text-blue-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                        <span>{label}</span>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0070f3] dark:text-blue-400">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#0070f3]" />
+                        <span>En progreso{progressSuffix}</span>
                     </span>
                 );
             case 'EnRevision':
+            case 'Corregido':
+            case 'RevisadoCoord':
+            case 'RevisadoAcad':
                 return (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                        <span>{label}</span>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0070f3] dark:text-blue-400">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#0070f3]" />
+                        <span>{getEstadoLabel(estado)}{progressSuffix}</span>
                     </span>
                 );
             case 'Observado':
                 return (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                        <span>{label}</span>
-                    </span>
-                );
-            case 'Corregido':
-                return (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-purple-600 dark:text-purple-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
-                        <span>{label}</span>
-                    </span>
-                );
-            case 'RevisadoCoord':
-                return (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-cyan-600 dark:text-cyan-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-cyan-500" />
-                        <span>{label}</span>
-                    </span>
-                );
-            case 'RevisadoAcad':
-                return (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
-                        <span>{label}</span>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                        <span>Con observaciones{progressSuffix}</span>
                     </span>
                 );
             case 'Aprobado':
                 return (
                     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                        <span>{label}</span>
+                        <span>Aprobado{progressSuffix}</span>
                     </span>
                 );
             default:
                 return (
                     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600 dark:text-zinc-400">
                         <span className="w-1.5 h-1.5 rounded-full bg-zinc-400" />
-                        <span>{label}</span>
+                        <span>{getEstadoLabel(estado)}{progressSuffix}</span>
                     </span>
                 );
         }
     };
 
     return (
-        <div className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        <PageContainer>
             {/* Cabecera Principal con Selector de Período Oficial y Botón de Alternancia */}
             <PageHeader
                 title="Portafolio Docente"
                 description="Gestión microcurricular, expediente de asignaturas e instrumentos oficiales del período lectivo."
+                className="mb-0"
             >
                 <div className="flex items-center gap-3 w-full sm:w-auto">
                     <div className="w-72 sm:w-80">
@@ -716,71 +872,73 @@ export const MisAsignaturasPage: React.FC = () => {
 
             {/* Pestañas sobre riel plano continuo */}
             <div className="border-b border-slate-200 dark:border-zinc-800">
-                <nav className="-mb-px flex items-center gap-6 overflow-x-auto overflow-y-hidden no-scrollbar">
+                <nav className="-mb-px flex items-center gap-6 overflow-x-auto overflow-y-hidden no-scrollbar" aria-label="Vistas del portafolio docente">
                     <button
                         type="button"
                         onClick={() => handleTabChange('mis_asignaturas')}
-                        className={`py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap flex items-center gap-2 ${
+                        className={`pb-2.5 pt-1 px-0.5 text-xs transition-colors cursor-pointer border-b-2 whitespace-nowrap flex items-center gap-2 ${
                             vistaActiva === 'mis_asignaturas'
-                                ? 'border-[#0070f3] text-[#0070f3] dark:border-blue-400 dark:text-blue-400'
-                                : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+                                ? 'border-[#0070f3] text-[#0070f3] dark:border-blue-400 dark:text-blue-400 font-semibold'
+                                : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 font-medium'
                         }`}
                     >
                         <span>Mis Asignaturas</span>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                        <span className={`text-[11px] font-mono ${
                             vistaActiva === 'mis_asignaturas'
-                                ? 'bg-blue-50 text-[#0070f3] dark:bg-blue-950/50 dark:text-blue-400'
-                                : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
+                                ? 'text-[#0070f3] dark:text-blue-400'
+                                : 'text-slate-400 dark:text-zinc-500'
                         }`}>
-                            {materiasPendientes.length}
+                            {materias.length}
                         </span>
                     </button>
-                    <button
-                        type="button"
-                        onClick={() => handleTabChange('aprobados')}
-                        className={`py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap flex items-center gap-2 ${
-                            vistaActiva === 'aprobados'
-                                ? 'border-[#0070f3] text-[#0070f3] dark:border-blue-400 dark:text-blue-400'
-                                : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
-                        }`}
-                    >
-                        <span>Aprobados</span>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-medium bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
-                            {materiasAprobadas.length}
-                        </span>
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => handleTabChange('gestion_docente')}
-                        className={`py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap flex items-center gap-2 ${
-                            vistaActiva === 'gestion_docente'
-                                ? 'border-[#0070f3] text-[#0070f3] dark:border-blue-400 dark:text-blue-400'
-                                : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
-                        }`}
-                    >
-                        <span>Gestión Docente</span>
-                    </button>
+                    {hasGestionDocenteTemplates && (
+                        <button
+                            type="button"
+                            onClick={() => handleTabChange('gestion_docente')}
+                            className={`pb-2.5 pt-1 px-0.5 text-xs transition-colors cursor-pointer border-b-2 whitespace-nowrap flex items-center gap-2 ${
+                                vistaActiva === 'gestion_docente'
+                                    ? 'border-[#0070f3] text-[#0070f3] dark:border-blue-400 dark:text-blue-400 font-semibold'
+                                    : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 font-medium'
+                            }`}
+                        >
+                            <span>Gestión Docente</span>
+                        </button>
+                    )}
                     <button
                         type="button"
                         onClick={() => handleTabChange('otros_docentes')}
-                        className={`py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap flex items-center gap-2 ${
+                        className={`pb-2.5 pt-1 px-0.5 text-xs transition-colors cursor-pointer border-b-2 whitespace-nowrap flex items-center gap-2 ${
                             vistaActiva === 'otros_docentes'
-                                ? 'border-[#0070f3] text-[#0070f3] dark:border-blue-400 dark:text-blue-400'
-                                : 'border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200'
+                                ? 'border-[#0070f3] text-[#0070f3] dark:border-blue-400 dark:text-blue-400 font-semibold'
+                                : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 font-medium'
                         }`}
                     >
-                        <Users className="w-3.5 h-3.5" />
-                        <span>PEAs de Otros Docentes</span>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                        <span>Colaboración Docente</span>
+                        <span className={`text-[11px] font-mono ${
                             vistaActiva === 'otros_docentes'
-                                ? 'bg-blue-50 text-[#0070f3] dark:bg-blue-950/50 dark:text-blue-400'
-                                : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
+                                ? 'text-[#0070f3] dark:text-blue-400'
+                                : 'text-slate-400 dark:text-zinc-500'
                         }`}>
-                            {otrosPeas.length}
+                            {totalColaboracionesReales}
                         </span>
+                        {invitacionesDoc.length > 0 && (
+                            <span
+                                className="w-1.5 h-1.5 rounded-full bg-[#0070f3]"
+                                title={`${invitacionesDoc.length} invitación(es) pendiente(s)`}
+                            />
+                        )}
                     </button>
                 </nav>
             </div>
+
+            {/* Aviso sobrio de modo solo lectura en períodos anteriores */}
+            {esPeriodoHistorico && (
+                <div className="px-4 py-2.5 rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 text-xs text-slate-600 dark:text-zinc-300 flex items-center justify-between gap-3">
+                    <span>
+                        Período anterior en modo <strong className="font-semibold text-slate-900 dark:text-zinc-100">solo lectura</strong>. Se muestran las asignaturas históricas o de referencia para consulta.
+                    </span>
+                </div>
+            )}
 
             {/* Mensaje de Error si ocurre */}
             {error && (
@@ -795,6 +953,7 @@ export const MisAsignaturasPage: React.FC = () => {
                     scopeType="DOCENTE"
                     idPeriodo={selectedPeriodo}
                     title="Documentos de Gestión Docente"
+                    readOnly={esPeriodoHistorico}
                 />
             ) : (
             <>
@@ -822,6 +981,20 @@ export const MisAsignaturasPage: React.FC = () => {
                                     ...carrerasDisponibles.map(c => ({ value: c, label: c }))
                                 ]}
                                 placeholder="Carrera..."
+                            />
+                        </div>
+                    )}
+
+                    {semestresDisponibles.length > 0 && (
+                        <div className="w-44 shrink-0">
+                            <GeistSelect
+                                value={filterSemestre}
+                                onChange={val => setFilterSemestre(String(val))}
+                                options={[
+                                    { value: 'todos', label: 'Todos los Semestres' },
+                                    ...semestresDisponibles.map(s => ({ value: s.value, label: s.label }))
+                                ]}
+                                placeholder="Semestre..."
                             />
                         </div>
                     )}
@@ -854,7 +1027,7 @@ export const MisAsignaturasPage: React.FC = () => {
                         </div>
                     )}
 
-                    {(vistaActiva === 'mis_asignaturas' || vistaActiva === 'aprobados') && estadosDisponibles.length > 0 && (
+                    {vistaActiva === 'mis_asignaturas' && estadosDisponibles.length > 0 && (
                         <div className="w-44 shrink-0">
                             <GeistSelect
                                 value={filterEstado}
@@ -863,17 +1036,18 @@ export const MisAsignaturasPage: React.FC = () => {
                                     { value: 'todos', label: 'Todos los Estados' },
                                     ...estadosDisponibles
                                 ]}
-                                placeholder="Estado del PEA..."
+                                placeholder="Estado del portafolio..."
                             />
                         </div>
                     )}
 
-                    {(search || filterCarrera !== 'todas' || filterModalidad !== 'todas' || filterEstado !== 'todos' || (vistaActiva === 'otros_docentes' && filterDocente !== 'todos')) && (
+                    {(search || filterCarrera !== 'todas' || filterSemestre !== 'todos' || filterModalidad !== 'todas' || filterEstado !== 'todos' || (vistaActiva === 'otros_docentes' && filterDocente !== 'todos')) && (
                         <button
                             type="button"
                             onClick={() => {
                                 setSearch('');
                                 setFilterCarrera('todas');
+                                setFilterSemestre('todos');
                                 setFilterModalidad('todas');
                                 setFilterEstado('todos');
                                 setFilterDocente('todos');
@@ -888,319 +1062,501 @@ export const MisAsignaturasPage: React.FC = () => {
             </div>
 
             {/* Listado de Asignaturas / Instrumentos PEA */}
-            {(vistaActiva === 'mis_asignaturas' || vistaActiva === 'aprobados') ? (
+            {vistaActiva === 'mis_asignaturas' ? (
                 loading ? (
                     <div className="py-20 flex flex-col items-center justify-center text-zinc-400 space-y-3">
                         <Loader2 className="w-8 h-8 animate-spin text-zinc-500" />
                         <p className="text-sm">Consultando distributivo académico y estado de PEAs...</p>
                     </div>
                 ) : materiasFiltradas.length === 0 ? (
-                    <div className="py-16 px-4 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-800 text-center space-y-3 bg-white dark:bg-zinc-950">
-                        <GraduationCap className="w-10 h-10 mx-auto text-zinc-400" />
-                        <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                            {vistaActiva === 'aprobados' ? 'No se encontraron PEAs aprobados' : 'No se encontraron asignaturas'}
+                    <SurfaceCard variant="dashed" className="py-12 px-4 text-center space-y-2">
+                        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                            No se encontraron asignaturas
                         </h3>
-                        <p className="text-sm text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
-                            {search || filterEstado !== 'todos' || filterCarrera !== 'todas' || filterModalidad !== 'todas' || filterDocente !== 'todos'
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
+                            {search || filterEstado !== 'todos' || filterCarrera !== 'todas' || filterSemestre !== 'todos' || filterModalidad !== 'todas' || filterDocente !== 'todos'
                                 ? 'No hay materias que coincidan con los filtros aplicados en el período actual.'
-                                : vistaActiva === 'aprobados'
-                                    ? 'Aún no tienes PEAs aprobados en este período lectivo.'
-                                    : materias.length > 0
-                                        ? 'Todas tus asignaturas asignadas en este período ya fueron enviadas a revisión o aprobadas.'
-                                        : 'No existen materias asignadas para su perfil docente en este período lectivo.'}
+                                : 'No existen materias asignadas para su perfil docente en este período lectivo.'}
                         </p>
-                    </div>
+                    </SurfaceCard>
                 ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {materiasFiltradas.map((materia) => {
-                            const tienePea = Boolean(materia.id_pea && materia.id_pea > 0);
-                            const isCreating = creatingPeaId === materia.id_asignacion;
-                            const isExtra = Boolean(materia.es_extracurricular || materia.estado_pea === 'NoAplica');
+                    <SemesterSectionList
+                        groups={materiasPorSemestre}
+                        renderGroupContent={(groupMaterias) => (
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                {groupMaterias.map((materia) => {
+                                    const tienePea = Boolean(materia.id_pea && materia.id_pea > 0);
+                                    const isCreating = creatingPeaId === materia.id_asignacion;
+                                    const isExtra = Boolean(materia.es_extracurricular || materia.estado_pea === 'NoAplica');
 
-                            const handleCardClick = () => {
-                                if (isCreating) return;
-                                if (isExtra) {
-                                    addToast(
-                                        'Actividad Institucional',
-                                        `"${materia.nombre_asignatura}" es una carga de acompañamiento que no requiere formulación de PEA microcurricular.`,
-                                        'info'
-                                    );
-                                    return;
-                                }
-                                if (tienePea) {
-                                    handleContinuarPea(materia);
-                                } else {
-                                    handleCrearPea(materia);
-                                }
-                            };
-
-                            return (
-                                <div
-                                    key={materia.id_asignacion}
-                                    role="button"
-                                    tabIndex={0}
-                                    onClick={handleCardClick}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter' || e.key === ' ') {
-                                            e.preventDefault();
-                                            handleCardClick();
+                                    const handleCardClick = () => {
+                                        if (isCreating) return;
+                                        if (materia.id_expediente) {
+                                            recordRecentSubjectOpen(materia);
+                                            navigate(`/documentacion/expediente/${materia.id_expediente}`);
+                                            return;
                                         }
-                                    }}
-                                    className="group rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 hover:border-[#0070f3] dark:hover:border-blue-500 hover:shadow-md transition-all flex flex-col justify-between space-y-4 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0070f3] focus:ring-offset-2 dark:focus:ring-offset-zinc-950 text-left"
-                                >
-                                    {/* Top: Carrera y Estado */}
-                                    <div className="space-y-2">
-                                        <div className="flex items-center justify-between gap-2">
-                                            {carrerasDisponibles.length > 1 ? (
-                                                <div className="text-xs text-zinc-500 dark:text-zinc-400 font-medium truncate">
-                                                    <span className="truncate">{materia.nombre_carrera}</span>
+                                        if (isExtra) {
+                                            addToast(
+                                                'Actividad Institucional',
+                                                `"${materia.nombre_asignatura}" corresponde a carga de acompañamiento docente.`,
+                                                'info'
+                                            );
+                                            return;
+                                        }
+                                        if (tienePea) {
+                                            handleContinuarPea(materia);
+                                        } else if (esPeriodoHistorico) {
+                                            addToast(
+                                                'Período histórico (solo lectura)',
+                                                'No existen documentos registrados para esta asignatura en el período seleccionado.',
+                                                'info'
+                                            );
+                                        } else {
+                                            handleCrearPea(materia);
+                                        }
+                                    };
+
+                                    return (
+                                        <SurfaceCard
+                                            key={materia.id_asignacion}
+                                            interactive
+                                            onClick={handleCardClick}
+                                            className="group flex flex-col justify-between space-y-4 text-left"
+                                        >
+                                            {/* Top: Carrera y Estado */}
+                                            <div className="space-y-2">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <div className="text-xs text-zinc-500 dark:text-zinc-400 font-medium truncate">
+                                                        <span className="truncate">
+                                                            {materia.nombre_carrera || 'Carrera institucional'}
+                                                            {materia.paralelo ? ` · Paralelo ${materia.paralelo}` : ''}
+                                                        </span>
+                                                    </div>
+                                                    <div className="shrink-0">{renderPortfolioBadge(materia)}</div>
                                                 </div>
-                                            ) : <div />}
-                                            <div>{renderEstadoBadge(materia.estado_pea)}</div>
-                                        </div>
 
-                                        {/* Título de la Asignatura */}
-                                        <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-[#0070f3] dark:group-hover:text-blue-400 transition-colors leading-snug line-clamp-2">
-                                            {materia.nombre_asignatura}
-                                        </h2>
+                                                {/* Título de la Asignatura */}
+                                                <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-[#0070f3] dark:group-hover:text-blue-400 transition-colors leading-snug line-clamp-2">
+                                                    {materia.nombre_asignatura}
+                                                </h2>
 
-                                        {/* Metadatos Curriculares */}
-                                        <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                                            {materia.nombre_nivel && <span>{materia.nombre_nivel}</span>}
-                                            {materia.nombre_nivel && (
-                                                <span className="text-zinc-300 dark:text-zinc-700">·</span>
-                                            )}
-                                            <span className="font-medium text-zinc-700 dark:text-zinc-300">
-                                                {formatModalidad(materia.nombre_modalidad, materia.id_modalidad)}
-                                            </span>
-                                        </div>
-                                    </div>
+                                                {/* Metadatos Curriculares */}
+                                                <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                                                    {materia.codigo_asignatura && (
+                                                        <>
+                                                            <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">{materia.codigo_asignatura}</span>
+                                                            <span className="text-zinc-300 dark:text-zinc-700">·</span>
+                                                        </>
+                                                    )}
+                                                    {materia.nombre_nivel && <span>{materia.nombre_nivel}</span>}
+                                                    {materia.nombre_nivel && (
+                                                        <span className="text-zinc-300 dark:text-zinc-700">·</span>
+                                                    )}
+                                                    <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                                                        {formatModalidad(materia.nombre_modalidad, materia.id_modalidad)}
+                                                    </span>
+                                                </div>
+                                                {materia.es_referencia_historica && materia.nombre_docente_titular && (
+                                                    <p className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
+                                                        Referencia histórica · {materia.nombre_docente_titular}
+                                                    </p>
+                                                )}
+                                            </div>
 
-                                    {/* Botón de Acción Principal */}
-                                    <div className="pt-2 flex items-center justify-end border-t border-slate-100 dark:border-zinc-900">
-                                        <div className="flex items-center gap-2">
-                                            {materia.id_expediente && (
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        navigate(`/documentacion/expediente/${materia.id_expediente}`);
-                                                    }}
-                                                    className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                                                >
-                                                    Portafolio
-                                                </button>
+                                            {/* Barra de Acciones (solo para casos sin expediente multi-documento) */}
+                                            {!materia.id_expediente && (
+                                                <div className="pt-3 flex items-center justify-end border-t border-slate-100 dark:border-zinc-900">
+                                                    <div className="flex items-center gap-2">
+                                                        {isExtra ? (
+                                                            <span className="text-xs text-zinc-400 dark:text-zinc-500">
+                                                                Sin documentos requeridos
+                                                            </span>
+                                                        ) : tienePea ? (
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    handleContinuarPea(materia);
+                                                                }}
+                                                                className="bg-[#0070f3] group-hover:bg-[#0060df] text-white shadow-xs inline-flex items-center px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer"
+                                                            >
+                                                                <span>{(esPeriodoHistorico || isPeaAprobadoParaRol(materia.estado_pea, 'dosier_docente')) ? 'Ver PEA' : 'Continuar PEA'}</span>
+                                                            </button>
+                                                        ) : esPeriodoHistorico ? (
+                                                            <span className="text-xs text-zinc-400 dark:text-zinc-500">
+                                                                Sin documento
+                                                            </span>
+                                                        ) : (
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    handleCrearPea(materia);
+                                                                }}
+                                                                disabled={isCreating}
+                                                                className="bg-[#0070f3] group-hover:bg-[#0060df] text-white shadow-xs inline-flex items-center px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
+                                                            >
+                                                                <span>{isCreating ? 'Inicializando...' : 'Elaborar PEA'}</span>
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                </div>
                                             )}
-                                            {isExtra ? (
-                                                <span className="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-500 bg-zinc-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800">
-                                                    No requiere PEA
-                                                </span>
-                                            ) : tienePea ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        handleContinuarPea(materia);
-                                                    }}
-                                                    className="bg-[#0070f3] group-hover:bg-[#0060df] text-white shadow-xs inline-flex items-center px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer"
-                                                >
-                                                    <span>{isPeaAprobadoParaRol(materia.estado_pea, 'dosier_docente') ? 'Ver PEA' : 'Continuar PEA'}</span>
-                                                </button>
-                                            ) : (
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        handleCrearPea(materia);
-                                                    }}
-                                                    disabled={isCreating}
-                                                    className="bg-[#0070f3] group-hover:bg-[#0060df] text-white shadow-xs inline-flex items-center px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
-                                                >
-                                                    <span>{isCreating ? 'Inicializando...' : 'Elaborar PEA'}</span>
-                                                </button>
-                                            )}
-                                        </div>
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
+                                        </SurfaceCard>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    />
                 )
             ) : (
-                /* Vista de PEAs de Otros Docentes */
-                loadingOtros ? (
+                /* Vista de Colaboración con Otros Docentes (Multi-Documento / Expediente) */
+                <div className="space-y-6">
+                {invitacionesDoc.length > 0 && (
+                    <section aria-label="Invitaciones de colaboración recibidas" className="space-y-2.5">
+                        <div className="flex items-center justify-between">
+                            <h2 className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                                Invitaciones recibidas por documento
+                            </h2>
+                            <span className="text-xs font-mono text-[#0070f3] dark:text-blue-400 tabular-nums">
+                                {invitacionesDoc.length} pendiente{invitacionesDoc.length === 1 ? '' : 's'}
+                            </span>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 divide-y divide-slate-100 dark:divide-zinc-800 overflow-hidden">
+                            {invitacionesDoc.map((inv) => {
+                                const isBusy = respondingInvId === inv.id_colaborador;
+                                return (
+                                    <div
+                                        key={inv.id_colaborador}
+                                        className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                                    >
+                                        <div className="min-w-0 space-y-0.5">
+                                            <div className="flex items-center gap-2">
+                                                <span className="w-2 h-2 rounded-full bg-[#0070f3] shrink-0" />
+                                                <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100 truncate">
+                                                    {cleanTemplateTitle(inv.template_name)}
+                                                </span>
+                                            </div>
+                                            <div className="text-xs text-slate-500 dark:text-zinc-400 pl-4 truncate">
+                                                {[inv.nombre_asignatura, inv.nombre_carrera, inv.nombre_propietario ? `Titular: ${inv.nombre_propietario}` : null]
+                                                    .filter(Boolean)
+                                                    .join(' · ')}
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-2 shrink-0 pl-4 sm:pl-0">
+                                            <button
+                                                type="button"
+                                                disabled={isBusy}
+                                                onClick={() => handleResponderInvitacionDoc(inv, false)}
+                                                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer disabled:opacity-40"
+                                            >
+                                                Rechazar
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={isBusy}
+                                                onClick={() => handleResponderInvitacionDoc(inv, true)}
+                                                className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] hover:bg-[#005bb5] text-white transition-colors cursor-pointer disabled:opacity-40"
+                                            >
+                                                {isBusy ? 'Procesando...' : 'Aceptar'}
+                                            </button>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </section>
+                )}
+
+                {colaboracionesActivasFiltradas.length > 0 && (
+                    <section aria-label="Documentos compartidos conmigo" className="space-y-2.5">
+                        <div className="flex items-center justify-between">
+                            <h2 className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                                Documentos compartidos conmigo
+                            </h2>
+                            <span className="text-xs font-mono text-slate-500 dark:text-zinc-400 tabular-nums">
+                                {colaboracionesActivasFiltradas.length} activo{colaboracionesActivasFiltradas.length === 1 ? '' : 's'}
+                            </span>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 divide-y divide-slate-100 dark:divide-zinc-800 overflow-hidden">
+                            {colaboracionesActivasFiltradas.map((doc) => {
+                                const stateLabel = doc.workflow_state ? getEstadoLabel(doc.workflow_state) : null;
+                                const rolLabel = doc.rol_colaboracion === 'REVISOR' ? 'Revisor par' : 'Coautor';
+                                return (
+                                    <div
+                                        key={doc.id_colaborador}
+                                        className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/60 dark:hover:bg-zinc-900/60 transition-colors"
+                                    >
+                                        <div className="min-w-0 space-y-0.5">
+                                            <div className="flex items-center gap-2">
+                                                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                                                <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100 truncate">
+                                                    {cleanTemplateTitle(doc.template_name)}
+                                                </span>
+                                                <span className="text-[11px] text-slate-400 dark:text-zinc-500 shrink-0">
+                                                    · {rolLabel}
+                                                </span>
+                                            </div>
+                                            <div className="text-xs text-slate-500 dark:text-zinc-400 pl-4 truncate">
+                                                {[
+                                                    doc.nombre_asignatura,
+                                                    doc.nombre_carrera,
+                                                    doc.nombre_propietario ? `Titular: ${doc.nombre_propietario}` : null,
+                                                    stateLabel
+                                                ]
+                                                    .filter(Boolean)
+                                                    .join(' · ')}
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-2 shrink-0 pl-4 sm:pl-0">
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    navigate(
+                                                        buildWorkspacePath(
+                                                            doc.template_code,
+                                                            doc.instance_uuid,
+                                                            doc.id_expediente ? `?expediente=${doc.id_expediente}` : '',
+                                                            '/documentacion/mis-proyectos?tab=otros-docentes'
+                                                        )
+                                                    )
+                                                }
+                                                className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] hover:bg-[#005bb5] text-white transition-colors cursor-pointer"
+                                            >
+                                                Abrir documento
+                                            </button>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </section>
+                )}
+
+                {!mostrarDirectorio && invitacionesDoc.length === 0 && colaboracionesActivasFiltradas.length === 0 && (
+                    <SurfaceCard variant="dashed" className="py-10 px-4 text-center space-y-3">
+                        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                            No tienes documentos compartidos en este período
+                        </h3>
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
+                            Cuando otro docente te invite a colaborar en un documento específico desde su expediente, aparecerá aquí para que lo abras directamente.
+                        </p>
+                        {otrosPeas.length > 0 && (
+                            <div className="pt-1">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowDirectorioOtros(true)}
+                                    className="px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                                >
+                                    Explorar asignaturas de otros docentes ({otrosPeas.length})
+                                </button>
+                            </div>
+                        )}
+                    </SurfaceCard>
+                )}
+
+                {otrosPeas.length > 0 && (invitacionesDoc.length > 0 || colaboracionesActivasFiltradas.length > 0 || mostrarDirectorio) && (
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-zinc-800">
+                        <h2 className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                            Asignaturas de otros docentes
+                        </h2>
+                        <button
+                            type="button"
+                            onClick={() => setShowDirectorioOtros(prev => !prev)}
+                            className="text-xs font-medium text-[#0070f3] dark:text-blue-400 hover:underline cursor-pointer"
+                        >
+                            {mostrarDirectorio
+                                ? 'Ocultar directorio'
+                                : `Explorar asignaturas (${otrosPeas.length})`}
+                        </button>
+                    </div>
+                )}
+
+                {mostrarDirectorio && (loadingOtros ? (
                     <div className="py-20 flex flex-col items-center justify-center text-zinc-400 space-y-3">
                         <Loader2 className="w-8 h-8 animate-spin text-zinc-500" />
-                        <p className="text-sm">Consultando PEAs formulados por otros docentes...</p>
+                        <p className="text-sm">Consultando instrumentos de otros docentes...</p>
                     </div>
                 ) : otrosPeasFiltrados.length === 0 ? (
-                    <div className="py-16 px-4 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-800 text-center space-y-3 bg-white dark:bg-zinc-950">
-                        <GraduationCap className="w-10 h-10 mx-auto text-zinc-400" />
-                        <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                            No se encontraron PEAs de otros docentes
+                    <SurfaceCard variant="dashed" className="py-12 px-4 text-center space-y-2">
+                        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                            No se encontraron instrumentos de otros docentes
                         </h3>
-                        <p className="text-sm text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
-                            {search || filterEstado !== 'todos' || filterCarrera !== 'todas' || filterModalidad !== 'todas' || filterDocente !== 'todos'
-                                ? 'No hay PEAs de otros docentes que coincidan con los filtros aplicados en el período actual.'
-                                : 'No existen PEAs formulados por otros docentes en este período académico.'}
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
+                            {search || filterEstado !== 'todos' || filterCarrera !== 'todas' || filterSemestre !== 'todos' || filterModalidad !== 'todas' || filterDocente !== 'todos'
+                                ? 'No hay instrumentos que coincidan con los filtros aplicados en el período actual.'
+                                : 'No existen instrumentos formulados por otros docentes en este período académico.'}
                         </p>
-                    </div>
+                    </SurfaceCard>
                 ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {otrosPeasFiltrados.map((pea) => {
-                            const isCreating = creatingPeaId === pea.id_asignacion;
-                            const isRequesting = requestingColabId === pea.id_asignacion;
-                            const tienePea = Boolean(pea.id_pea && pea.id_pea > 0 && pea.uuid);
-                            const estadoColab = pea.estado_colaboracion;
-                            const tieneAccesoColab = estadoColab === 'Aprobada';
+                    <SemesterSectionList
+                        groups={otrosPeasPorSemestre}
+                        itemNoun={{ singular: 'instrumento', plural: 'instrumentos' }}
+                        renderGroupContent={(groupPeas) => (
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                {groupPeas.map((pea) => {
+                                    const isCreating = creatingPeaId === pea.id_asignacion;
+                                    const isRequesting = requestingColabId === pea.id_asignacion;
+                                    const tienePea = Boolean(pea.id_pea && pea.id_pea > 0 && pea.uuid);
+                                    const estadoColab = pea.estado_colaboracion;
+                                    const tieneAccesoColab = estadoColab === 'Aprobada';
+                                    const nivelLabel = pea.semestre_nivel ?? (pea as { ciclo?: string }).ciclo;
 
-                            const keyIdentifier = (pea.id_pea && pea.id_pea > 0)
-                                ? `pea-${pea.id_pea}`
-                                : (pea.uuid && pea.uuid.length > 0)
-                                    ? `uuid-${pea.uuid}`
-                                    : (pea.id_asignacion && pea.id_asignacion > 0)
-                                        ? `asig-${pea.id_asignacion}`
-                                        : `asig-${pea.id_carrera}-${pea.id_asignatura}-${pea.id_docente_elaborador || 'doc'}-${pea.paralelo || 'U'}`;
+                                    const keyIdentifier = (pea.id_pea && pea.id_pea > 0)
+                                        ? `pea-${pea.id_pea}`
+                                        : (pea.uuid && pea.uuid.length > 0)
+                                            ? `uuid-${pea.uuid}`
+                                            : (pea.id_asignacion && pea.id_asignacion > 0)
+                                                ? `asig-${pea.id_asignacion}`
+                                                : `asig-${pea.id_carrera}-${pea.id_asignatura}-${pea.id_docente_elaborador || 'doc'}-${pea.paralelo || 'U'}`;
 
-                            const handleCardClick = () => {
-                                if (tieneAccesoColab && !isCreating) {
-                                    handleColaborarPea(pea);
-                                }
-                            };
-
-                            return (
-                                <div
-                                    key={keyIdentifier}
-                                    role={tieneAccesoColab ? 'button' : undefined}
-                                    tabIndex={tieneAccesoColab ? 0 : undefined}
-                                    onClick={handleCardClick}
-                                    onKeyDown={tieneAccesoColab ? (e) => {
-                                        if (e.key === 'Enter' || e.key === ' ') {
-                                            e.preventDefault();
-                                            handleCardClick();
+                                    const handleCardClick = () => {
+                                        if (tieneAccesoColab && !isCreating) {
+                                            handleColaborarPea(pea);
                                         }
-                                    } : undefined}
-                                    className={`group rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 flex flex-col justify-between space-y-4 text-left transition-all ${
-                                        tieneAccesoColab
-                                            ? 'hover:border-[#0070f3] dark:hover:border-blue-500 hover:shadow-md cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0070f3] focus:ring-offset-2 dark:focus:ring-offset-zinc-950'
-                                            : ''
-                                    }`}
-                                >
-                                    {/* Top: Carrera e Indicador de Colaboración */}
-                                    <div className="space-y-2">
-                                        <div className="flex items-center justify-between gap-2">
-                                            {carrerasDisponibles.length > 1 ? (
-                                                <div className="text-xs text-zinc-500 dark:text-zinc-400 font-medium truncate">
-                                                    <span className="truncate">{pea.nombre_carrera || 'Carrera Institucional'}</span>
-                                                </div>
-                                            ) : <div />}
-                                            {estadoColab === 'Aprobada' ? (
-                                                <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                                    <span>Colaborador</span>
-                                                </div>
-                                            ) : estadoColab === 'Pendiente' ? (
-                                                <div className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
-                                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                                                    <span>Solicitud enviada</span>
-                                                </div>
-                                            ) : null}
-                                        </div>
+                                    };
 
-                                        {/* Título de la Asignatura */}
-                                        <h2 className={`text-base font-bold text-zinc-900 dark:text-zinc-100 leading-snug line-clamp-2 ${
-                                            tieneAccesoColab ? 'group-hover:text-[#0070f3] dark:group-hover:text-blue-400 transition-colors' : ''
-                                        }`}>
-                                            {pea.nombre_asignatura}
-                                        </h2>
+                                    return (
+                                        <SurfaceCard
+                                            key={keyIdentifier}
+                                            interactive={tieneAccesoColab}
+                                            onClick={tieneAccesoColab ? handleCardClick : undefined}
+                                            className="group flex flex-col justify-between space-y-4 text-left"
+                                        >
+                                            {/* Top: Carrera e Indicador de Colaboración */}
+                                            <div className="space-y-2">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <div className="text-xs text-zinc-500 dark:text-zinc-400 font-medium truncate">
+                                                        <span className="truncate">{pea.nombre_carrera || 'Carrera Institucional'}</span>
+                                                    </div>
+                                                    {estadoColab === 'Aprobada' ? (
+                                                        <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400 shrink-0">
+                                                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                                            <span>Colaborador</span>
+                                                        </div>
+                                                    ) : estadoColab === 'Pendiente' ? (
+                                                        <div className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400 shrink-0">
+                                                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                                                            <span>Solicitud enviada</span>
+                                                        </div>
+                                                    ) : null}
+                                                </div>
 
-                                        {/* Docente Titular y Metadatos */}
-                                        <div className="space-y-1.5 pt-1">
-                                            <div className="text-xs text-zinc-600 dark:text-zinc-300 font-medium flex items-center gap-1.5 truncate">
-                                                <UserCheck className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-                                                <span className="text-zinc-400">Titular:</span>
-                                                <span className="truncate">{pea.nombre_docente_elaborador || 'Docente Asignado'}</span>
-                                            </div>
-                                            <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
-                                                {pea.ciclo && <span>{pea.ciclo}</span>}
-                                                {pea.ciclo && (
-                                                    <span className="text-zinc-300 dark:text-zinc-700">·</span>
-                                                )}
-                                                <span className="font-medium text-zinc-700 dark:text-zinc-300">
-                                                    {formatModalidad(pea.modalidad)}
-                                                </span>
-                                            </div>
-                                        </div>
-                                    </div>
+                                                {/* Título de la Asignatura */}
+                                                <h2 className={`text-base font-bold text-zinc-900 dark:text-zinc-100 leading-snug line-clamp-2 ${
+                                                    tieneAccesoColab ? 'group-hover:text-[#0070f3] dark:group-hover:text-blue-400 transition-colors' : ''
+                                                }`}>
+                                                    {pea.nombre_asignatura}
+                                                </h2>
 
-                                    {/* Botón de Acción Principal - Con aislamiento de eventos */}
-                                    <div className="pt-2 flex items-center justify-end border-t border-slate-100 dark:border-zinc-900">
-                                        {estadoColab === 'Aprobada' ? (
-                                            <button
-                                                type="button"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    handleColaborarPea(pea);
-                                                }}
-                                                disabled={isCreating}
-                                                className="bg-[#0070f3] group-hover:bg-[#0060df] text-white shadow-xs inline-flex items-center px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
-                                            >
-                                                <span>
-                                                    {isCreating
-                                                        ? 'Inicializando...'
-                                                        : tienePea
-                                                            ? (pea.estado === 'Aprobado' ? 'Ver PEA' : 'Colaborar / Ver PEA')
-                                                            : 'Iniciar y Colaborar'}
-                                                </span>
-                                            </button>
-                                        ) : estadoColab === 'Pendiente' ? (
-                                            <div className="flex flex-wrap items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
-                                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60">
-                                                    <Clock className="w-3.5 h-3.5 animate-pulse text-amber-500" />
-                                                    <span>Solicitud Pendiente</span>
-                                                </span>
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        setCancelarModalPea(pea);
-                                                    }}
-                                                    className="text-xs text-slate-500 hover:text-rose-600 dark:text-zinc-400 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-800 transition-colors cursor-pointer font-medium"
-                                                    title="Retirar o anular la solicitud de colaboración pendiente"
-                                                >
-                                                    Quitar Solicitud
-                                                </button>
+                                                {/* Docente Titular y Metadatos */}
+                                                <div className="space-y-1.5 pt-1">
+                                                    <div className="text-xs text-zinc-600 dark:text-zinc-300 font-medium flex items-center gap-1.5 truncate">
+                                                        <span className="text-zinc-400">Titular:</span>
+                                                        <span className="truncate">{pea.nombre_docente_elaborador || 'Docente Asignado'}</span>
+                                                    </div>
+                                                    <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                                                        {nivelLabel && <span>{nivelLabel}</span>}
+                                                        {nivelLabel && (
+                                                            <span className="text-zinc-300 dark:text-zinc-700">·</span>
+                                                        )}
+                                                        <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                                                            {formatModalidad(pea.modalidad)}
+                                                        </span>
+                                                    </div>
+                                                </div>
                                             </div>
-                                        ) : (
-                                            <button
-                                                type="button"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    handleSolicitarColaborar(pea);
-                                                }}
-                                                disabled={isRequesting}
-                                                className="bg-[#0070f3] hover:bg-[#0060df] text-white shadow-xs inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
-                                            >
-                                                {isRequesting ? (
-                                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+
+                                            {/* Botón de Acción Principal - Con aislamiento de eventos */}
+                                            <div className="pt-2 flex items-center justify-end border-t border-slate-100 dark:border-zinc-900">
+                                                {esPeriodoHistorico ? (
+                                                    (pea.id_expediente || tienePea) ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                if (pea.id_expediente) {
+                                                                    navigate(`/documentacion/expediente/${pea.id_expediente}`);
+                                                                } else if (pea.uuid) {
+                                                                    navigate(`/documentacion/mis-proyectos/workspace/pea-oficial/${pea.uuid}?edit=pea-oficial`);
+                                                                }
+                                                            }}
+                                                            className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 inline-flex items-center px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer"
+                                                        >
+                                                            <span>{pea.id_expediente ? 'Ver expediente' : 'Ver PEA'}</span>
+                                                        </button>
+                                                    ) : (
+                                                        <span className="text-xs text-zinc-400 dark:text-zinc-500">
+                                                            Solo lectura
+                                                        </span>
+                                                    )
+                                                ) : estadoColab === 'Aprobada' ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleColaborarPea(pea);
+                                                        }}
+                                                        disabled={isCreating}
+                                                        className="bg-[#0070f3] group-hover:bg-[#0060df] text-white shadow-xs inline-flex items-center px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
+                                                    >
+                                                        <span>
+                                                            {isCreating
+                                                                ? 'Inicializando...'
+                                                                : pea.id_expediente
+                                                                    ? 'Abrir expediente'
+                                                                    : tienePea
+                                                                        ? (pea.estado === 'Aprobado' ? 'Ver documento' : 'Colaborar')
+                                                                        : 'Iniciar y Colaborar'}
+                                                        </span>
+                                                    </button>
+                                                ) : estadoColab === 'Pendiente' ? (
+                                                    <div className="flex flex-wrap items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
+                                                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300 px-2">
+                                                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                                                            <span>Solicitud pendiente</span>
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                setCancelarModalPea(pea);
+                                                            }}
+                                                            className="text-xs text-slate-500 hover:text-rose-600 dark:text-zinc-400 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-800 transition-colors cursor-pointer font-medium"
+                                                            title="Retirar o anular la solicitud de colaboración pendiente"
+                                                        >
+                                                            Cancelar solicitud
+                                                        </button>
+                                                    </div>
                                                 ) : (
-                                                    <UserPlus className="w-3.5 h-3.5" />
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleSolicitarColaborar(pea);
+                                                        }}
+                                                        disabled={isRequesting}
+                                                        className="bg-[#0070f3] hover:bg-[#0060df] text-white shadow-xs inline-flex items-center px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
+                                                    >
+                                                        <span>
+                                                            {isRequesting
+                                                                ? 'Enviando...'
+                                                                : estadoColab === 'Rechazada'
+                                                                    ? 'Volver a solicitar'
+                                                                    : 'Solicitar colaboración'}
+                                                        </span>
+                                                    </button>
                                                 )}
-                                                <span>
-                                                    {isRequesting
-                                                        ? 'Enviando...'
-                                                        : estadoColab === 'Rechazada'
-                                                            ? 'Re-solicitar Colaborar'
-                                                            : 'Solicitar Colaborar'}
-                                                </span>
-                                            </button>
-                                        )}
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
-                )
+                                            </div>
+                                        </SurfaceCard>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    />
+                ))}
+                </div>
             )}
             </>
             )}
@@ -1225,7 +1581,7 @@ export const MisAsignaturasPage: React.FC = () => {
                 pea={cancelarModalPea}
                 isCanceling={isCanceling}
             />
-        </div>
+        </PageContainer>
     );
 };
 

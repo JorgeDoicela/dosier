@@ -11,6 +11,7 @@ export interface SelectedPerson {
     email: string;
     tipo: string;
     carrera?: string;
+    elegible?: boolean;
 }
 
 export const USER_TYPES = [
@@ -38,6 +39,10 @@ export interface RecipientPickerProps {
     periodos: PeriodoAcademicoItem[];
     selected: SelectedPerson[];
     onSelected: (people: SelectedPerson[]) => void;
+    selectedGroupIds?: number[];
+    onSelectedGroupIds?: React.Dispatch<React.SetStateAction<number[]>>;
+    soloElegibles?: boolean;
+    onSoloElegibles?: (val: boolean) => void;
     broadcastRole: string;
     onBroadcastRole: (role: string) => void;
     broadcastCarreraId: string;
@@ -57,7 +62,8 @@ const mapApiUserToPerson = (u: Record<string, unknown>): SelectedPerson => ({
     nombre: String(u.nombre_completo ?? u.nombreCompleto ?? u.nombre ?? 'Sin nombre').trim(),
     email: String(u.email ?? u.email_institucional ?? '').trim(),
     tipo: String(u.type ?? u.tipo ?? 'DOCENTE'),
-    carrera: String(u.departamento ?? u.carrera ?? u.cargo_instituto ?? '').trim()
+    carrera: String(u.departamento ?? u.carrera ?? u.cargo_instituto ?? '').trim(),
+    elegible: u.elegible === undefined ? true : Boolean(u.elegible)
 });
 
 const personKey = (p: SelectedPerson) =>
@@ -71,6 +77,8 @@ const canSelectPerson = (p: SelectedPerson) =>
 
 export const RecipientPicker: React.FC<RecipientPickerProps> = ({
     scope, carreras, periodos, selected, onSelected,
+    selectedGroupIds = [], onSelectedGroupIds,
+    soloElegibles = false, onSoloElegibles,
     broadcastRole, onBroadcastRole,
     broadcastCarreraId, onBroadcastCarreraId,
     selectedCarreraIds, onSelectedCarreraIds,
@@ -83,6 +91,7 @@ export const RecipientPicker: React.FC<RecipientPickerProps> = ({
     const [filterType, setFilterType] = useState('DOCENTE');
     const [filterCarreraId, setFilterCarreraId] = useState('');
     const [results, setResults] = useState<SelectedPerson[]>([]);
+    const [savedGroups, setSavedGroups] = useState<Array<{ idGrupo: number; nombre: string; totalMiembros: number; nombreCarrera?: string | null; soloElegibles: boolean }>>([]);
     const [searching, setSearching] = useState(false);
     const [searchError, setSearchError] = useState<string | null>(null);
     const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -119,7 +128,23 @@ export const RecipientPicker: React.FC<RecipientPickerProps> = ({
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
-    const searchUsers = useCallback(async (q: string, type: string, carreraId: string) => {
+    useEffect(() => {
+        emailService.getGroups()
+            .then(list => {
+                setSavedGroups(
+                    (Array.isArray(list) ? list : []).map(g => ({
+                        idGrupo: Number(g.id_grupo ?? g.idGrupo ?? 0),
+                        nombre: String(g.nombre || ''),
+                        totalMiembros: Number(g.total_miembros ?? g.totalMiembros ?? 0),
+                        nombreCarrera: (g.nombre_carrera ?? g.nombreCarrera ?? null) as string | null,
+                        soloElegibles: Boolean(g.solo_elegibles ?? g.soloElegibles ?? false)
+                    })).filter(g => g.idGrupo > 0)
+                );
+            })
+            .catch(() => setSavedGroups([]));
+    }, []);
+
+    const searchUsers = useCallback(async (q: string, type: string, carreraId: string, onlyElig: boolean) => {
         setSearching(true);
         setSearchError(null);
         try {
@@ -127,7 +152,8 @@ export const RecipientPicker: React.FC<RecipientPickerProps> = ({
                 search: q.trim() || undefined,
                 type: type || undefined,
                 carreraId: carreraId || undefined,
-                limit: 50
+                limit: 50,
+                soloElegibles: onlyElig || undefined
             });
             const mapped = (Array.isArray(raw) ? raw : []).map((u) =>
                 mapApiUserToPerson(u as unknown as Record<string, unknown>)
@@ -145,11 +171,11 @@ export const RecipientPicker: React.FC<RecipientPickerProps> = ({
     useEffect(() => {
         clearTimeout(debounceRef.current);
         debounceRef.current = setTimeout(
-            () => searchUsers(query, filterType, filterCarreraId),
+            () => searchUsers(query, filterType, filterCarreraId, soloElegibles),
             query.trim() ? 280 : 80
         );
         return () => clearTimeout(debounceRef.current);
-    }, [query, filterType, filterCarreraId, searchUsers]);
+    }, [query, filterType, filterCarreraId, soloElegibles, searchUsers]);
 
     const add = (p: SelectedPerson) => {
         if (!canSelectPerson(p)) return;
@@ -165,6 +191,7 @@ export const RecipientPicker: React.FC<RecipientPickerProps> = ({
     };
 
     const hasGroupSelection = Boolean(
+        selectedGroupIds.length > 0 ||
         broadcastRole ||
         broadcastCarreraId ||
         selectedCarreraIds.length > 0 ||
@@ -172,33 +199,26 @@ export const RecipientPicker: React.FC<RecipientPickerProps> = ({
         selectedPeaEstado
     );
 
-    const clearGroupSelection = () => {
-        onBroadcastRole('');
-        onBroadcastCarreraId('');
-        onSelectedCarreraIds([]);
-        onSelectedModalidadIds([]);
-        onSelectedPeaEstado('');
-        onSelectedPeriodoFiltro('');
+    const toggleSavedGroup = (idGrupo: number) => {
+        if (!onSelectedGroupIds) return;
+        onSelectedGroupIds(prev =>
+            prev.includes(idGrupo) ? prev.filter(id => id !== idGrupo) : [...prev, idGrupo]
+        );
     };
 
+    // Cambio de pestaña NO destructivo: permite combinar personas específicas + grupos guardados + segmentación dinámica
     const handleModeChange = (nextMode: 'personas' | 'difusion') => {
         if (nextMode === mode) return;
-        if (nextMode === 'personas') {
-            clearGroupSelection();
-        } else {
-            onSelected([]);
-        }
         setMode(nextMode);
     };
 
-    const totalDestinatarios =
-        mode === 'personas'
-            ? selected.length > 0
-                ? `${selected.length} persona${selected.length > 1 ? 's' : ''}`
-                : 'Sin destinatarios'
-            : hasGroupSelection
-                ? 'Envío por grupo'
-                : 'Sin criterios';
+    const summaryParts: string[] = [];
+    if (selected.length > 0) summaryParts.push(`${selected.length} persona${selected.length > 1 ? 's' : ''}`);
+    if (selectedGroupIds.length > 0) summaryParts.push(`${selectedGroupIds.length} grupo${selectedGroupIds.length > 1 ? 's' : ''}`);
+    if (broadcastRole || broadcastCarreraId || selectedCarreraIds.length > 0 || selectedModalidadIds.length > 0 || selectedPeaEstado) {
+        summaryParts.push('segmentación');
+    }
+    const totalDestinatarios = summaryParts.length > 0 ? summaryParts.join(' · ') : 'Sin destinatarios';
 
     return (
         <div className="space-y-3 pt-1">
@@ -215,18 +235,58 @@ export const RecipientPicker: React.FC<RecipientPickerProps> = ({
                                 : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 font-medium'
                                 }`}
                         >
-                            {m === 'personas' ? 'Personas específicas' : 'Grupos y segmentación'}
+                            {m === 'personas' ? 'Personas y grupos' : 'Segmentación dinámica'}
                         </button>
                     ))}
                 </nav>
-                <span className="text-xs text-text-dim shrink-0 pb-2">
-                    {totalDestinatarios}
-                </span>
+                <div className="flex items-center gap-3 shrink-0 pb-2">
+                    {onSoloElegibles && (
+                        <label className="inline-flex items-center gap-1.5 text-xs text-text-dim cursor-pointer select-none">
+                            <input
+                                type="checkbox"
+                                checked={soloElegibles}
+                                onChange={e => onSoloElegibles(e.target.checked)}
+                                className="rounded border-slate-300 dark:border-zinc-700 text-[#0070f3] focus:ring-[#0070f3]"
+                            />
+                            <span>Solo elegibles</span>
+                        </label>
+                    )}
+                    <span className="text-xs text-text-dim">
+                        {totalDestinatarios}
+                    </span>
+                </div>
             </div>
 
-            {/* ── MODO PERSONAS ── */}
+            {/* ── MODO PERSONAS Y GRUPOS ── */}
             {mode === 'personas' && (
                 <div className="space-y-3">
+                    {savedGroups.length > 0 && onSelectedGroupIds && (
+                        <div className="space-y-1.5">
+                            <span className="block text-[11px] font-mono uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                                Grupos de personas
+                            </span>
+                            <div className="flex flex-wrap gap-2">
+                                {savedGroups.map(g => {
+                                    const active = selectedGroupIds.includes(g.idGrupo);
+                                    return (
+                                        <button
+                                            key={g.idGrupo}
+                                            type="button"
+                                            onClick={() => toggleSavedGroup(g.idGrupo)}
+                                            className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
+                                                active
+                                                    ? 'bg-[#0070f3] text-white border-[#0070f3]'
+                                                    : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800'
+                                            }`}
+                                        >
+                                            {g.nombre} ({g.totalMiembros})
+                                            {g.nombreCarrera ? ` · ${g.nombreCarrera}` : ''}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
                     {(scope.isGlobalScope || availableUserTypes.length > 1 || carreras.length > 1) && (
                         <div className={`grid grid-cols-1 ${(scope.isGlobalScope || availableUserTypes.length > 1) && carreras.length > 1 ? 'sm:grid-cols-2' : ''} gap-3`}>
                             {(scope.isGlobalScope || availableUserTypes.length > 1) && (
@@ -385,6 +445,9 @@ export const RecipientPicker: React.FC<RecipientPickerProps> = ({
                     scope={scope}
                     carreras={carreras}
                     periodos={periodos}
+                    selectedPeople={selected}
+                    selectedGroupIds={selectedGroupIds}
+                    soloElegibles={soloElegibles}
                     broadcastRole={broadcastRole}
                     onBroadcastRole={onBroadcastRole}
                     selectedCarreraIds={selectedCarreraIds}

@@ -2,6 +2,23 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versionado semántico.
 
+## [0.3.0] - 2026-12-22
+
+### Agregado
+- Arquitectura de portafolio multi-documento y expediente consolidado por asignatura (PEA, Plan Analítico y documentos curriculares asociados).
+- Planificación documental y académica en cascada en el módulo de Calendario con soporte multi-documento.
+- Formato 2026 para Plan Analítico con exportación PDF horizontal, agrupación por semestre y filtros por rol.
+- Consulta histórica por períodos académicos (límite canónico de 3 períodos) y verificación docente pública.
+- Desacoplamiento de colaboración docente multi-documento y revisión curricular por expedientes.
+- Script DDL consolidado de producción compatible con MySQL 5.7 (`scripts/base_datos/`).
+
+### Cambiado
+- Unificación de contenedores visuales (`PageContainer` y `SurfaceCard`) y simplificación de calendario, dashboards y firma digital.
+- Sincronización de docentes activos desde `profesores` y refuerzo RBAC multi-documento.
+
+### Eliminado
+- Tablas obsoletas `doc_*` sin uso y módulo heredado de notas rápidas.
+
 ## [0.2.0] - 2026-12-15
 
 ### Agregado

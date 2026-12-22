@@ -10,11 +10,18 @@ import {
     cambiarEstadoPea,
     type PeaDto
 } from '../../../../services/peaService';
+import {
+    documentPortfolioService,
+    type DocumentCapabilities,
+    type DocumentValidationResultDto
+} from '../../../../services/documentPortfolioService';
+import { DocumentTemplateRegistry } from '../../../../core/documents/registry/DocumentTemplateRegistry';
 import { recordRecentSubjectOpen } from '../../../../utils/recentSubjectStorage';
 import { useAuth } from '../../../../api/AuthContext';
 
 interface UseRevisionTecnicaDataParams {
     projectUuid: string | undefined;
+    isInstanceRoute?: boolean;
     navigate: (path: string) => void;
     addToast: (title: string, message: string, type?: 'success' | 'error' | 'warning' | 'info' | 'default', url?: string, onUndo?: () => void | Promise<void>) => void;
     confirm: (options: { title: string; message: string; confirmText?: string; cancelText?: string; variant?: 'primary' | 'destructive' | 'warning' }) => Promise<boolean>;
@@ -26,13 +33,14 @@ interface UseRevisionTecnicaDataParams {
 
 export const useRevisionTecnicaData = ({
     projectUuid,
+    isInstanceRoute = false,
     navigate: _navigate,
     addToast,
     confirm,
     comments,
     setComments: _setComments
 }: UseRevisionTecnicaDataParams) => {
-    const { isCoordAcad, isVicerrector } = useAuth();
+    const { isCoordAcad, isVicerrector, isAdmin } = useAuth();
     const addToastRef = useRef(addToast);
     const confirmRef = useRef(confirm);
 
@@ -43,6 +51,13 @@ export const useRevisionTecnicaData = ({
 
     const [project, setProject] = useState<ProjectDetail | null>(null);
     const [rawPea, setRawPea] = useState<PeaDto | null>(null);
+    const [resolvedInstanceUuid, setResolvedInstanceUuid] = useState<string | undefined>(undefined);
+    const [resolvedPeaUuid, setResolvedPeaUuid] = useState<string | undefined>(undefined);
+    const [templateCode, setTemplateCode] = useState<string>('PEA_OFICIAL');
+    const [templateName, setTemplateName] = useState<string>('Programa de Estudio de la Asignatura (PEA)');
+    const [isPeaDocument, setIsPeaDocument] = useState<boolean>(!isInstanceRoute);
+    const [capabilities, setCapabilities] = useState<DocumentCapabilities | null>(null);
+    const [validationResult, setValidationResult] = useState<DocumentValidationResultDto | null>(null);
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
     const [pdfUrl, setPdfUrl] = useState<string | null>(null);
@@ -51,15 +66,16 @@ export const useRevisionTecnicaData = ({
     const [templateBlocks, setTemplateBlocks] = useState<any[]>([]);
     const [templateSections, setTemplateSections] = useState<any[]>([]);
 
-    const loadTemplateBlocks = useCallback(async (uuid: string, preloadedInstance?: any) => {
+    const loadTemplateBlocks = useCallback(async (uuid: string, preloadedInstance?: any, codeOverride?: string) => {
         try {
             let loadedBlocks: any[] = [];
+            const effectiveCode = codeOverride || preloadedInstance?.template_code || preloadedInstance?.templateCode || 'PEA_OFICIAL';
 
             try {
                 const instanceRes = preloadedInstance !== undefined
                     ? preloadedInstance
                     : await documentInstanceService.resolve({
-                        templateCode: 'PEA_OFICIAL',
+                        templateCode: effectiveCode,
                         entityUuid: uuid
                     });
 
@@ -86,13 +102,13 @@ export const useRevisionTecnicaData = ({
 
             if (loadedBlocks.length === 0) {
                 try {
-                    const uiConfigRes = await documentInstanceService.getTemplateUiConfig('PEA_OFICIAL');
+                    const uiConfigRes = await documentInstanceService.getTemplateUiConfig(effectiveCode);
                     if (uiConfigRes?.sections && Array.isArray(uiConfigRes.sections)) {
                         setTemplateSections(uiConfigRes.sections);
                     }
                 } catch {}
 
-                const tmplRes = await documentTemplateService.getTemplateByCode('PEA_OFICIAL');
+                const tmplRes = await documentTemplateService.getTemplateByCode(effectiveCode).catch(() => null);
                 const rawHtml = tmplRes?.htmlContent || (tmplRes as any)?.html_content;
                 if (rawHtml) {
                     const match = rawHtml.match(/<!-- DOSIER_SECTIONS_JSON:\s*(.*?) -->/);
@@ -335,6 +351,124 @@ export const useRevisionTecnicaData = ({
         setLoading(true);
         try {
             recordRecentSubjectOpen({ uuid: projectUuid });
+
+            // 1. Intentar resolver primero como DocumentInstance agnóstica (multi-documento)
+            let directInstance: any = null;
+            try {
+                directInstance = await documentInstanceService.getById(projectUuid);
+            } catch {
+                directInstance = null;
+            }
+
+            if (directInstance && (directInstance.uuid || directInstance.Uuid)) {
+                const instUuid = directInstance.uuid || directInstance.Uuid;
+                const code = (directInstance.template_code || directInstance.templateCode || 'PEA_OFICIAL').toUpperCase();
+                const entityUuid = directInstance.entity_uuid || directInstance.entityUuid;
+                const isPea = code === 'PEA_OFICIAL';
+
+                setResolvedInstanceUuid(instUuid);
+                setTemplateCode(code);
+                setIsPeaDocument(isPea);
+
+                const [capsRes, valRes] = await Promise.all([
+                    documentPortfolioService.getCapabilities(instUuid).catch(() => null),
+                    documentPortfolioService.validateInstance(instUuid).catch(() => null)
+                ]);
+                setCapabilities(capsRes);
+                setValidationResult(valRes);
+
+                if (isPea && entityUuid) {
+                    const pea = await getPeaByUuid(entityUuid).catch(() => null);
+                    if (pea) {
+                        setRawPea(pea);
+                        setResolvedPeaUuid(pea.uuid || entityUuid);
+                        setTemplateName('Programa de Estudio de la Asignatura (PEA)');
+                        const projectDetail: ProjectDetail = {
+                            uuid: pea.uuid,
+                            title: pea.nombreAsignatura || (pea as any).nombre_asignatura || directInstance.title || '(Sin asignatura)',
+                            status: directInstance.workflow_state || directInstance.workflowState || pea.estado || 'Borrador',
+                            presupuesto: 0,
+                            convocatoriaMontoMaximo: null,
+                            convocatoria: (pea as any).nombrePeriodo || (pea as any).nombre_periodo || pea.idPeriodo || '',
+                            linea: pea.nombreCarrera || (pea as any).nombre_carrera || '',
+                            carrera: pea.nombreCarrera || (pea as any).nombre_carrera || '',
+                            dominio: pea.unidadOrganizacion || (pea as any).unidad_organizacion || '',
+                            descripcion: pea.objetivoAsignatura || (pea as any).objetivo_asignatura || '',
+                            directorProyecto: pea.nombreDocenteElaborador || (pea as any).nombre_docente_elaborador || 'Docente Titular',
+                            codigo_asignatura: pea.codigoAsignatura || (pea as any).codigo_asignatura || '',
+                            modalidad: pea.modalidad || 'Presencial',
+                            semestre_nivel: pea.semestreNivel || (pea as any).semestre_nivel || '',
+                            horas_totales: pea.totalHorasAsignatura || (pea as any).total_horas_asignatura || 0,
+                            creditos: pea.creditos || 0,
+                            horas_docencia: pea.horasContactoDocente || (pea as any).horas_contacto_docente || 0,
+                            horas_practica: pea.horasPracticoExperimental || (pea as any).horas_practico_experimental || 0,
+                            horas_autonomo: pea.horasAutonomo || (pea as any).horas_autonomo || 0,
+                            docente_elaborador: pea.nombreDocenteElaborador || (pea as any).nombre_docente_elaborador || pea.idDocenteElaborador || '',
+                            periodo: (pea as any).nombrePeriodo || (pea as any).nombre_periodo || pea.idPeriodo || '',
+                            peaData: pea
+                        };
+                        setProject(projectDetail);
+                        loadPdf(instUuid, directInstance);
+                        await calculateMetrics(entityUuid, pea, directInstance);
+                        await loadTemplateBlocks(entityUuid, directInstance, code);
+                        return;
+                    }
+                }
+
+                // Documento multi-plantilla genérico (PLAN_ANALITICO, SEGUIMIENTO_TUTORIAS, INFORME_ACOMPANAMIENTO_CARRERA, etc.)
+                setRawPea(null);
+                setResolvedPeaUuid(undefined);
+                let parsedSnap: Record<string, any> = {};
+                try {
+                    const rawJson = directInstance.data_snapshot_json || directInstance.dataSnapshotJson || '{}';
+                    parsedSnap = typeof rawJson === 'string' ? JSON.parse(rawJson) : (rawJson || {});
+                } catch {
+                    parsedSnap = {};
+                }
+                setDocSnapshot(parsedSnap);
+
+                const registryMeta = DocumentTemplateRegistry[code];
+                const resolvedTplName = registryMeta?.title || directInstance.template_name || code;
+                setTemplateName(resolvedTplName);
+
+                const docTitle =
+                    directInstance.title ||
+                    parsedSnap.NombreAsignatura ||
+                    parsedSnap.nombre_asignatura ||
+                    parsedSnap.Titulo ||
+                    resolvedTplName;
+
+                const genericDetail: ProjectDetail = {
+                    uuid: instUuid,
+                    title: docTitle,
+                    status: directInstance.workflow_state || directInstance.workflowState || capsRes?.workflow_state || 'Borrador',
+                    presupuesto: 0,
+                    convocatoriaMontoMaximo: null,
+                    convocatoria: parsedSnap.Periodo || parsedSnap.periodo || directInstance.id_periodo || '',
+                    linea: parsedSnap.Carrera || parsedSnap.carrera || '',
+                    carrera: parsedSnap.Carrera || parsedSnap.carrera || '',
+                    dominio: resolvedTplName,
+                    descripcion: parsedSnap.ObjetivoAsignatura || parsedSnap.Objetivo || '',
+                    directorProyecto: parsedSnap.DocenteElaborador || parsedSnap.Docente || parsedSnap.Responsable || '',
+                    codigo_asignatura: parsedSnap.CodigoAsignatura || parsedSnap.codigo_asignatura || '',
+                    modalidad: parsedSnap.Modalidad || parsedSnap.modalidad || '',
+                    semestre_nivel: parsedSnap.Nivel || parsedSnap.Semestre || parsedSnap.nivel || '',
+                    horas_totales: Number(parsedSnap.TotalHorasAsignatura || 0),
+                    creditos: Number(parsedSnap.Creditos || 0),
+                    horas_docencia: Number(parsedSnap.HorasContactoDocente || 0),
+                    horas_practica: Number(parsedSnap.HorasPracticoExperimental || 0),
+                    horas_autonomo: Number(parsedSnap.HorasAutonomo || 0),
+                    docente_elaborador: parsedSnap.DocenteElaborador || parsedSnap.Docente || parsedSnap.Responsable || '',
+                    periodo: parsedSnap.Periodo || parsedSnap.periodo || directInstance.id_periodo || ''
+                };
+
+                setProject(genericDetail);
+                loadPdf(instUuid, directInstance);
+                await loadTemplateBlocks(instUuid, directInstance, code);
+                return;
+            }
+
+            // 2. Fallback retrocompatible: projectUuid corresponde a un DocPea.Uuid clásico
             const [pea, instanceRes] = await Promise.all([
                 getPeaByUuid(projectUuid),
                 documentInstanceService.resolve({
@@ -343,6 +477,20 @@ export const useRevisionTecnicaData = ({
                 }).catch(() => null)
             ]);
             setRawPea(pea);
+            setIsPeaDocument(true);
+            setTemplateCode('PEA_OFICIAL');
+            setTemplateName('Programa de Estudio de la Asignatura (PEA)');
+            setResolvedPeaUuid(pea?.uuid || projectUuid);
+            const resolvedInstUuid = instanceRes?.uuid || (instanceRes as any)?.Uuid;
+            setResolvedInstanceUuid(resolvedInstUuid);
+            if (resolvedInstUuid) {
+                const [capsRes, valRes] = await Promise.all([
+                    documentPortfolioService.getCapabilities(resolvedInstUuid).catch(() => null),
+                    documentPortfolioService.validateInstance(resolvedInstUuid).catch(() => null)
+                ]);
+                setCapabilities(capsRes);
+                setValidationResult(valRes);
+            }
             if (pea) {
                 recordRecentSubjectOpen({
                     uuid: pea.uuid || projectUuid,
@@ -379,10 +527,10 @@ export const useRevisionTecnicaData = ({
             setProject(projectDetail);
             loadPdf(projectUuid, instanceRes);
             await calculateMetrics(projectUuid, pea, instanceRes);
-            await loadTemplateBlocks(projectUuid, instanceRes);
+            await loadTemplateBlocks(projectUuid, instanceRes, 'PEA_OFICIAL');
         } catch (err) {
-            console.error('[DOSIER] Error al cargar detalles de revisión del PEA:', err);
-            addToastRef.current("Error", "No se pudo cargar el expediente curricular del PEA.", "error");
+            console.error('[DOSIER] Error al cargar detalles de revisión documental:', err);
+            addToastRef.current("Error", "No se pudo cargar el documento para revisión curricular.", "error");
         } finally {
             setLoading(false);
         }
@@ -420,7 +568,27 @@ export const useRevisionTecnicaData = ({
 
         setSubmitting(true);
         try {
-            const resultado = await firmarPea(projectUuid, {
+            if (!isPeaDocument || !rawPea) {
+                const targetInst = resolvedInstanceUuid || projectUuid;
+                const nextState = capabilities?.siguiente_estado
+                    || (isVicerrector || isAdmin ? 'Aprobado' : isCoordAcad ? 'RevisadoAcad' : 'RevisadoCoord');
+                const res = await documentPortfolioService.transitionWorkflow(
+                    targetInst,
+                    nextState,
+                    generalFeedback.trim() || `Emisión oficial de ${rolEtiqueta}.`
+                );
+                addToast(
+                    "Aprobación Registrada Exitosamente",
+                    `El documento avanzó a estado '${res.estado_nuevo || nextState}'.`,
+                    "success"
+                );
+                window.dispatchEvent(new CustomEvent('dosier-projects-changed'));
+                await loadProjectData();
+                return true;
+            }
+
+            const peaTarget = resolvedPeaUuid || projectUuid;
+            const resultado = await firmarPea(peaTarget, {
                 password: password || undefined,
                 rolFirmante: rolFirmante as any,
                 tipoFirma,
@@ -439,8 +607,8 @@ export const useRevisionTecnicaData = ({
             await loadProjectData();
             return true;
         } catch (err: any) {
-            console.error('[DOSIER] Error al firmar y aprobar PEA:', err);
-            const msg = err.response?.data?.message || err.response?.data?.error || "No se pudo registrar la firma de aprobación curricular.";
+            console.error('[DOSIER] Error al aprobar documento:', err);
+            const msg = err.response?.data?.message || err.response?.data?.error || "No se pudo registrar la aprobación curricular.";
             addToast("Error al Registrar Aprobación", msg, "error");
             return false;
         } finally {
@@ -480,12 +648,18 @@ export const useRevisionTecnicaData = ({
             const plazoTexto = fechaLimite ? ` con plazo hasta ${fechaLimite}` : '';
             const motivoFull = `Correcciones requeridas${plazoTexto}:\n${sectionIssues}`;
 
-            await cambiarEstadoPea(projectUuid, 'Observado', undefined, motivoFull);
+            if (!isPeaDocument || !rawPea) {
+                const targetInst = resolvedInstanceUuid || projectUuid;
+                await documentPortfolioService.transitionWorkflow(targetInst, 'Observado', motivoFull);
+            } else {
+                const peaTarget = resolvedPeaUuid || projectUuid;
+                await cambiarEstadoPea(peaTarget, 'Observado', undefined, motivoFull);
+            }
 
             window.dispatchEvent(new CustomEvent('dosier-projects-changed'));
             addToast(
-                "PEA Devuelto con Observaciones",
-                "El estado ha cambiado a 'Observado'. El editor microcurricular ha sido habilitado para que el docente subsane los requerimientos.",
+                "Documento Devuelto con Observaciones",
+                "El estado ha cambiado a 'Observado'. El editor ha sido habilitado para que el docente subsane los requerimientos.",
                 "warning"
             );
 
@@ -631,6 +805,13 @@ export const useRevisionTecnicaData = ({
     return {
         project,
         rawPea,
+        resolvedInstanceUuid,
+        resolvedPeaUuid,
+        templateCode,
+        templateName,
+        isPeaDocument,
+        capabilities,
+        validationResult,
         investigadores: [],
         loading,
         submitting,

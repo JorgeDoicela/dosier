@@ -95,8 +95,11 @@ Diseñado en grafito profundo para trabajo curricular prolongado:
     --subtle-border: rgba(255, 255, 255, 0.08);
     --subtle-hover: #161b24;
 
-    --border: rgba(255, 255, 255, 0.08);
-    --border-hover: rgba(255, 255, 255, 0.15);
+    --border: #222938;
+    --border-hover: #323b4e;
+    --radius: 8px;
+    --radius-control: 8px;
+    --radius-surface: 12px;
 
     --text-dim: #94a3b8;
     --brand: #0070f3;
@@ -136,7 +139,7 @@ Lienzo documental limpio de alta legibilidad editorial:
     --subtle-border: #e2e8f0;
     --subtle-hover: #e2e8f0;
 
-    --border: rgba(226, 232, 240, 0.75);
+    --border: #e2e8f0;
     --border-hover: #cbd5e1;
     --text-dim: #64748b;
     --brand: #0070f3;
@@ -183,7 +186,15 @@ La tipografía oficial se configura en `src/styles/base.css` mediante `@fontsour
 * **Puntos Indicadores:** Los estados curriculares (*Borrador*, *En Revisión*, *Revisado*, *Aprobado*) se representan exclusivamente mediante círculos sólidos de 6px (`w-1.5 h-1.5 rounded-full bg-emerald-500` / `bg-[#0070f3]` / `bg-amber-500`), sin recuadros ni cápsulas que encierren el texto.
 * **`.badge-subtle`:** Etiqueta plana y sobria para códigos de asignatura y versiones normativas.
 
-### 7.3. Entradas, Botones y Utilidades de Desplazamiento
+### 7.3. Primitivos Reutilizables de Layout y Superficie (`src/components/Common/`)
+Para evitar divergencias de ancho, padding, radios de esquina y color de borde entre pantallas actuales y futuras, todo módulo operativo debe utilizar los primitivos canónicos:
+
+* **`PageContainer` (`src/components/Common/PageContainer.tsx`):** Marco exterior estándar de página sobre el lienzo `bg-[#f8fafc] dark:bg-[#0b0d11]`. Unifica el ancho máximo (`max-w-[1560px] mx-auto w-full`), el padding (`px-4 sm:px-6 lg:px-8 py-6 md:py-8`) y el espaciado vertical (`space-y-6`). Soporta `fullHeight` para vistas de altura completa como el Calendario manteniendo la misma alineación lateral.
+* **`PageHeader` (`src/components/Common/PageHeader.tsx`):** Encabezado único de pantalla con la escala tipográfica `.page-header-title` (`1.375rem` móvil / `1.5rem` escritorio, `font-weight: 700`, `color: var(--fg)`).
+* **`PageBreadcrumb` (`src/components/Common/PageBreadcrumb.tsx`):** Primitivo reutilizable de navegación jerárquica para subpáginas y vistas anidadas. Renderiza `<nav aria-label="Ruta de navegación">` con flecha de retorno desnuda (`ArrowLeft`, `hover:bg-surface-hover`) y lista ordenada semántica `<ol>` con `aria-current="page"`. Soporta múltiples niveles, resolución automática del ancestro navegable más cercano, escala `md` (`text-sm sm:text-[15px]`) para páginas estándar y `sm` (`text-[13px] sm:text-sm`) para barras compactas como `WorkspaceHeader`, y modo `mono` para códigos institucionales.
+* **`SurfaceCard` (`src/components/Common/SurfaceCard.tsx`):** Contenedor unificado para tarjetas, paneles y folios (`rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950`). Admite `padding` (`none`, `sm`, `md`, `lg`), `variant` (`default`, `subtle`, `dashed`), `divided` (para feeds continuos) e `interactive` (con soporte de hover `#0070f3` y teclado accesible).
+
+### 7.4. Entradas, Botones y Utilidades de Desplazamiento
 * **`.input-vercel`:** Entrada de datos con fondo sólido, borde ultrafino y anillo de foco en `#0070f3`.
 * **`.btn-vercel-primary`:** Botón principal de acción en `#0070f3` con tipografía de alto contraste.
 * **`.btn-vercel-secondary`:** Botón secundario con superficie sólida y borde sutil.

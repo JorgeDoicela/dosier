@@ -1,8 +1,9 @@
 import React from 'react';
-import { Search, X, GraduationCap, Building2, Network } from 'lucide-react';
+import { Search, X, GraduationCap, Building2, Network, Users } from 'lucide-react';
 import { PageHeader } from '../../../../components/Common/PageHeader';
 
-export type UsersTabMode = 'DOCENTES' | 'ADMINISTRATIVOS' | 'CARRERAS';
+export type UsersTabMode = 'DOCENTES' | 'ADMINISTRATIVOS' | 'CARRERAS' | 'GRUPOS';
+export type FiltroElegibleMode = 'TODOS' | 'ELEGIBLES' | 'NO_ELEGIBLES';
 
 export interface UsersHeaderProps {
     activeTab: UsersTabMode;
@@ -11,6 +12,8 @@ export interface UsersHeaderProps {
     setSoloConHoras: (val: boolean) => void;
     filtroDocente?: 'CON_DOCENCIA' | 'TODOS';
     setFiltroDocente?: (val: 'CON_DOCENCIA' | 'TODOS') => void;
+    filtroElegible?: FiltroElegibleMode;
+    setFiltroElegible?: (val: FiltroElegibleMode) => void;
     departamento: string;
     setDepartamento: (val: string) => void;
     availableDepartments?: string[];
@@ -27,6 +30,8 @@ export const UsersHeader: React.FC<UsersHeaderProps> = ({
     setSoloConHoras,
     filtroDocente = soloConHoras ? 'CON_DOCENCIA' : 'TODOS',
     setFiltroDocente,
+    filtroElegible = 'TODOS',
+    setFiltroElegible,
     departamento,
     setDepartamento,
     availableDepartments = [],
@@ -82,10 +87,22 @@ export const UsersHeader: React.FC<UsersHeaderProps> = ({
                         <Network size={14} />
                         <span>Estructura por carreras</span>
                     </button>
+                    <button
+                        type="button"
+                        onClick={() => onSelectTab('GRUPOS')}
+                        className={`pb-2.5 pt-1 px-0.5 text-xs transition-colors cursor-pointer border-b-2 flex items-center gap-2 whitespace-nowrap ${
+                            activeTab === 'GRUPOS'
+                                ? 'border-[#0070f3] text-[#0070f3] dark:text-blue-400 dark:border-blue-400 font-semibold'
+                                : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 font-medium'
+                        }`}
+                    >
+                        <Users size={14} />
+                        <span>Grupos</span>
+                    </button>
                 </nav>
 
                 {/* Buscador Integrado (visible en Docentes y Administrativos) */}
-                {activeTab !== 'CARRERAS' && (
+                {activeTab !== 'CARRERAS' && activeTab !== 'GRUPOS' && (
                     <div className="relative group w-full md:w-80 pb-2.5 md:pb-1">
                         {loading ? (
                             <div className="absolute left-3 top-1/2 -translate-y-1/2 text-[#0070f3] animate-spin">
@@ -166,6 +183,32 @@ export const UsersHeader: React.FC<UsersHeaderProps> = ({
                             Toda la planta docente
                         </button>
                     </div>
+                    {setFiltroElegible && (
+                        <>
+                            <span className="text-slate-300 dark:text-zinc-700">|</span>
+                            <span className="text-slate-400 dark:text-zinc-500 text-[11px] font-mono uppercase tracking-wider">Elegibilidad:</span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                {([
+                                    { key: 'TODOS', label: 'Todos' },
+                                    { key: 'ELEGIBLES', label: 'Elegibles' },
+                                    { key: 'NO_ELEGIBLES', label: 'No elegibles' }
+                                ] as const).map(opt => (
+                                    <button
+                                        key={opt.key}
+                                        type="button"
+                                        onClick={() => setFiltroElegible(opt.key)}
+                                        className={`px-2.5 py-1 rounded-md text-xs transition-colors cursor-pointer font-medium ${
+                                            filtroElegible === opt.key
+                                                ? 'bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900 font-semibold shadow-2xs'
+                                                : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                                        }`}
+                                    >
+                                        {opt.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </>
+                    )}
                 </div>
             )}
 

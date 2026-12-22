@@ -62,20 +62,25 @@ namespace dosier_api.Controllers
             [FromQuery] string? search = null,
             [FromQuery] string? type = null,
             [FromQuery] int? carreraId = null,
-            [FromQuery] int limit = 50)
+            [FromQuery] int limit = 50,
+            [FromQuery] bool soloElegibles = false)
         {
             var recipients = await _emailEngineService.SearchRecipientsAsync(
                 BuildActorContext(),
                 search,
                 type,
                 carreraId,
-                limit);
+                limit,
+                soloElegibles);
             return Ok(recipients);
         }
 
         [HttpPost("audience/preview")]
         public async Task<IActionResult> PreviewAudience([FromBody] EmailAudiencePreviewRequest request)
         {
+            request.DestinatariosEmails ??= new List<string>();
+            request.DestinatariosUserIds ??= new List<int>();
+            request.GroupIds ??= new List<int>();
             request.TargetCarreraIds ??= new List<int>();
             request.TargetModalidadIds ??= new List<int>();
 
@@ -91,10 +96,73 @@ namespace dosier_api.Controllers
         }
 
         [HttpGet("templates")]
-        public async Task<IActionResult> GetTemplates()
+        public async Task<IActionResult> GetTemplates(
+            [FromQuery] string? categoria = null,
+            [FromQuery] int? idCarrera = null)
         {
-            var templates = await _emailEngineService.GetTemplatesAsync();
+            var templates = await _emailEngineService.GetTemplatesAsync(categoria, idCarrera);
             return Ok(templates);
+        }
+
+        [HttpGet("groups")]
+        public async Task<IActionResult> GetGroups([FromQuery] int? idCarrera = null)
+        {
+            var groups = await _emailEngineService.GetGroupsAsync(BuildActorContext(), idCarrera);
+            return Ok(groups);
+        }
+
+        [HttpPost("groups")]
+        public async Task<IActionResult> CreateGroup([FromBody] SaveEmailGrupoRequest request)
+        {
+            try
+            {
+                var created = await _emailEngineService.CreateGroupAsync(request, BuildActorContext());
+                return Created("", created);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { message = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        [HttpPut("groups/{id:int}")]
+        public async Task<IActionResult> UpdateGroup(int id, [FromBody] SaveEmailGrupoRequest request)
+        {
+            try
+            {
+                var updated = await _emailEngineService.UpdateGroupAsync(id, request, BuildActorContext());
+                return Ok(updated);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { message = ex.Message });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        [HttpDelete("groups/{id:int}")]
+        public async Task<IActionResult> DeleteGroup(int id)
+        {
+            try
+            {
+                await _emailEngineService.DeleteGroupAsync(id, BuildActorContext());
+                return NoContent();
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { message = ex.Message });
+            }
         }
 
         [HttpGet("templates/{id}")]
@@ -142,6 +210,7 @@ namespace dosier_api.Controllers
         {
             request.DestinatariosEmails ??= new List<string>();
             request.DestinatariosUserIds ??= new List<int>();
+            request.GroupIds ??= new List<int>();
             request.TargetCarreraIds ??= new List<int>();
             request.TargetModalidadIds ??= new List<int>();
             request.Attachments ??= new List<EmailAttachmentDto>();
@@ -154,8 +223,9 @@ namespace dosier_api.Controllers
                 || request.TargetModalidadIds.Any(x => x > 0)
                 || !string.IsNullOrWhiteSpace(request.TargetPeaEstado);
             var hasUserIds = request.DestinatariosUserIds.Any();
+            var hasGroupIds = request.GroupIds.Any(x => x > 0);
 
-            if (!hasExplicitEmails && !hasGroupFilters && !hasUserIds)
+            if (!hasExplicitEmails && !hasGroupFilters && !hasUserIds && !hasGroupIds)
             {
                 return BadRequest(new
                 {
@@ -186,7 +256,7 @@ namespace dosier_api.Controllers
                 return StatusCode(403, new { success = false, message = ex.Message });
             }
 
-            if (!hasExplicitEmails && !hasUserIds && hasGroupFilters)
+            if (!hasExplicitEmails && !hasUserIds && (hasGroupFilters || hasGroupIds))
             {
                 return BadRequest(new
                 {

@@ -11,6 +11,7 @@ export interface PeriodoAcademicoDto {
 }
 
 export const PERIODOS_CHANGED_EVENT = 'dosier-periodos-changed';
+export const MAX_PERIODOS_VISIBLES = 3;
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 

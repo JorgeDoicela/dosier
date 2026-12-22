@@ -102,5 +102,12 @@ describe('calendarioService — alcance de coordinación, carrera e instituciona
         expect(getContextDescription(evCarrera)).toContain('docentes y la coordinación de esta carrera');
         expect(getContextDescription(evCoordinacion)).toContain('Coordinación Académica');
         expect(getContextDescription(evInstituto)).toContain('normativo');
+
+        const evDocente = makeEvento({
+            alcance: 'DOCENTE',
+            es_privado: false,
+            codigo_plantilla: 'PLAN_ANALITICO',
+        });
+        expect(getContextDescription(evDocente)).toContain('docentes específicos');
     });
 });

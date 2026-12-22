@@ -137,6 +137,15 @@ export const useKanbanOrchestration = ({
             urlAccion: ev.url_accion,
             rolesVisibles: ev.roles_visibles ?? null,
             idCarrera: ev.id_carrera ?? null,
+            idEventoPadre: ev.id_evento_padre ?? null,
+            idPeriodo: ev.id_periodo ?? null,
+            codigoPlantilla: ev.codigo_plantilla ?? null,
+            alcance: ev.alcance ?? null,
+            destinatarios: ev.destinatarios?.map(d => ({
+                id_carrera: d.id_carrera,
+                id_docente_sigafi: d.id_docente_sigafi,
+                fecha_limite_propia: d.fecha_limite_propia,
+            })) ?? null,
         });
 
         // Actualización Optimista

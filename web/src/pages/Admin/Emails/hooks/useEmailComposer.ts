@@ -41,6 +41,10 @@ export interface UseEmailComposerResult {
     setAdditionalMessage: (m: string) => void;
     selectedPeople: SelectedPerson[];
     setSelectedPeople: React.Dispatch<React.SetStateAction<SelectedPerson[]>>;
+    selectedGroupIds: number[];
+    setSelectedGroupIds: React.Dispatch<React.SetStateAction<number[]>>;
+    soloElegibles: boolean;
+    setSoloElegibles: (v: boolean) => void;
     selectedRole: string;
     setSelectedRole: (role: string) => void;
     selectedCarreraId: string;
@@ -100,6 +104,8 @@ export const useEmailComposer = ({
     const [customSubject, setCustomSubject] = useState<string>('');
     const [additionalMessage, setAdditionalMessage] = useState<string>('');
     const [selectedPeople, setSelectedPeople] = useState<SelectedPerson[]>([]);
+    const [selectedGroupIds, setSelectedGroupIds] = useState<number[]>([]);
+    const [soloElegibles, setSoloElegibles] = useState<boolean>(false);
     const [selectedRole, setSelectedRole] = useState<string>('');
     const [selectedCarreraId, setSelectedCarreraId] = useState<string>('');
     const [selectedCarreraIds, setSelectedCarreraIds] = useState<number[]>([]);
@@ -375,6 +381,7 @@ export const useEmailComposer = ({
         }
 
         const hasGroupSelection = Boolean(
+            selectedGroupIds.length > 0 ||
             selectedRole ||
             selectedCarreraId ||
             selectedCarreraIds.length > 0 ||
@@ -444,6 +451,8 @@ export const useEmailComposer = ({
             templateCodigo: selectedTemplate.codigo,
             destinatariosEmails: emailsList,
             destinatariosUserIds: userIdsList,
+            groupIds: selectedGroupIds,
+            soloElegibles,
             targetRole: selectedRole || null,
             targetCarreraId: selectedCarreraId ? parseInt(selectedCarreraId, 10) : null,
             targetCarreraIds: selectedCarreraIds,
@@ -479,6 +488,8 @@ export const useEmailComposer = ({
 
             // Clean fields upon success
             setSelectedPeople([]);
+            setSelectedGroupIds([]);
+            setSoloElegibles(false);
             setAttachments([]);
             setContextType('');
             setSelectedEntityUuid('');
@@ -522,6 +533,10 @@ export const useEmailComposer = ({
         setAdditionalMessage,
         selectedPeople,
         setSelectedPeople,
+        selectedGroupIds,
+        setSelectedGroupIds,
+        soloElegibles,
+        setSoloElegibles,
         selectedRole,
         setSelectedRole,
         selectedCarreraId,

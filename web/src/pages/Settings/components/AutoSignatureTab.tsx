@@ -91,18 +91,18 @@ export const AutoSignatureTab: React.FC<AutoSignatureTabProps> = ({
     }, [autoText, selectedFont]);
 
     return (
-        <div className="space-y-5">
-            <div className="space-y-1 text-center">
-                <label htmlFor="sig-auto-text" className="text-xs font-bold text-text-main uppercase tracking-wider block text-center">
-                    Nombre a transformar en Firma
+        <div className="space-y-4">
+            <div className="space-y-1.5">
+                <label htmlFor="sig-auto-text" className="text-xs font-semibold text-slate-700 dark:text-zinc-300 block">
+                    Nombre en la firma
                 </label>
                 <input
                     id="sig-auto-text"
                     type="text"
                     value={autoText}
                     onChange={(e) => onAutoTextChange(e.target.value)}
-                    placeholder="Ingrese el texto de la firma"
-                    className="w-full bg-transparent border-0 border-b border-slate-300 dark:border-zinc-700 rounded-none px-1 py-2.5 text-center text-xs sm:text-sm font-medium text-text-main placeholder:text-slate-400 focus:border-[#0070f3] dark:focus:border-blue-400 outline-none transition-colors"
+                    placeholder="Ej. Carlos Valencia"
+                    className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#0070f3] focus:ring-2 focus:ring-[#0070f3]/15 transition-all"
                 />
             </div>
 

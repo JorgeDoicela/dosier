@@ -4,6 +4,7 @@ import { Home, ClipboardList, BarChart3, ShieldCheck, Users, Activity, Mail, Bel
 import { useAuth } from '../../../../api/AuthContext';
 import { useNotifications } from '../../../../api/NotificationsContext';
 import { curriculumProjectService } from '../../../../services/curriculumProjectService';
+import { documentPortfolioService, type SupervisionExpediente } from '../../../../services/documentPortfolioService';
 import { isPeaBorrador, isPeaEnRevision, isPeaPendienteParaRol } from '../../../../pages/Curriculum/utils/peaStatusWorkflow';
 import type { MenuItem, SidebarProject, NotificationItem } from '../types';
 
@@ -151,42 +152,49 @@ export const useSidebar = ({ isCollapsed, onCollapse, onExpand }: UseSidebarProp
                 });
             };
 
+            const sidebarRoleContext = (
+                effectiveRole === 'dosier_admin' ? 'dosier_admin' :
+                effectiveRole === 'dosier_vicerrector' ? 'dosier_vicerrector' :
+                effectiveRole === 'dosier_coord_acad' ? 'dosier_coord_acad' :
+                effectiveRole === 'dosier_coord_carrera' ? 'dosier_coord_carrera' :
+                'dosier_admin'
+            ) as 'dosier_admin' | 'dosier_vicerrector' | 'dosier_coord_acad' | 'dosier_coord_carrera';
+
+            const mapExpedientesToSidebar = (exps: SupervisionExpediente[]): SidebarProject[] => {
+                return exps
+                    .map((exp) => {
+                        const pendientesRol = (exp.documentos || []).filter((d) =>
+                            isPeaPendienteParaRol(d.workflow_state, sidebarRoleContext)
+                        ).length;
+                        return { exp, pendientesRol };
+                    })
+                    .filter(({ pendientesRol }) => pendientesRol > 0)
+                    .map(({ exp, pendientesRol }) => ({
+                        uuid: exp.uuid_expediente,
+                        id_expediente: exp.id_expediente,
+                        titulo: pendientesRol > 1
+                            ? `${exp.nombre_asignatura || 'Asignatura'} (${pendientesRol})`
+                            : (exp.nombre_asignatura || 'Asignatura'),
+                        estado: 'EnRevision',
+                        fecha_modificacion: exp.ultima_actualizacion,
+                    }));
+            };
+
             if (isVicerrectorMode) {
-                // El Vicerrector no realiza instrumentos propios: solo consulta la bandeja institucional global
-                const allRes = await curriculumProjectService.getAllProjects({ soloEnviados: true }).catch(() => []);
-                const projectList = Array.isArray(allRes) ? allRes : (allRes as any)?.items || [];
-                const filteredProjectList = projectList.filter((p: any) => {
-                    const st = p.estado || p.status;
-                    return !isPeaBorrador(st) && st !== 'NoIniciado' && st !== '';
-                });
-                setSidebarProjects(sortProjects(filteredProjectList));
+                const exps = await documentPortfolioService.getSupervisionExpedientes().catch(() => []);
+                const mapped = mapExpedientesToSidebar(exps);
+                setSidebarProjects(sortProjects(mapped));
                 setSidebarMyProjects([]);
             } else if (esSupervisora) {
-                // Paralelización concurrente para máxima velocidad de respuesta sin cascada de peticiones
-                const [allRes, myRes] = await Promise.allSettled([
-                    curriculumProjectService.getAllProjects({ soloEnviados: true }),
+                const [expsRes, myRes] = await Promise.allSettled([
+                    documentPortfolioService.getSupervisionExpedientes(),
                     curriculumProjectService.getMyProjects()
                 ]);
 
-                const data = allRes.status === 'fulfilled' ? allRes.value : [];
+                const exps = expsRes.status === 'fulfilled' ? expsRes.value : [];
                 const myData = myRes.status === 'fulfilled' ? myRes.value : [];
 
-                const projectList = Array.isArray(data) ? data : (data as any)?.items || [];
-                const filteredProjectList = projectList.filter((p: any) => {
-                    const st = p.estado || p.status;
-                    if (isPeaBorrador(st) || st === 'NoIniciado' || st === '') return false;
-                    if (isCoordCarrera && !isAdmin && !isVicerrector && !isCoordAcad) {
-                        return isPeaPendienteParaRol(st, 'dosier_coord_carrera');
-                    }
-                    if (isCoordAcad && !isAdmin && !isVicerrector) {
-                        return isPeaPendienteParaRol(st, 'dosier_coord_acad');
-                    }
-                    if (isVicerrector && !isAdmin) {
-                        return isPeaPendienteParaRol(st, 'dosier_vicerrector');
-                    }
-                    return true;
-                });
-                setSidebarProjects(sortProjects(filteredProjectList));
+                setSidebarProjects(sortProjects(mapExpedientesToSidebar(exps)));
 
                 const myList = Array.isArray(myData) ? myData : (myData as any)?.items || [];
                 setSidebarMyProjects(sortProjects(myList));
@@ -349,9 +357,9 @@ export const useSidebar = ({ isCollapsed, onCollapse, onExpand }: UseSidebarProp
         { name: 'Gestión de Carrera', icon: Layers, path: '/gestion-carrera', roles: ['dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector', 'dosier_admin'], group: 1 },
         // ── Ciclo documental y gestión curricular (inicio → formulación → revisión → aprobación) ──
         { name: 'Revisión Curricular', icon: ClipboardList, path: '/documentacion', roles: ['dosier_admin', 'dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector'], group: 1, hasChevron: true },
-        { name: 'Mis Instrumentos PEA', icon: BookOpen, path: '/documentacion/mis-proyectos', roles: ['dosier_docente', 'dosier_admin'], group: 1, hasChevron: true },
+        { name: 'Portafolio Docente', icon: BookOpen, path: '/documentacion/mis-proyectos', roles: ['dosier_docente', 'dosier_admin'], group: 1, hasChevron: true },
         ...(!canEditTemplates ? [
-            { name: 'Formatos', icon: FileText, path: '/plantillas', roles: ['ANY'], group: 1 }
+            { name: 'Formatos', icon: FileText, path: '/plantillas', roles: ['dosier_coord_carrera'], group: 1 }
         ] : []),
         // ── Resultados, evidencias y observabilidad ─────────────────────────
         { name: 'Verificación', icon: ShieldCheck, path: '/verificacion', roles: ['ANY'], group: 2 },
@@ -412,7 +420,7 @@ export const useSidebar = ({ isCollapsed, onCollapse, onExpand }: UseSidebarProp
                       location.pathname.startsWith('/admin/incidencias');
         }
 
-        if (!isMatch && item.name === 'Mis Instrumentos PEA') {
+        if (!isMatch && item.name === 'Portafolio Docente') {
             isMatch = location.pathname.includes('/workspace/') && (
                 location.pathname.includes('/mis-proyectos/') ||
                 sidebarMyProjects.some(p => location.pathname.toLowerCase().includes(p.uuid.toLowerCase()))
@@ -614,9 +622,9 @@ export const useSidebar = ({ isCollapsed, onCollapse, onExpand }: UseSidebarProp
         .map((n: string) => n[0])
         .join('')
         .slice(0, 2)
-        .toUpperCase() || 'JD';
+        .toUpperCase() || 'US';
 
-    const username = user?.usuario?.split('@')[0] || user?.nombre_completo || 'jorgedoicela';
+    const username = user?.usuario?.split('@')[0] || user?.nombre_completo || 'Usuario';
 
     return {
         logout,

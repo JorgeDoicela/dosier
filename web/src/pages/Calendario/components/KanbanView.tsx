@@ -29,16 +29,20 @@ interface KanbanViewProps {
 }
 
 const isCoordinacionEvent = (r: Evento): boolean =>
-    r.es_privado && (r.categoria_global === 'Coordinacion' || r.categoria_global === 'Personal');
+    (r.alcance || '').toUpperCase() === 'COORDINACION'
+    || (r.es_privado && (r.categoria_global === 'Coordinacion' || r.categoria_global === 'Personal'));
+
+const isDocenteEvent = (r: Evento): boolean =>
+    (r.alcance || '').toUpperCase() === 'DOCENTE';
 
 const isPeaEvent = (r: Evento): boolean =>
-    r.tipo_entidad_origen === 'PEA';
+    r.tipo_entidad_origen === 'PEA' || r.tipo_entidad_origen === 'DOCUMENTO_ACTIVIDAD';
 
 const isCarreraEvent = (r: Evento): boolean =>
-    !r.es_privado && (isPeaEvent(r) || r.categoria_global === 'Carrera' || Boolean(r.id_carrera));
+    !isCoordinacionEvent(r) && (isDocenteEvent(r) || isPeaEvent(r) || (r.alcance || '').toUpperCase() === 'CARRERA' || r.categoria_global === 'Carrera' || Boolean(r.id_carrera));
 
 const isInstitutoEvent = (r: Evento): boolean =>
-    !r.es_privado && !isPeaEvent(r) && !r.id_carrera && r.tipo_entidad_origen === 'CALENDARIO_NORMATIVO';
+    !isCoordinacionEvent(r) && !isCarreraEvent(r) && !isPeaEvent(r) && r.tipo_entidad_origen === 'CALENDARIO_NORMATIVO';
 
 export const KanbanView: React.FC<KanbanViewProps> = ({
     filteredEventos,
@@ -173,6 +177,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
                                         const r = ev.resource;
                                         const isCompleted = r.estado === 'Completado';
                                         const isCoordinacion = isCoordinacionEvent(r);
+                                        const isDocente = isDocenteEvent(r);
                                         const isPea = isPeaEvent(r);
                                         const isCarrera = isCarreraEvent(r);
                                         const isInstituto = isInstitutoEvent(r);
@@ -206,7 +211,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
                                                         <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-zinc-300 truncate">
                                                             <span
                                                                 className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                                                    isPea
+                                                                    isPea || isDocente
                                                                         ? 'bg-violet-500'
                                                                         : isInstituto
                                                                             ? 'bg-emerald-600'
@@ -218,11 +223,13 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
                                                             <span className="truncate">
                                                                 {isPea
                                                                     ? `PEA · ${r.nombre_carrera || 'Curricular'}`
-                                                                    : isInstituto
-                                                                        ? 'Todo el instituto'
-                                                                        : isCarrera
-                                                                            ? (r.nombre_carrera || 'Toda la carrera')
-                                                                            : (r.nombre_carrera ? `Coordinación · ${r.nombre_carrera}` : 'Gestión de coordinación')}
+                                                                    : isDocente
+                                                                        ? `Docentes · ${r.nombre_carrera || 'Asignación'}`
+                                                                        : isInstituto
+                                                                            ? 'Todo el instituto'
+                                                                            : isCarrera
+                                                                                ? (r.nombre_carrera || 'Toda la carrera')
+                                                                                : (r.nombre_carrera ? `Coordinación · ${r.nombre_carrera}` : 'Coordinación')}
                                                             </span>
                                                         </span>
                                                         {r.prioridad && (
@@ -237,6 +244,11 @@ export const KanbanView: React.FC<KanbanViewProps> = ({
                                                             </span>
                                                         )}
                                                     </div>
+                                                    {r.nombre_plantilla && (
+                                                        <span className="text-[11px] font-medium text-[#0070f3] dark:text-blue-400 truncate">
+                                                            {r.nombre_plantilla}
+                                                        </span>
+                                                    )}
                                                     <h4 className={`kanban-card-title ${isCompleted ? 'completado' : ''}`}>
                                                         {r.titulo}
                                                     </h4>

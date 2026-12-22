@@ -197,7 +197,7 @@ export interface CoordinadorCarreraActualDto {
     fecha_designacion: string;
 }
 
-export type CargoCurricularTipo = 'VICERRECTOR' | 'COORD_ACADEMICO' | 'COORD_CARRERA';
+export type CargoCurricularTipo = 'RECTOR' | 'VICERRECTOR' | 'COORD_ACADEMICO' | 'COORD_CARRERA';
 
 export interface AutoridadPeriodoItemDto {
     id_autoridad: number;
@@ -224,6 +224,7 @@ export interface AutoridadesPeriodoResumenDto {
     es_periodo_activo: boolean;
     tiene_configuracion_propia: boolean;
     total_configuradas_periodo: number;
+    rector: AutoridadPeriodoItemDto | null;
     vicerrector: AutoridadPeriodoItemDto | null;
     coordinador_academico: AutoridadPeriodoItemDto | null;
     coordinadores_carrera: CoordinadorCarreraPeriodoItemDto[];
@@ -596,6 +597,9 @@ export const carreraCurricularService = {
             es_periodo_activo: Boolean(raw.es_periodo_activo ?? raw.esPeriodoActivo),
             tiene_configuracion_propia: Boolean(raw.tiene_configuracion_propia ?? raw.tieneConfiguracionPropia),
             total_configuradas_periodo: Number(raw.total_configuradas_periodo ?? raw.totalConfiguradasPeriodo ?? 0),
+            rector: mapAutoridadPeriodoItem(
+                (raw.rector ?? null) as Record<string, unknown> | null
+            ),
             vicerrector: mapAutoridadPeriodoItem(
                 (raw.vicerrector ?? null) as Record<string, unknown> | null
             ),

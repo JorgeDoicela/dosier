@@ -2,17 +2,24 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Dosier.Application.Common.Documents;
 using Dosier.Domain.Common.Documents;
+using dosier_application.Academico;
+using dosier_infrastructure.Academico;
 using dosier_infrastructure.data.models;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Dosier.Infrastructure.Common.Documents;
 
 public class DocumentAccessPolicy : IDocumentAccessPolicy
 {
     private readonly DosierContext _db;
+    private readonly IPeriodoInstitucionalResolver _periodoResolver;
 
-    public DocumentAccessPolicy(DosierContext db)
+    public DocumentAccessPolicy(DosierContext db, IPeriodoInstitucionalResolver? periodoResolver = null)
     {
         _db = db;
+        _periodoResolver = periodoResolver ?? new PeriodoInstitucionalResolver(
+            db,
+            NullLogger<PeriodoInstitucionalResolver>.Instance);
     }
 
     public async Task<DocumentAccessRole> ResolveAccessRoleAsync(
@@ -129,6 +136,42 @@ public class DocumentAccessPolicy : IDocumentAccessPolicy
                 return DocumentAccessRole.Revisor;
         }
 
+        // 6. Consulta histórica en modo solo lectura: documentos de períodos anteriores aprobados o de asignaturas que el docente dicta en el período activo
+        var instancePeriodo = instance.IdPeriodo;
+        if (string.IsNullOrWhiteSpace(instancePeriodo) && instance.IdExpediente.HasValue)
+        {
+            instancePeriodo = await _db.DocExpedientesCurriculares.AsNoTracking()
+                .Where(e => e.IdExpediente == instance.IdExpediente.Value)
+                .Select(e => e.IdPeriodo)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+
+        if (!string.IsNullOrWhiteSpace(instancePeriodo))
+        {
+            var periodoActivo = await _periodoResolver.GetIdPeriodoActivoAsync(cancellationToken);
+            if (!string.IsNullOrWhiteSpace(periodoActivo) &&
+                !string.Equals(instancePeriodo.Trim(), periodoActivo.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                if (instance.State == DocumentState.Signed ||
+                    string.Equals(instance.WorkflowState, "Aprobado", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(instance.WorkflowState, "Publicado", StringComparison.OrdinalIgnoreCase))
+                {
+                    return DocumentAccessRole.Lector;
+                }
+
+                if (!string.IsNullOrWhiteSpace(idSigafi) && instance.IdAsignatura.HasValue)
+                {
+                    bool dictaActiva = await _db.AsignacionesProfesores.AsNoTracking()
+                        .AnyAsync(a => a.IdProfesor == idSigafi
+                            && a.IdPeriodo == periodoActivo
+                            && a.IdAsignatura == instance.IdAsignatura.Value
+                            && a.Activo == 1, cancellationToken);
+                    if (dictaActiva)
+                        return DocumentAccessRole.Lector;
+                }
+            }
+        }
+
         return DocumentAccessRole.SinAcceso;
     }
 
@@ -156,6 +199,24 @@ public class DocumentAccessPolicy : IDocumentAccessPolicy
 
         if (instance == null) return false;
         if (instance.State is DocumentState.Signed or DocumentState.Archived or DocumentState.Annulled) return false;
+
+        var instancePeriodo = instance.IdPeriodo;
+        if (string.IsNullOrWhiteSpace(instancePeriodo) && instance.IdExpediente.HasValue)
+        {
+            instancePeriodo = await _db.DocExpedientesCurriculares.AsNoTracking()
+                .Where(e => e.IdExpediente == instance.IdExpediente.Value)
+                .Select(e => e.IdPeriodo)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+        if (!string.IsNullOrWhiteSpace(instancePeriodo))
+        {
+            var periodoActivo = await _periodoResolver.GetIdPeriodoActivoAsync(cancellationToken);
+            if (!string.IsNullOrWhiteSpace(periodoActivo) &&
+                !string.Equals(instancePeriodo.Trim(), periodoActivo.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
 
         var editableStates = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {

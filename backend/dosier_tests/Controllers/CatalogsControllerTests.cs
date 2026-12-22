@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Collections.Generic;
@@ -61,5 +61,25 @@ public class CatalogsControllerTests
         var periodo = await context.Periodos.FirstOrDefaultAsync(p => p.IdPeriodo == "2026-REGULAR");
         Assert.NotNull(periodo);
         Assert.Equal("Periodo Ordinario", periodo!.Detalle);
+    }
+
+    [Theory]
+    [InlineData(nameof(dosier_api.Controllers.CatalogsController.CreatePeriodo))]
+    [InlineData(nameof(dosier_api.Controllers.CatalogsController.UpdatePeriodo))]
+    [InlineData(nameof(dosier_api.Controllers.CatalogsController.TogglePeriodo))]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "Catalogos")]
+    public void MutacionesPeriodo_RequierenRolAdministrador(string methodName)
+    {
+        var method = typeof(dosier_api.Controllers.CatalogsController).GetMethod(methodName);
+        Assert.NotNull(method);
+
+        var authorizeAttr = method!
+            .GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), inherit: true)
+            .OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
+            .FirstOrDefault();
+
+        Assert.NotNull(authorizeAttr);
+        Assert.Contains("dosier_admin", authorizeAttr!.Roles ?? string.Empty, StringComparison.OrdinalIgnoreCase);
     }
 }

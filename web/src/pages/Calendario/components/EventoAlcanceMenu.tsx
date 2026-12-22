@@ -5,6 +5,7 @@ interface EventoAlcanceMenuProps {
     showCarrera: boolean;
     canCreateCoordinacion: boolean;
     canPublishInstituto: boolean;
+    canAssignDocentes?: boolean;
     onSelect: (alcance: EventoAlcance) => void;
     className?: string;
     style?: React.CSSProperties;
@@ -14,6 +15,7 @@ export const EventoAlcanceMenu: React.FC<EventoAlcanceMenuProps> = ({
     showCarrera,
     canCreateCoordinacion,
     canPublishInstituto,
+    canAssignDocentes = false,
     onSelect,
     className = '',
     style,
@@ -25,24 +27,6 @@ export const EventoAlcanceMenu: React.FC<EventoAlcanceMenuProps> = ({
         dotClass: string;
     }> = [];
 
-    if (showCarrera) {
-        items.push({
-            alcance: 'carrera',
-            label: 'Toda la carrera',
-            desc: 'Visible para docentes y coordinación',
-            dotClass: 'bg-[#0070f3]',
-        });
-    }
-
-    if (canCreateCoordinacion) {
-        items.push({
-            alcance: 'coordinacion',
-            label: 'Gestión de coordinación',
-            desc: 'Visible para coordinación y Coordinación Académica',
-            dotClass: 'bg-amber-500',
-        });
-    }
-
     if (canPublishInstituto) {
         items.push({
             alcance: 'instituto',
@@ -52,13 +36,42 @@ export const EventoAlcanceMenu: React.FC<EventoAlcanceMenuProps> = ({
         });
     }
 
+    if (canCreateCoordinacion) {
+        items.push({
+            alcance: 'coordinacion',
+            label: canPublishInstituto ? 'Coordinadores de carrera' : 'Gestión de coordinación',
+            desc: canPublishInstituto
+                ? 'Plazo o directriz para coordinadores (oculto a docentes)'
+                : 'Visible para coordinación y Coordinación Académica',
+            dotClass: 'bg-amber-500',
+        });
+    }
+
+    if (showCarrera) {
+        items.push({
+            alcance: 'carrera',
+            label: 'Toda la carrera',
+            desc: 'Visible para docentes y coordinación de carrera',
+            dotClass: 'bg-[#0070f3]',
+        });
+    }
+
+    if (canAssignDocentes) {
+        items.push({
+            alcance: 'docente',
+            label: 'Docentes específicos',
+            desc: 'Asignación directa a uno o más docentes',
+            dotClass: 'bg-violet-500',
+        });
+    }
+
     if (items.length === 0) return null;
 
     return (
         <div
             role="menu"
             style={style}
-            className={`w-72 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-xl py-1.5 z-50 ${className}`.trim()}
+            className={`w-76 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-xl py-1.5 z-50 ${className}`.trim()}
         >
             {items.map((item, idx) => (
                 <button

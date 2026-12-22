@@ -54,6 +54,22 @@ public partial class DocumentInstancesController
         return Ok(caps);
     }
 
+    [HttpGet("{uuid}/validate")]
+    [Authorize]
+    public async Task<IActionResult> ValidateInstance(string uuid, CancellationToken ct)
+    {
+        var accessPolicy = HttpContext.RequestServices.GetRequiredService<IDocumentAccessPolicy>();
+        var (idUsuario, idSigafi, roles) = await ResolveCallerAsync(ct);
+        if (!idUsuario.HasValue) return Unauthorized();
+        if (!await accessPolicy.CanReadAsync(uuid, idUsuario.Value, idSigafi, roles, ct))
+            return Forbid();
+
+        var workflow = HttpContext.RequestServices.GetRequiredService<IDocumentWorkflowService>();
+        var result = await workflow.ValidateInstanceAsync(uuid, ct);
+        if (result == null) return NotFound(new { message = "Instancia documental no encontrada." });
+        return Ok(result);
+    }
+
     [HttpPatch("{uuid}/workflow")]
     [Authorize]
     public async Task<IActionResult> TransitionWorkflow(string uuid, [FromBody] TransitionWorkflowRequest request, CancellationToken ct)
@@ -114,6 +130,19 @@ public partial class DocumentInstancesController
         return Ok(new { message = "Observación marcada como subsanada." });
     }
 
+    [HttpDelete("{uuid}/observaciones/{idObservacion:int}")]
+    [Authorize(Roles = "dosier_admin,dosier_coord_carrera,dosier_coord_acad,dosier_vicerrector")]
+    public async Task<IActionResult> DeleteObservacion(string uuid, int idObservacion, CancellationToken ct)
+    {
+        var workflow = HttpContext.RequestServices.GetRequiredService<IDocumentWorkflowService>();
+        var (idUsuario, idSigafi, roles) = await ResolveCallerAsync(ct);
+        if (!idUsuario.HasValue) return Unauthorized();
+
+        var ok = await workflow.DeleteObservacionAsync(uuid, idObservacion, idUsuario.Value, idSigafi, roles, ct);
+        if (!ok) return NotFound(new { message = "Observación no encontrada o sin permisos para eliminar." });
+        return Ok(new { message = "Observación eliminada correctamente." });
+    }
+
     [HttpGet("{uuid}/trazabilidad")]
     [Authorize]
     public async Task<IActionResult> GetTrazabilidad(string uuid, CancellationToken ct)
@@ -168,5 +197,53 @@ public partial class DocumentInstancesController
         var ok = await workflow.RespondColaboracionAsync(uuid, request, idSigafi, ct);
         if (!ok) return NotFound(new { message = "Invitación de colaboración no encontrada." });
         return Ok(new { message = request.Aceptar ? "Colaboración aceptada." : "Colaboración rechazada." });
+    }
+
+    [HttpDelete("{uuid}/colaboradores/{idColaborador:int}")]
+    [Authorize]
+    public async Task<IActionResult> RemoveColaborador(string uuid, int idColaborador, CancellationToken ct)
+    {
+        var workflow = HttpContext.RequestServices.GetRequiredService<IDocumentWorkflowService>();
+        var (idUsuario, idSigafi, roles) = await ResolveCallerAsync(ct);
+        if (!idUsuario.HasValue) return Unauthorized();
+
+        var ok = await workflow.RemoveColaboradorAsync(uuid, idColaborador, idUsuario.Value, idSigafi, roles, ct);
+        if (!ok) return Forbid();
+        return Ok(new { message = "Colaborador retirado correctamente." });
+    }
+
+    [HttpGet("colaboradores/mis-invitaciones")]
+    [Authorize]
+    public async Task<IActionResult> GetMisInvitacionesColaboracion(CancellationToken ct)
+    {
+        var workflow = HttpContext.RequestServices.GetRequiredService<IDocumentWorkflowService>();
+        var (_, idSigafi, _) = await ResolveCallerAsync(ct);
+        if (string.IsNullOrWhiteSpace(idSigafi)) return Ok(Array.Empty<DocumentColaboracionInvitacionDto>());
+
+        var items = await workflow.GetMisInvitacionesColaboracionAsync(idSigafi, ct);
+        return Ok(items);
+    }
+
+    [HttpGet("colaboradores/mis-colaboraciones")]
+    [Authorize]
+    public async Task<IActionResult> GetMisColaboracionesActivas(CancellationToken ct)
+    {
+        var workflow = HttpContext.RequestServices.GetRequiredService<IDocumentWorkflowService>();
+        var (_, idSigafi, _) = await ResolveCallerAsync(ct);
+        if (string.IsNullOrWhiteSpace(idSigafi)) return Ok(Array.Empty<DocumentColaboracionInvitacionDto>());
+
+        var items = await workflow.GetMisColaboracionesActivasAsync(idSigafi, ct);
+        return Ok(items);
+    }
+
+    [HttpGet("colaboradores/directorio")]
+    [Authorize]
+    public async Task<IActionResult> GetDocentesDirectorio([FromQuery] string? q = null, CancellationToken ct = default)
+    {
+        var workflow = HttpContext.RequestServices.GetRequiredService<IDocumentWorkflowService>();
+        var (_, idSigafi, _) = await ResolveCallerAsync(ct);
+
+        var items = await workflow.GetDocentesDirectorioAsync(q, idSigafi, ct);
+        return Ok(items);
     }
 }

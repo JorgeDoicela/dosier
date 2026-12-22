@@ -20,7 +20,6 @@ public class AuthService : IAuthService
     private readonly IPasswordService _passwordService;
     private readonly IRbacService _rbacService;
     private readonly IMicrosoftAuthService _microsoftAuthService;
-    private readonly IPasswordRecoveryService _passwordRecoveryService;
     private readonly IAutoridadCurricularResolver? _autoridadResolver;
     private readonly string _superAdminCedula;
     private readonly string _masterAdminId;
@@ -36,7 +35,6 @@ public class AuthService : IAuthService
         IPasswordService passwordService,
         IRbacService rbacService,
         IMicrosoftAuthService microsoftAuthService,
-        IPasswordRecoveryService passwordRecoveryService,
         IAutoridadCurricularResolver? autoridadResolver = null)
     {
         _context = context;
@@ -47,7 +45,6 @@ public class AuthService : IAuthService
         _passwordService = passwordService;
         _rbacService = rbacService;
         _microsoftAuthService = microsoftAuthService;
-        _passwordRecoveryService = passwordRecoveryService;
         _autoridadResolver = autoridadResolver;
         _superAdminCedula = SanitizeBootstrapId(configuration["Security:SuperAdminCedula"]);
         _masterAdminId = SanitizeBootstrapId(configuration["Security:MasterAdminId"]);
@@ -488,18 +485,6 @@ public class AuthService : IAuthService
 
     public Task<AuthResponse?> LoginWithMicrosoftAsync(MicrosoftLoginRequest request)
         => _microsoftAuthService.LoginWithMicrosoftAsync(request);
-
-    public Task<PasswordRecoveryRequestResult> RequestPasswordRecoveryAsync(string identificador, string? cedula, string? ipAddress)
-        => _passwordRecoveryService.RequestPasswordRecoveryAsync(identificador, cedula, ipAddress);
-
-    public Task<PasswordRecoveryValidationResult> ValidatePasswordRecoveryTokenAsync(string plainToken, string? ipAddress)
-        => _passwordRecoveryService.ValidatePasswordRecoveryTokenAsync(plainToken, ipAddress);
-
-    public Task<bool> RevertSuspiciousPasswordChangeAsync(string plainToken, string newPassword, string? ipAddress)
-        => _passwordRecoveryService.RevertSuspiciousPasswordChangeAsync(plainToken, newPassword, ipAddress);
-
-    public Task<bool> ResetPasswordWithRecoveryTokenAsync(string plainToken, string newPassword, string? ipAddress)
-        => _passwordRecoveryService.ResetPasswordWithRecoveryTokenAsync(plainToken, newPassword, ipAddress);
 
     public async Task<(int? IdUsuario, bool AceptoLopdp)> GetUserStatusAsync(string idReferencia)
     {

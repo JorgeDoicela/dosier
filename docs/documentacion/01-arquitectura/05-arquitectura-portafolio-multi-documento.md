@@ -210,3 +210,13 @@ De forma previa a la evolución multi-documento, se retiró completamente el mó
 * **Persistencia:** eliminadas las columnas `notaDetalle` y `ordenBandeja` y el índice `idx_cal_nota_bandeja` de `doc_calendario_eventos_normativos` en `01_sistema_base.sql`, `DocCalendarioEventoNormativo.cs`, `DocCalendarioConfigurations.cs` y `Migrations/`.
 * **Backend:** eliminados los endpoints `GET /api/calendario/usuario/notas`, `PATCH /api/calendario/usuario/eventos/{uuid}/inbox` y `PATCH /api/calendario/usuario/notas/reordenar` en `CalendarioController.cs`, `ICalendarioService.cs` y `CalendarioService.cs`.
 * **Frontend:** eliminados `StickyNotesFloatingButton`, `InboxView`, `PlanificacionPopover`, `useStickyNotes` y todas las referencias en `DashboardLayout.tsx`, `CalendarioPage.tsx`, `calendarioService.ts` y hojas de estilo asociadas.
+
+---
+
+## 8. Implementación de Referencia: Formato Plan Analítico 2026 (`PLAN_ANALITICO`)
+
+El `PLAN_ANALITICO` constituye el primer documento completo integrado de extremo a extremo sobre la arquitectura multi-documento (con 0 tablas SQL nuevas), siguiendo el formato oficial `2 FORMATO PLAN ANALITICO 2026.docx`:
+
+* **Panel Editable de Plantillas (`/admin/documentos`):** los 7 bloques (`plan_analitico_general_section` a `plan_analitico_signatures_section`) disponen de renderizadores interactivos en el lienzo, panel lateral de propiedades (`PlanAnaliticoProperties.tsx` conectado en `BlockProperties.tsx`) y generador HTML Handlebars dinámico (`planAnaliticoGenerators.ts` + `PLAN_ANALITICO.html`) con soporte `@page plan_landscape` para la Matriz de 19 Semanas (Sección 4) y orientación vertical para las secciones 1–3 y 5–7.
+* **Workspace Docente (`web/src/components/DOSIER/sections/planAnalitico/`):** 7 componentes editables con `CoWorkField` / `CoWorkEditor` registrados en `DocumentComponentRegistry.ts` y unificados en `DocumentTemplateRegistry.ts` bajo los mismos IDs del Panel Editable: Datos Informativos 2x5, Objetivo General, Resultados de Aprendizaje (`Inicial / Medio / Alto`), Matriz de 19 Semanas (horas totales y horas/semana, unidades, temas y evaluaciones `E.1`/`E.2`/`E.3`), Adaptación Curricular (`Aplica` / `No aplica`) + Recursos Didácticos, Evaluación normativa (10.00 / 10.00 / 10.00) y Firmas de Responsabilidad a 3 niveles (Docente -> Coordinador de Carrera -> Coordinador Académico).
+* **Herencia y Validación Backend:** `ExpedienteDocumentDataProvider` enriquece automáticamente créditos, modalidad, nivel, correo docente y horas semanales (sobre 19 semanas) desde SIGAFI y `DocPeas`; `PlanAnaliticoValidator` (`IDocumentValidator`) verifica la completitud estructural antes de permitir la transición a `EnRevision`.

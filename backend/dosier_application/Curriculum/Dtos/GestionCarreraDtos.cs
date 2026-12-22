@@ -407,6 +407,7 @@ namespace dosier_application.Curriculum.Dtos
         public bool EsPeriodoActivo { get; set; }
         public bool TieneConfiguracionPropia { get; set; }
         public int TotalConfiguradasPeriodo { get; set; }
+        public AutoridadPeriodoItemDto? Rector { get; set; }
         public AutoridadPeriodoItemDto? Vicerrector { get; set; }
         public AutoridadPeriodoItemDto? CoordinadorAcademico { get; set; }
         public List<CoordinadorCarreraPeriodoItemDto> CoordinadoresCarrera { get; set; } = new List<CoordinadorCarreraPeriodoItemDto>();
@@ -419,7 +420,7 @@ namespace dosier_application.Curriculum.Dtos
 
         [Required(ErrorMessage = "El cargo curricular es obligatorio.")]
         [MaxLength(50)]
-        public string CargoCurricular { get; set; } = string.Empty; // VICERRECTOR | COORD_ACADEMICO | COORD_CARRERA
+        public string CargoCurricular { get; set; } = string.Empty; // RECTOR | VICERRECTOR | COORD_ACADEMICO | COORD_CARRERA
 
         public int? IdCarrera { get; set; }
 

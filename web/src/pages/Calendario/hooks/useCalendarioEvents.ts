@@ -10,20 +10,25 @@ import { useRealtimeSync } from '../../../hooks/useRealtimeSync';
 import {
     getEventos,
     getCarrerasUsuario,
+    getCatalogoPlanificacion,
     createEvento,
     createNormativo,
     updateEvento,
     updateNormativo,
     deleteEvento,
     deleteNormativo,
+    desglosarEvento,
     buildPayload,
     resolveEventUrl,
     CATEGORIAS_CONFIG,
     type CalendarioCarrera,
+    type CalendarioPlantilla,
+    type CalendarioDocente,
+    type CalendarioDestinatarioInput,
 } from '../../../services/calendarioService';
 import type { CalendarEventExtended, Evento } from '../types/calendarioTypes';
 
-export type EventoAlcance = 'coordinacion' | 'carrera' | 'instituto';
+export type EventoAlcance = 'coordinacion' | 'carrera' | 'docente' | 'instituto';
 
 export interface SlotMenuState {
     fechaInicio: string;
@@ -32,17 +37,36 @@ export interface SlotMenuState {
     y: number;
 }
 
+export interface ParentEventContext {
+    id: number | null;
+    uuid: string;
+    titulo: string;
+    fechaTecho: string | null;
+    codigoPlantilla: string | null;
+    nombrePlantilla: string | null;
+}
+
+const extractApiErrorMessage = (error: unknown, fallback: string): string => {
+    const err = error as { response?: { data?: { message?: string; detail?: string } } };
+    return err?.response?.data?.message || err?.response?.data?.detail || fallback;
+};
+
 export const useCalendarioEvents = () => {
     const { isAdmin, isVicerrector, isCoordAcad, isCoordCarrera } = useAuth();
     const canPublishInstituto = isAdmin || isVicerrector || isCoordAcad;
     const canCreateCoordinacion = isCoordCarrera || canPublishInstituto;
+    const canAssignDocentes = isCoordCarrera || canPublishInstituto;
+
     const [loading, setLoading] = useState(true);
     const [eventos, setEventos] = useState<CalendarEventExtended[]>([]);
     const [carrerasUsuario, setCarrerasUsuario] = useState<CalendarioCarrera[]>([]);
+    const [plantillasCatalogo, setPlantillasCatalogo] = useState<CalendarioPlantilla[]>([]);
+    const [docentesCatalogo, setDocentesCatalogo] = useState<CalendarioDocente[]>([]);
+    const [periodoActivo, setPeriodoActivo] = useState<{ id: string | null; nombre: string | null }>({ id: null, nombre: null });
+
     const [selectedCarreraId, setSelectedCarreraId] = useState<number | null>(null);
     const [currentDate, setCurrentDate] = useState<Date>(new Date());
     const [view, setView] = useState<View>('month');
-    const [showPeaActivity, setShowPeaActivity] = useState(false);
 
     const [selectedEvent, setSelectedEvent] = useState<Evento | null>(null);
     const navigate = useNavigate();
@@ -57,11 +81,11 @@ export const useCalendarioEvents = () => {
 
     const [formTitulo, setFormTitulo] = useState('');
     const [formDescripcion, setFormDescripcion] = useState('');
-    const [formTipo, setFormTipo] = useState('Reunion');
+    const [formTipo, setFormTipo] = useState('Hito');
     const [formFechaInicio, setFormFechaInicio] = useState('');
     const [formFechaFin, setFormFechaFin] = useState('');
     const [formEsTodoElDia, setFormEsTodoElDia] = useState(true);
-    const [formColorHex, setFormColorHex] = useState('#3B82F6');
+    const [formColorHex, setFormColorHex] = useState('#0070f3');
     const [formEsPrivado, setFormEsPrivado] = useState(false);
     const [formPrioridad, setFormPrioridad] = useState('Media');
     const [formEstado, setFormEstado] = useState('Pendiente');
@@ -72,6 +96,10 @@ export const useCalendarioEvents = () => {
     const [formUrlAccion, setFormUrlAccion] = useState<string | null>(null);
     const [formAlcance, setFormAlcance] = useState<EventoAlcance>('carrera');
     const [formIdCarrera, setFormIdCarrera] = useState<number | null>(null);
+    const [formCodigoPlantilla, setFormCodigoPlantilla] = useState<string>('');
+    const [formDestinatarioCarreras, setFormDestinatarioCarreras] = useState<number[]>([]);
+    const [formDestinatarioDocentes, setFormDestinatarioDocentes] = useState<string[]>([]);
+    const [formParentContext, setFormParentContext] = useState<ParentEventContext | null>(null);
 
     const aplicarAlcanceDefaults = (alcance: EventoAlcance, carreraIdOverride?: number | null, preserveCustomFields = isEditing) => {
         setFormAlcance(alcance);
@@ -90,29 +118,43 @@ export const useCalendarioEvents = () => {
             const fallbackCarrera = carreraIdOverride ?? selectedCarreraId ?? carrerasUsuario[0]?.id_carrera ?? null;
             setFormIdCarrera(fallbackCarrera);
             if (!preserveCustomFields) {
-                setFormTipo('Reunion');
-                setFormColorHex('#3B82F6');
+                setFormTipo('Hito');
+                setFormColorHex('#0070f3');
+                setFormAlertaDias(3);
+            }
+        } else if (alcance === 'docente') {
+            setFormEsPrivado(false);
+            setFormEsNormativo(false);
+            const fallbackCarrera = carreraIdOverride ?? selectedCarreraId ?? carrerasUsuario[0]?.id_carrera ?? null;
+            setFormIdCarrera(fallbackCarrera);
+            if (!preserveCustomFields) {
+                setFormTipo('Hito');
+                setFormColorHex('#8B5CF6');
                 setFormAlertaDias(3);
             }
         } else {
-            // Gestión de Coordinación (visible para el coordinador creador y autoridades superiores)
-            setFormEsPrivado(true);
+            // Coordinación: si es Autoridad Superior, es asignación dirigida a Coordinadores de Carrera (esPrivado = false);
+            // si es Coordinador de Carrera, es gestión interna de coordinación (esPrivado = true).
+            setFormEsPrivado(!canPublishInstituto);
             setFormEsNormativo(false);
-            const fallbackCarrera = carreraIdOverride ?? selectedCarreraId ?? (isCoordCarrera ? (carrerasUsuario[0]?.id_carrera ?? null) : null);
+            const fallbackCarrera = canPublishInstituto
+                ? null
+                : (carreraIdOverride ?? selectedCarreraId ?? (isCoordCarrera ? (carrerasUsuario[0]?.id_carrera ?? null) : null));
             setFormIdCarrera(fallbackCarrera);
             if (!preserveCustomFields) {
                 setFormTipo('Coordinacion');
                 setFormColorHex('#F59E0B');
-                setFormAlertaDias('');
+                setFormAlertaDias(canPublishInstituto ? 5 : '');
             }
         }
     };
 
     const getDefaultAlcance = useCallback((): EventoAlcance => {
+        if (canPublishInstituto) return 'coordinacion';
         if (carrerasUsuario.length > 0) return 'carrera';
         if (canCreateCoordinacion) return 'coordinacion';
         return 'carrera';
-    }, [carrerasUsuario.length, canCreateCoordinacion]);
+    }, [canPublishInstituto, carrerasUsuario.length, canCreateCoordinacion]);
 
     const resetForm = (alcanceInicial?: EventoAlcance) => {
         const targetAlcance = alcanceInicial ?? getDefaultAlcance();
@@ -126,6 +168,10 @@ export const useCalendarioEvents = () => {
         setFormRecurrenciaAnual(false);
         setFormRolesVisibles('');
         setFormUrlAccion(null);
+        setFormCodigoPlantilla('');
+        setFormDestinatarioCarreras([]);
+        setFormDestinatarioDocentes([]);
+        setFormParentContext(null);
         setIsEditing(false);
         setEditingUuid(null);
         aplicarAlcanceDefaults(targetAlcance, undefined, false);
@@ -146,15 +192,54 @@ export const useCalendarioEvents = () => {
         setIsFormOpen(true);
     };
 
+    const handleOpenDesglose = (padre: Evento) => {
+        const fechaTecho = padre.fecha_fin || padre.fecha_inicio;
+        const hoyStr = format(new Date(), 'yyyy-MM-dd');
+        const inicioSugerido = padre.fecha_inicio > hoyStr ? padre.fecha_inicio : hoyStr;
+        const inicioFinal = fechaTecho && inicioSugerido > fechaTecho ? fechaTecho : inicioSugerido;
+
+        setSelectedEvent(null);
+        setSlotMenuState(null);
+        setIsEditing(false);
+        setEditingUuid(null);
+        setFormParentContext({
+            id: padre.id_entidad_origen ?? null,
+            uuid: padre.uuid,
+            titulo: padre.titulo,
+            fechaTecho: fechaTecho || null,
+            codigoPlantilla: padre.codigo_plantilla ?? null,
+            nombrePlantilla: padre.nombre_plantilla ?? null,
+        });
+        setFormTitulo(padre.titulo);
+        setFormDescripcion(padre.descripcion || '');
+        setFormTipo(padre.subcategoria || 'Hito');
+        setFormFechaInicio(inicioFinal);
+        setFormFechaFin(fechaTecho || inicioFinal);
+        setFormEsTodoElDia(true);
+        setFormPrioridad(padre.prioridad || 'Media');
+        setFormEstado('Pendiente');
+        setFormAlertaDias(padre.alerta_dias ?? 3);
+        setFormRecurrenciaAnual(false);
+        setFormRolesVisibles('');
+        setFormUrlAccion(padre.url_accion ?? null);
+        setFormCodigoPlantilla(padre.codigo_plantilla || '');
+        setFormDestinatarioCarreras([]);
+        setFormDestinatarioDocentes([]);
+        aplicarAlcanceDefaults('carrera', padre.id_carrera ?? selectedCarreraId ?? carrerasUsuario[0]?.id_carrera ?? null, true);
+        setFormColorHex('#0070f3');
+        setIsFormOpen(true);
+    };
+
     const handleSelectSlot = useCallback((slotInfo: SlotInfo) => {
         const inicio = format(slotInfo.start, 'yyyy-MM-dd');
         const finRaw = format(slotInfo.end instanceof Date ? addDays(slotInfo.end, -1) : slotInfo.start, 'yyyy-MM-dd');
         const fin = finRaw < inicio ? inicio : finRaw;
 
         const availableScopes: EventoAlcance[] = [];
-        if (carrerasUsuario.length > 0) availableScopes.push('carrera');
-        if (canCreateCoordinacion) availableScopes.push('coordinacion');
         if (canPublishInstituto) availableScopes.push('instituto');
+        if (canCreateCoordinacion) availableScopes.push('coordinacion');
+        if (carrerasUsuario.length > 0) availableScopes.push('carrera');
+        if (canAssignDocentes) availableScopes.push('docente');
 
         if (availableScopes.length === 0) {
             showToast({
@@ -177,11 +262,11 @@ export const useCalendarioEvents = () => {
         const bounds = slotInfo.bounds as { left?: number; top?: number } | undefined;
         const rawX = box?.clientX ?? box?.x ?? bounds?.left ?? (window.innerWidth / 2 - 128);
         const rawY = box?.clientY ?? box?.y ?? bounds?.top ?? (window.innerHeight / 2 - 80);
-        const x = Math.min(Math.max(12, rawX), Math.max(12, window.innerWidth - 272));
-        const y = Math.min(Math.max(12, rawY), Math.max(12, window.innerHeight - 220));
+        const x = Math.min(Math.max(12, rawX), Math.max(12, window.innerWidth - 310));
+        const y = Math.min(Math.max(12, rawY), Math.max(12, window.innerHeight - 280));
 
         setSlotMenuState({ fechaInicio: inicio, fechaFin: fin, x, y });
-    }, [carrerasUsuario, selectedCarreraId, canCreateCoordinacion, canPublishInstituto, showToast]);
+    }, [carrerasUsuario, selectedCarreraId, canCreateCoordinacion, canPublishInstituto, canAssignDocentes, showToast]);
 
     const handleSelectSlotAlcance = (alcance: EventoAlcance) => {
         if (!slotMenuState) return;
@@ -198,18 +283,24 @@ export const useCalendarioEvents = () => {
     }, []);
 
     const handleEditEventClick = (ev: Evento) => {
-        const isNorm = ev.categoria_global === 'Normativo' && !ev.id_carrera;
-        const alcanceActual: EventoAlcance = ev.es_privado
-            ? (canCreateCoordinacion ? 'coordinacion' : 'carrera')
-            : (ev.id_carrera ? 'carrera' : 'instituto');
-        const tipoActual = ev.subcategoria || (ev as { tipo_evento?: string }).tipo_evento || (isNorm ? 'Normativo' : 'Reunion');
+        const alcanceRaw = (ev.alcance || '').toUpperCase();
+        const alcanceActual: EventoAlcance =
+            alcanceRaw === 'DOCENTE'
+                ? 'docente'
+                : alcanceRaw === 'COORDINACION' || ev.es_privado
+                    ? (canCreateCoordinacion ? 'coordinacion' : 'carrera')
+                    : alcanceRaw === 'CARRERA' || ev.id_carrera
+                        ? 'carrera'
+                        : 'instituto';
+        const tipoActual = ev.subcategoria || 'Hito';
+
         setFormTitulo(ev.titulo);
         setFormDescripcion(ev.descripcion || '');
         setFormTipo(tipoActual);
         setFormFechaInicio(ev.fecha_inicio || '');
         setFormFechaFin(ev.fecha_fin || ev.fecha_inicio || '');
         setFormEsTodoElDia(ev.es_todo_el_dia);
-        setFormColorHex(ev.color_hex || (isNorm ? '#1E3A8A' : '#3B82F6'));
+        setFormColorHex(ev.color_hex || '#0070f3');
         setFormEsPrivado(ev.es_privado);
         setFormPrioridad(ev.prioridad || 'Media');
         setFormEstado(ev.estado || 'Pendiente');
@@ -217,9 +308,28 @@ export const useCalendarioEvents = () => {
         setFormRecurrenciaAnual(ev.recurrencia_anual ?? false);
         setFormEsNormativo(alcanceActual === 'instituto');
         setFormAlcance(alcanceActual);
-        setFormIdCarrera(ev.id_carrera ?? (alcanceActual === 'carrera' ? (selectedCarreraId ?? carrerasUsuario[0]?.id_carrera ?? null) : null));
+        setFormIdCarrera(ev.id_carrera ?? (alcanceActual === 'carrera' || alcanceActual === 'docente' ? (selectedCarreraId ?? carrerasUsuario[0]?.id_carrera ?? null) : null));
         setFormRolesVisibles(ev.roles_visibles || '');
         setFormUrlAccion(ev.url_accion ?? null);
+        setFormCodigoPlantilla(ev.codigo_plantilla || '');
+        setFormDestinatarioCarreras(
+            (ev.destinatarios || []).filter(d => d.id_carrera != null && !d.id_docente_sigafi).map(d => d.id_carrera as number)
+        );
+        setFormDestinatarioDocentes(
+            (ev.destinatarios || []).filter(d => Boolean(d.id_docente_sigafi)).map(d => d.id_docente_sigafi as string)
+        );
+        setFormParentContext(
+            ev.uuid_evento_padre
+                ? {
+                    id: ev.id_evento_padre ?? null,
+                    uuid: ev.uuid_evento_padre,
+                    titulo: ev.titulo_evento_padre || 'Plazo superior',
+                    fechaTecho: ev.fecha_techo_padre ?? null,
+                    codigoPlantilla: ev.codigo_plantilla ?? null,
+                    nombrePlantilla: ev.nombre_plantilla ?? null,
+                }
+                : null
+        );
         setEditingUuid(ev.uuid);
         setIsEditing(true);
         setIsFormOpen(true);
@@ -227,10 +337,29 @@ export const useCalendarioEvents = () => {
     };
 
     const getFormPayload = () => {
-        const effectivePrivado = formAlcance === 'coordinacion' && canCreateCoordinacion;
+        const alcanceApi = formAlcance.toUpperCase();
+        const effectivePrivado = formAlcance === 'coordinacion' && !canPublishInstituto;
         const effectiveIdCarrera = formAlcance === 'instituto'
             ? null
-            : (formIdCarrera ?? (formAlcance === 'carrera' ? (selectedCarreraId ?? carrerasUsuario[0]?.id_carrera ?? null) : null));
+            : formAlcance === 'coordinacion' && canPublishInstituto
+                ? null
+                : (formIdCarrera ?? (formAlcance === 'carrera' || formAlcance === 'docente' ? (selectedCarreraId ?? carrerasUsuario[0]?.id_carrera ?? null) : null));
+
+        let destinatarios: CalendarioDestinatarioInput[] | null = null;
+        if (formAlcance === 'docente') {
+            destinatarios = formDestinatarioDocentes.map(sigafi => ({
+                id_carrera: effectiveIdCarrera,
+                id_docente_sigafi: sigafi,
+                fecha_limite_propia: formFechaFin || formFechaInicio || null,
+            }));
+        } else if (formAlcance === 'coordinacion' && canPublishInstituto) {
+            destinatarios = formDestinatarioCarreras.map(idCarr => ({
+                id_carrera: idCarr,
+                id_docente_sigafi: null,
+                fecha_limite_propia: formFechaFin || formFechaInicio || null,
+            }));
+        }
+
         return buildPayload({
             titulo: formTitulo,
             descripcion: formDescripcion,
@@ -247,6 +376,11 @@ export const useCalendarioEvents = () => {
             urlAccion: formUrlAccion,
             rolesVisibles: formRolesVisibles || null,
             idCarrera: effectiveIdCarrera,
+            idEventoPadre: formParentContext?.id ?? null,
+            idPeriodo: periodoActivo.id,
+            codigoPlantilla: formCodigoPlantilla || null,
+            alcance: alcanceApi,
+            destinatarios,
         });
     };
 
@@ -269,17 +403,55 @@ export const useCalendarioEvents = () => {
             });
             return;
         }
-        if (formAlcance === 'carrera' && formFechaInicio && !formIdCarrera) {
+        const fechaLimite = formFechaFin || formFechaInicio;
+        if (formParentContext?.fechaTecho && fechaLimite > formParentContext.fechaTecho) {
             showToast({
-                title: 'Selecciona una carrera',
-                body: 'Debes indicar a qué carrera pertenece este evento.',
+                title: 'Supera la fecha techo',
+                body: `La fecha límite (${fechaLimite}) no puede superar el techo fijado (${formParentContext.fechaTecho}).`,
                 type: 'warning',
             });
             return;
         }
+        const effectiveCarreraForSave = formIdCarrera ?? (carrerasUsuario.length === 1 ? carrerasUsuario[0].id_carrera : null);
+        if ((formAlcance === 'carrera' || formAlcance === 'docente') && !effectiveCarreraForSave) {
+            showToast({
+                title: 'Selecciona una carrera',
+                body: 'Debes indicar a qué carrera pertenece esta asignación.',
+                type: 'warning',
+            });
+            return;
+        }
+        if (formAlcance === 'docente' && formDestinatarioDocentes.length === 0) {
+            showToast({
+                title: 'Selecciona al menos un docente',
+                body: 'Para asignar a docentes específicos debes marcar al menos un destinatario.',
+                type: 'warning',
+            });
+            return;
+        }
+
         try {
             setLoading(true);
-            if (canPublishInstituto && formAlcance === 'instituto') {
+            if (!isEditing && formParentContext) {
+                await desglosarEvento(formParentContext.uuid, {
+                    titulo: formTitulo.trim(),
+                    descripcion: formDescripcion.trim() || null,
+                    fecha_inicio: formFechaInicio,
+                    fecha_fin: formFechaFin || null,
+                    id_carrera: effectiveCarreraForSave,
+                    docentes_sigafi: formAlcance === 'docente' ? formDestinatarioDocentes : null,
+                    alerta_dias: formAlertaDias !== '' ? Number(formAlertaDias) : null,
+                    color_hex: formColorHex,
+                    prioridad: formPrioridad,
+                });
+                showToast({
+                    title: 'Fecha asignada',
+                    body: formAlcance === 'docente'
+                        ? `Se notificó a ${formDestinatarioDocentes.length} docente(s) dentro del plazo techo.`
+                        : 'Se publicó la fecha límite para toda la carrera y se notificó a los docentes.',
+                    type: 'success',
+                });
+            } else if (canPublishInstituto && formAlcance === 'instituto') {
                 if (isEditing && editingUuid) {
                     await updateNormativo(editingUuid, getFormPayload());
                 } else {
@@ -293,12 +465,13 @@ export const useCalendarioEvents = () => {
                 }
             }
             setIsFormOpen(false);
+            setFormParentContext(null);
             fetchEventos(currentDate, selectedCarreraId);
         } catch (error) {
             console.error('Error al guardar evento:', error);
             showToast({
                 title: 'No se pudo guardar el evento',
-                body: 'Verifica tus permisos o la conexión con el servidor.',
+                body: extractApiErrorMessage(error, 'Verifica tus permisos o la conexión con el servidor.'),
                 type: 'error',
             });
         } finally {
@@ -312,7 +485,7 @@ export const useCalendarioEvents = () => {
             title: isNorm ? 'Eliminar Hito Institucional' : 'Eliminar Evento',
             message: isNorm
                 ? '¿Está seguro de que desea eliminar este hito normativo institucional?'
-                : '¿Está seguro de que desea eliminar este evento/tarea?',
+                : '¿Está seguro de que desea eliminar este evento o plazo?',
             confirmText: 'Eliminar',
             cancelText: 'Cancelar',
             variant: 'destructive'
@@ -332,7 +505,7 @@ export const useCalendarioEvents = () => {
             console.error('Error al eliminar evento:', error);
             showToast({
                 title: 'No se pudo eliminar el evento',
-                body: 'Verifica tus permisos o intenta nuevamente.',
+                body: extractApiErrorMessage(error, 'Verifica tus permisos o intenta nuevamente.'),
                 type: 'error',
             });
         } finally {
@@ -355,7 +528,7 @@ export const useCalendarioEvents = () => {
             fechaInicio: ev.fecha_inicio,
             fechaFin: ev.fecha_fin || '',
             esTodoElDia: ev.es_todo_el_dia,
-            colorHex: ev.color_hex || '#F59E0B',
+            colorHex: ev.color_hex || '#0070f3',
             esPrivado: ev.es_privado,
             prioridad: ev.prioridad,
             alertaDias: ev.alerta_dias ?? '',
@@ -363,6 +536,15 @@ export const useCalendarioEvents = () => {
             urlAccion: ev.url_accion,
             rolesVisibles: ev.roles_visibles ?? null,
             idCarrera: ev.id_carrera ?? null,
+            idEventoPadre: ev.id_evento_padre ?? null,
+            idPeriodo: ev.id_periodo ?? null,
+            codigoPlantilla: ev.codigo_plantilla ?? null,
+            alcance: ev.alcance ?? null,
+            destinatarios: ev.destinatarios?.map(d => ({
+                id_carrera: d.id_carrera,
+                id_docente_sigafi: d.id_docente_sigafi,
+                fecha_limite_propia: d.fecha_limite_propia,
+            })) ?? null,
         };
         const payload = buildPayload({
             ...basePayloadFields,
@@ -387,10 +569,10 @@ export const useCalendarioEvents = () => {
                 },
             });
         } catch (error) {
-            console.error('Error al completar evento de usuario:', error);
+            console.error('Error al completar evento:', error);
             showToast({
                 title: 'Error al completar evento',
-                body: 'No se pudo actualizar el estado del evento.',
+                body: extractApiErrorMessage(error, 'No se pudo actualizar el estado del evento.'),
                 type: 'error',
             });
         } finally {
@@ -403,10 +585,10 @@ export const useCalendarioEvents = () => {
             setLoading(true);
             const raw = await getEventos(date, carreraId);
             const parsed: CalendarEventExtended[] = raw
-                .filter(ev => Boolean(ev.fecha_inicio || (ev as any).fechaInicio))
+                .filter(ev => Boolean(ev.fecha_inicio))
                 .map((ev) => {
-                    const fInicio = (ev.fecha_inicio || (ev as any).fechaInicio) as string;
-                    const fFin = (ev.fecha_fin || (ev as any).fechaFin) as string | null;
+                    const fInicio = ev.fecha_inicio;
+                    const fFin = ev.fecha_fin || null;
                     const [yI, mI, dI] = fInicio.split('-').map(Number);
                     const start = new Date(yI, mI - 1, dI);
                     let end = start;
@@ -416,20 +598,30 @@ export const useCalendarioEvents = () => {
                     }
                     const normalizedResource: Evento = {
                         ...ev,
-                        categoria_global: ev.categoria_global || (ev as any).categoriaGlobal || 'Personal',
-                        subcategoria: ev.subcategoria || (ev as any).subcategoria || 'General',
+                        categoria_global: ev.categoria_global || 'Personal',
+                        subcategoria: ev.subcategoria || 'General',
                         fecha_inicio: fInicio,
                         fecha_fin: fFin,
-                        es_todo_el_dia: ev.es_todo_el_dia ?? (ev as any).esTodoElDia ?? true,
-                        color_hex: ev.color_hex || (ev as any).colorHex || null,
-                        url_accion: ev.url_accion || (ev as any).urlAccion || null,
-                        es_privado: ev.es_privado ?? (ev as any).esPrivado ?? false,
-                        creado_por: ev.creado_por ?? (ev as any).creadoPor ?? null,
-                        roles_visibles: ev.roles_visibles ?? (ev as any).rolesVisibles ?? null,
-                        id_carrera: ev.id_carrera ?? (ev as any).idCarrera ?? null,
-                        nombre_carrera: ev.nombre_carrera ?? (ev as any).nombreCarrera ?? null,
-                        nombre_docente: ev.nombre_docente ?? (ev as any).nombreDocente ?? null,
-                        puede_gestionar: ev.puede_gestionar ?? (ev as any).puedeGestionar ?? false,
+                        es_todo_el_dia: ev.es_todo_el_dia ?? true,
+                        color_hex: ev.color_hex || null,
+                        url_accion: ev.url_accion || null,
+                        es_privado: ev.es_privado ?? false,
+                        creado_por: ev.creado_por ?? null,
+                        roles_visibles: ev.roles_visibles ?? null,
+                        id_carrera: ev.id_carrera ?? null,
+                        nombre_carrera: ev.nombre_carrera ?? null,
+                        nombre_docente: ev.nombre_docente ?? null,
+                        puede_gestionar: ev.puede_gestionar ?? false,
+                        id_evento_padre: ev.id_evento_padre ?? null,
+                        uuid_evento_padre: ev.uuid_evento_padre ?? null,
+                        titulo_evento_padre: ev.titulo_evento_padre ?? null,
+                        fecha_techo_padre: ev.fecha_techo_padre ?? null,
+                        id_periodo: ev.id_periodo ?? null,
+                        codigo_plantilla: ev.codigo_plantilla ?? null,
+                        nombre_plantilla: ev.nombre_plantilla ?? null,
+                        alcance: ev.alcance || (ev.es_privado ? 'COORDINACION' : ev.id_carrera ? 'CARRERA' : 'INSTITUTO'),
+                        destinatarios: ev.destinatarios ?? null,
+                        cantidad_desgloses: ev.cantidad_desgloses ?? 0,
                     };
                     return {
                         title: ev.titulo,
@@ -447,21 +639,22 @@ export const useCalendarioEvents = () => {
         }
     }, [selectedCarreraId]);
 
-    const handleEventDrop = useCallback(async ({ event, start, end }: any) => {
+    const handleEventMoveOrResize = useCallback(async ({ event, start, end }: { event: CalendarEventExtended; start: Date | string; end: Date | string }) => {
         const ev: Evento = event.resource;
         if (!canDragOrModifyEvent(ev)) return;
 
-        const nuevaInicio = format(start as Date, 'yyyy-MM-dd');
-        const nuevaFin = format(end as Date, 'yyyy-MM-dd');
+        const nuevaInicio = format(new Date(start), 'yyyy-MM-dd');
+        const nuevaFinRaw = format(new Date(end), 'yyyy-MM-dd');
+        const nuevaFin = nuevaFinRaw < nuevaInicio ? nuevaInicio : nuevaFinRaw;
 
         const payload = buildPayload({
             titulo: ev.titulo,
             descripcion: ev.descripcion,
             tipo: ev.subcategoria,
             fechaInicio: nuevaInicio,
-            fechaFin: nuevaFin < nuevaInicio ? nuevaInicio : nuevaFin,
+            fechaFin: nuevaFin,
             esTodoElDia: ev.es_todo_el_dia,
-            colorHex: ev.color_hex || '#F59E0B',
+            colorHex: ev.color_hex || '#0070f3',
             esPrivado: ev.es_privado,
             prioridad: ev.prioridad,
             estado: ev.estado,
@@ -470,52 +663,46 @@ export const useCalendarioEvents = () => {
             urlAccion: ev.url_accion,
             rolesVisibles: ev.roles_visibles ?? null,
             idCarrera: ev.id_carrera ?? null,
+            idEventoPadre: ev.id_evento_padre ?? null,
+            idPeriodo: ev.id_periodo ?? null,
+            codigoPlantilla: ev.codigo_plantilla ?? null,
+            alcance: ev.alcance ?? null,
+            destinatarios: ev.destinatarios?.map(d => ({
+                id_carrera: d.id_carrera,
+                id_docente_sigafi: d.id_docente_sigafi,
+                fecha_limite_propia: d.fecha_limite_propia,
+            })) ?? null,
         });
 
         try {
             await updateEvento(ev.uuid, payload);
             fetchEventos(currentDate, selectedCarreraId);
         } catch (error) {
-            console.error('Error al mover evento:', error);
-        }
-    }, [currentDate, selectedCarreraId, fetchEventos]);
-
-    const handleEventResize = useCallback(async ({ event, start, end }: any) => {
-        const ev: Evento = event.resource;
-        if (!canDragOrModifyEvent(ev)) return;
-
-        const nuevaInicio = format(start as Date, 'yyyy-MM-dd');
-        const nuevaFin = format(end as Date, 'yyyy-MM-dd');
-
-        const payload = buildPayload({
-            titulo: ev.titulo,
-            descripcion: ev.descripcion,
-            tipo: ev.subcategoria,
-            fechaInicio: nuevaInicio,
-            fechaFin: nuevaFin < nuevaInicio ? nuevaInicio : nuevaFin,
-            esTodoElDia: ev.es_todo_el_dia,
-            colorHex: ev.color_hex || '#F59E0B',
-            esPrivado: ev.es_privado,
-            prioridad: ev.prioridad,
-            estado: ev.estado,
-            alertaDias: ev.alerta_dias ?? '',
-            recurrenciaAnual: ev.recurrencia_anual ?? false,
-            urlAccion: ev.url_accion,
-            rolesVisibles: ev.roles_visibles ?? null,
-            idCarrera: ev.id_carrera ?? null,
-        });
-        try {
-            await updateEvento(ev.uuid, payload);
+            showToast({
+                title: 'No se pudo reprogramar',
+                body: extractApiErrorMessage(error, 'La nueva fecha no cumple las reglas del calendario.'),
+                type: 'warning',
+            });
             fetchEventos(currentDate, selectedCarreraId);
-        } catch (error) {
-            console.error('Error al redimensionar evento:', error);
         }
-    }, [currentDate, selectedCarreraId, fetchEventos]);
+    }, [currentDate, selectedCarreraId, fetchEventos, showToast]);
 
     useEffect(() => {
-        getCarrerasUsuario()
-            .then(data => setCarrerasUsuario(data || []))
-            .catch(() => setCarrerasUsuario([]));
+        let active = true;
+        getCatalogoPlanificacion()
+            .then(cat => {
+                if (!active || !cat) return;
+                setCarrerasUsuario(cat.carreras || []);
+                setPlantillasCatalogo(cat.plantillas || []);
+                setDocentesCatalogo(cat.docentes || []);
+                setPeriodoActivo({ id: cat.id_periodo_activo, nombre: cat.nombre_periodo_activo });
+            })
+            .catch(() => {
+                getCarrerasUsuario()
+                    .then(data => { if (active) setCarrerasUsuario(data || []); })
+                    .catch(() => { if (active) setCarrerasUsuario([]); });
+            });
+        return () => { active = false; };
     }, []);
 
     useEffect(() => {
@@ -533,7 +720,8 @@ export const useCalendarioEvents = () => {
 
     const handleGoToEventAction = (ev: Evento) => {
         setSelectedEvent(null);
-        const targetUrl = resolveEventUrl(ev, isAdmin);
+        const isSupervisor = isAdmin || isVicerrector || isCoordAcad || isCoordCarrera;
+        const targetUrl = resolveEventUrl(ev, isSupervisor);
         if (targetUrl) {
             if (targetUrl.startsWith('http://') || targetUrl.startsWith('https://')) {
                 window.open(targetUrl, '_blank');
@@ -543,16 +731,25 @@ export const useCalendarioEvents = () => {
         }
     };
 
+    const isDocumentActivity = (ev?: Evento | null): boolean =>
+        ev?.tipo_entidad_origen === 'PEA' || ev?.tipo_entidad_origen === 'DOCUMENTO_ACTIVIDAD';
+
+    // El calendario muestra únicamente eventos, hitos institucionales y plazos reales programados
+    const filteredEventos = useMemo(
+        () => eventos.filter(ev => !isDocumentActivity(ev.resource)),
+        [eventos]
+    );
+
     const eventCountsByDate = useMemo(() => {
         const counts: Record<string, number> = {};
-        for (const ev of eventos) {
+        for (const ev of filteredEventos) {
             const dateStr = ev.resource?.fecha_inicio;
             if (dateStr) {
                 counts[dateStr] = (counts[dateStr] || 0) + 1;
             }
         }
         return counts;
-    }, [eventos]);
+    }, [filteredEventos]);
 
     const eventStyleGetter = (event: CalendarEventExtended) => {
         const ev = event.resource;
@@ -582,21 +779,14 @@ export const useCalendarioEvents = () => {
         };
     };
 
-    const filteredEventos = eventos;
-
-    const peaActivityCount = useMemo(
-        () => eventos.filter(ev => ev.resource?.tipo_entidad_origen === 'PEA').length,
-        [eventos]
-    );
-
-    const calendarVisibleEventos = useMemo(
-        () => (showPeaActivity ? eventos : eventos.filter(ev => ev.resource?.tipo_entidad_origen !== 'PEA')),
-        [eventos, showPeaActivity]
-    );
-
     const hoy = startOfDay(new Date());
-    const proximosEventos = [...calendarVisibleEventos]
-        .filter(ev => isAfter(ev.start as Date, hoy) || format(ev.start as Date, 'yyyy-MM-dd') === format(hoy, 'yyyy-MM-dd'))
+    // "Próximos Eventos" solo muestra eventos y plazos reales programados (nunca marcas automáticas de edición documental)
+    const proximosEventos = [...filteredEventos]
+        .filter(ev => {
+            if (isDocumentActivity(ev.resource)) return false;
+            const fin = (ev.end as Date) || (ev.start as Date);
+            return isAfter(fin, hoy) || format(fin, 'yyyy-MM-dd') === format(hoy, 'yyyy-MM-dd') || format(ev.start as Date, 'yyyy-MM-dd') === format(hoy, 'yyyy-MM-dd');
+        })
         .sort((a, b) => (a.start as Date).getTime() - (b.start as Date).getTime())
         .slice(0, 7);
 
@@ -648,10 +838,6 @@ export const useCalendarioEvents = () => {
         view,
         setView,
         filteredEventos,
-        calendarVisibleEventos,
-        showPeaActivity,
-        setShowPeaActivity,
-        peaActivityCount,
         proximosEventos,
         selectedEvent,
         setSelectedEvent,
@@ -692,23 +878,35 @@ export const useCalendarioEvents = () => {
         aplicarAlcanceDefaults,
         formIdCarrera,
         setFormIdCarrera,
+        formCodigoPlantilla,
+        setFormCodigoPlantilla,
+        formDestinatarioCarreras,
+        setFormDestinatarioCarreras,
+        formDestinatarioDocentes,
+        setFormDestinatarioDocentes,
+        formParentContext,
         carrerasUsuario,
+        plantillasCatalogo,
+        docentesCatalogo,
+        periodoActivo,
         selectedCarreraId,
         setSelectedCarreraId,
         canPublishInstituto,
         canCreateCoordinacion,
+        canAssignDocentes,
         slotMenuState,
         closeSlotMenu,
         handleSelectSlotAlcance,
         resetForm,
         handleNewEventClick,
+        handleOpenDesglose,
         handleSelectSlot,
         handleEditEventClick,
         handleSaveEvent,
         handleDeleteEvent,
         handleQuickComplete,
-        handleEventDrop,
-        handleEventResize,
+        handleEventDrop: handleEventMoveOrResize,
+        handleEventResize: handleEventMoveOrResize,
         fetchEventos,
         handleNavigate,
         handleSelectEvent,

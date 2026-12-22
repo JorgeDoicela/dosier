@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { InteractiveSections } from './Revision/components/InteractiveSections';
+import { GenericDocumentReviewSections } from './Revision/components/GenericDocumentReviewSections';
 import { FullscreenLoader } from '../../components/Common/FullscreenLoader';
 import { useRevisionTecnica } from './Revision/hooks/useRevisionTecnica';
 import { RevisionHeader } from './Revision/components/RevisionHeader';
@@ -40,12 +41,16 @@ export const RevisionCurricularPage: React.FC = () => {
     // - Coord. Carrera: en enrevision, corregido
     // - Coord. Académica: en revisadocoord (y fases previas si coordina la carrera)
     // - Vicerrectorado: en revisadoacad
-    const isAuditActive = isAuthority && !isObservado && !isFinalizado && (
-        isAdmin ||
-        (isCoordCarrera && ['enviado', 'enrevision', 'corregido'].includes(normalizedStatus)) ||
-        (isCoordAcad && ['revisadocoord', 'enrevision', 'corregido'].includes(normalizedStatus)) ||
-        (isVicerrector && ['revisadoacad'].includes(normalizedStatus))
-    );
+    const isAuditActive = !data.isPeaDocument && data.capabilities
+        ? isAuthority && !data.capabilities.es_aprobado && !isObservado && !isFinalizado && (
+            isAdmin || data.capabilities.puede_observar || Boolean(data.capabilities.siguiente_estado)
+        )
+        : isAuthority && !isObservado && !isFinalizado && (
+            isAdmin ||
+            (isCoordCarrera && ['enviado', 'enrevision', 'corregido'].includes(normalizedStatus)) ||
+            (isCoordAcad && ['revisadocoord', 'enrevision', 'corregido'].includes(normalizedStatus)) ||
+            (isVicerrector && ['revisadoacad'].includes(normalizedStatus))
+        );
     const isReadonlyResult = !isAuditActive;
 
     const totalObservationsCount = useMemo(() => {
@@ -63,7 +68,7 @@ export const RevisionCurricularPage: React.FC = () => {
     }, [commentsState.comments]);
 
     if (data.loading || !data.project) {
-        return <FullscreenLoader message="Cargando revisión curricular del PEA..." />;
+        return <FullscreenLoader message="Cargando revisión curricular..." />;
     }
 
     return createPortal(
@@ -73,6 +78,8 @@ export const RevisionCurricularPage: React.FC = () => {
                 projectTitle={data.project.title}
                 projectUuid={projectUuid}
                 projectStatus={data.project.status}
+                templateCode={data.templateCode}
+                isPeaDocument={data.isPeaDocument}
                 viewMode={layout.viewMode}
                 setViewMode={layout.setViewMode}
                 onNavigateBack={handleNavigateBack}
@@ -91,7 +98,9 @@ export const RevisionCurricularPage: React.FC = () => {
                     /* ── VISTA DE HISTORIAL Y DICTAMEN OFICIAL ── */
                     <div className="flex-1 h-full bg-white dark:bg-zinc-950 overflow-hidden pt-14">
                         <AdminRevisionHistoryPanel
-                            projectUuid={projectUuid ?? ''}
+                            projectUuid={data.resolvedPeaUuid || projectUuid || ''}
+                            instanceUuid={data.resolvedInstanceUuid || projectUuid}
+                            isPeaDocument={data.isPeaDocument}
                             pea={data.rawPea}
                             project={data.project}
                         />
@@ -100,33 +109,53 @@ export const RevisionCurricularPage: React.FC = () => {
                     /* ── ESPACIO DE TRABAJO PRINCIPAL: REVISIÓN INTERACTIVA O VISTA OFICIAL PDF ── */
                     <main className="flex-1 w-full h-full overflow-hidden bg-white dark:bg-zinc-950 relative">
                         {layout.viewMode === 'interactive' ? (
-                            <InteractiveSections
-                                onScroll={layout.handleHeaderScroll}
-                                activeSection={layout.activeSection}
-                                setActiveSection={layout.setActiveSection}
-                                activeCommentField={layout.activeCommentField}
-                                project={data.project}
-                                investigadores={data.investigadores}
-                                docSnapshot={data.docSnapshot}
-                                templateBlocks={data.templateBlocks}
-                                isHoursOk={data.isHoursOk}
-                                teachersWithExceedingHours={data.teachersWithExceedingHours}
-                                getFieldCardClasses={getFieldCardClasses}
-                                renderFieldStatusBadge={renderFieldStatusBadge}
-                                setActiveCommentField={layout.setActiveCommentField}
-                                setIsRightSidebarOpen={layout.setIsRightSidebarOpen}
-                                getSafeArray={getSafeArray}
-                                comments={commentsState.comments}
-                                canAudit={isAuditActive}
-                                readOnly={isReadonlyResult}
-                                submitting={data.submitting}
-                                isListening={commentsState.isListening}
-                                onSaveComment={commentsState.saveCommentForSection}
-                                onRemoveComment={commentsState.removeCommentLocal}
-                                onStartListening={commentsState.handleStartListening}
-                                onUpdateDatosGenerales={data.updateDatosGenerales}
-                                onUpdateSection={data.updateSectionSnapshot}
-                            />
+                            data.isPeaDocument ? (
+                                <InteractiveSections
+                                    onScroll={layout.handleHeaderScroll}
+                                    activeSection={layout.activeSection}
+                                    setActiveSection={layout.setActiveSection}
+                                    activeCommentField={layout.activeCommentField}
+                                    project={data.project}
+                                    investigadores={data.investigadores}
+                                    docSnapshot={data.docSnapshot}
+                                    templateBlocks={data.templateBlocks}
+                                    isHoursOk={data.isHoursOk}
+                                    teachersWithExceedingHours={data.teachersWithExceedingHours}
+                                    getFieldCardClasses={getFieldCardClasses}
+                                    renderFieldStatusBadge={renderFieldStatusBadge}
+                                    setActiveCommentField={layout.setActiveCommentField}
+                                    setIsRightSidebarOpen={layout.setIsRightSidebarOpen}
+                                    getSafeArray={getSafeArray}
+                                    comments={commentsState.comments}
+                                    canAudit={isAuditActive}
+                                    readOnly={isReadonlyResult}
+                                    submitting={data.submitting}
+                                    isListening={commentsState.isListening}
+                                    onSaveComment={commentsState.saveCommentForSection}
+                                    onRemoveComment={commentsState.removeCommentLocal}
+                                    onStartListening={commentsState.handleStartListening}
+                                    onUpdateDatosGenerales={data.updateDatosGenerales}
+                                    onUpdateSection={data.updateSectionSnapshot}
+                                />
+                            ) : (
+                                <GenericDocumentReviewSections
+                                    templateCode={data.templateCode}
+                                    templateName={data.templateName}
+                                    templateSections={data.templateSections}
+                                    project={data.project}
+                                    docSnapshot={data.docSnapshot}
+                                    validationResult={data.validationResult}
+                                    comments={commentsState.comments}
+                                    canAudit={isAuditActive}
+                                    readOnly={isReadonlyResult}
+                                    submitting={data.submitting}
+                                    isListening={commentsState.isListening}
+                                    onScroll={layout.handleHeaderScroll}
+                                    onSaveComment={commentsState.saveCommentForSection}
+                                    onRemoveComment={commentsState.removeCommentLocal}
+                                    onStartListening={commentsState.handleStartListening}
+                                />
+                            )
                         ) : (
                             <div className="h-full flex flex-col bg-white dark:bg-zinc-950 pt-14">
                                 {data.loadingPdf ? (
@@ -190,29 +219,31 @@ export const RevisionCurricularPage: React.FC = () => {
                 projectTitle={data.project.title}
             />
 
-            {/* Asistente Flotante de Revisión Curricular IA */}
-            <PeaAiReviewerWidget
-                projectUuid={projectUuid}
-                project={data.project}
-                docSnapshot={data.docSnapshot}
-                existingComments={commentsState.comments}
-                canAudit={isAuditActive}
-                hidden={layout.isFinalizeModalOpen || layout.viewMode !== 'interactive'}
-                onSaveComment={commentsState.saveCommentForSection}
-                onNavigateToSection={(sectionKey) => {
-                    if (layout.viewMode !== 'interactive') {
-                        layout.setViewMode('interactive');
-                    }
-                    layout.setActiveCommentField(sectionKey);
-                    layout.setActiveSection(sectionKey);
-                    setTimeout(() => {
-                        const el = document.getElementById(`composer-textarea-${sectionKey}`);
-                        if (el) {
-                            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            {/* Asistente Flotante de Revisión Curricular IA (PEA) */}
+            {data.isPeaDocument && (
+                <PeaAiReviewerWidget
+                    projectUuid={projectUuid}
+                    project={data.project}
+                    docSnapshot={data.docSnapshot}
+                    existingComments={commentsState.comments}
+                    canAudit={isAuditActive}
+                    hidden={layout.isFinalizeModalOpen || layout.viewMode !== 'interactive'}
+                    onSaveComment={commentsState.saveCommentForSection}
+                    onNavigateToSection={(sectionKey) => {
+                        if (layout.viewMode !== 'interactive') {
+                            layout.setViewMode('interactive');
                         }
-                    }, 80);
-                }}
-            />
+                        layout.setActiveCommentField(sectionKey);
+                        layout.setActiveSection(sectionKey);
+                        setTimeout(() => {
+                            const el = document.getElementById(`composer-textarea-${sectionKey}`);
+                            if (el) {
+                                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            }
+                        }, 80);
+                    }}
+                />
+            )}
         </div>,
         document.body
     );

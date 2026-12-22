@@ -40,6 +40,15 @@ import {
     PeaBibliographySection,
     PeaSignaturesSection
 } from '../../../components/DOSIER/sections/pea';
+import {
+    PlanAnaliticoGeneralSection,
+    PlanAnaliticoObjectiveSection,
+    PlanAnaliticoOutcomesSection,
+    PlanAnaliticoMatrixSection,
+    PlanAnaliticoResourcesSection,
+    PlanAnaliticoEvaluationSection,
+    PlanAnaliticoSignaturesSection
+} from '../../../components/DOSIER/sections/planAnalitico';
 
 /**
  * Mapa de nombre string de componente → Componente React real
@@ -62,7 +71,16 @@ export const COMPONENT_MAP: Record<string, React.ComponentType<any>> = {
     'PeaResourcesSection': PeaResourcesSection,
     'PeaEvaluationSection': PeaEvaluationSection,
     'PeaBibliographySection': PeaBibliographySection,
-    'PeaSignaturesSection': PeaSignaturesSection
+    'PeaSignaturesSection': PeaSignaturesSection,
+
+    // ── PLAN ANALÍTICO 2026 ───────────────────────────────────────
+    'PlanAnaliticoGeneralSection': PlanAnaliticoGeneralSection,
+    'PlanAnaliticoObjectiveSection': PlanAnaliticoObjectiveSection,
+    'PlanAnaliticoOutcomesSection': PlanAnaliticoOutcomesSection,
+    'PlanAnaliticoMatrixSection': PlanAnaliticoMatrixSection,
+    'PlanAnaliticoResourcesSection': PlanAnaliticoResourcesSection,
+    'PlanAnaliticoEvaluationSection': PlanAnaliticoEvaluationSection,
+    'PlanAnaliticoSignaturesSection': PlanAnaliticoSignaturesSection
 };
 
 /**
@@ -85,6 +103,15 @@ export const DocumentComponentRegistry: Record<string, React.ComponentType<any>>
     'pea_evaluation_section':       PeaEvaluationSection,
     'pea_bibliography_section':     PeaBibliographySection,
     'pea_signatures_section':       PeaSignaturesSection,
+
+    // ── PLAN ANALÍTICO 2026 (IDs unificados con Panel Editable) ──
+    'plan_analitico_general_section':            PlanAnaliticoGeneralSection,
+    'plan_analitico_objective_section':          PlanAnaliticoObjectiveSection,
+    'plan_analitico_outcomes_section':           PlanAnaliticoOutcomesSection,
+    'plan_analitico_methodology_matrix_section': PlanAnaliticoMatrixSection,
+    'plan_analitico_resources_section':          PlanAnaliticoResourcesSection,
+    'plan_analitico_evaluation_section':         PlanAnaliticoEvaluationSection,
+    'plan_analitico_signatures_section':         PlanAnaliticoSignaturesSection,
 };
 
 /**

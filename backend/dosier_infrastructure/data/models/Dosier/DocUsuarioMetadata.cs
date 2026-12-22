@@ -16,6 +16,7 @@ public partial class DocUsuarioMetadata
     // Configuración de Firma Electrónica (.p12) y LOPDP
     public bool AceptoTerminosFirma { get; set; } = false;
     public DateTime? FechaConsentimientoFirma { get; set; }
+    public bool Elegible { get; set; } = true;
     
     // Preferencias y UI (JSON)
     public string? Configuracion { get; set; }

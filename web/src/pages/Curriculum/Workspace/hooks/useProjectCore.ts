@@ -3,6 +3,7 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { curriculumProjectService } from '../../../../services/curriculumProjectService';
 import { documentInstanceService } from '../../../../services/documentInstanceService';
 import { documentPortfolioService } from '../../../../services/documentPortfolioService';
+import { getCachedPeriodosAcademicos } from '../../../../services/periodosService';
 import { useAuth } from '../../../../api/AuthContext';
 import { useNotifications } from '../../../../api/NotificationsContext';
 import { useConfirm } from '../../../../api/ConfirmContext';
@@ -128,6 +129,14 @@ export function useProjectCore() {
                         return;
                     }
 
+                    const cachedPeriodos = getCachedPeriodosAcademicos();
+                    const activePeriodId = cachedPeriodos?.find(p => p.es_activo)?.id_periodo;
+                    const instPeriodId = inst.id_periodo || inst.idPeriodo;
+                    const isPeriodLocked = Boolean(
+                        (caps && caps.rol_acceso === 'Lector') ||
+                        (activePeriodId && instPeriodId && String(instPeriodId).trim().toUpperCase() !== activePeriodId.trim().toUpperCase())
+                    );
+
                     const multiDocProject = {
                         id: instUuid.substring(0, 8).toUpperCase(),
                         uuid: instUuid,
@@ -135,8 +144,9 @@ export function useProjectCore() {
                         title: inst.titulo_instancia || inst.title || effectiveCode,
                         status: workflowState,
                         esParticipante: roleAccess !== 'SinAcceso',
-                        puedeEditar: caps ? caps.puede_editar : (inst.estado ?? inst.state ?? 1) < 3,
-                        puedeFirmar: caps ? caps.puede_firmar : false,
+                        puedeEditar: isPeriodLocked ? false : (caps ? caps.puede_editar : (inst.estado ?? inst.state ?? 1) < 3),
+                        puedeFirmar: isPeriodLocked ? false : (caps ? caps.puede_firmar : false),
+                        esPeriodoHistorico: isPeriodLocked,
                         esColaborativo: true,
                         instanceData: inst,
                         capabilities: caps,
@@ -227,6 +237,14 @@ export function useProjectCore() {
                 );
 
                 const peaState = pea.estado || rawData.estado || rawData.status || 'Borrador';
+                const cachedPeriodos = getCachedPeriodosAcademicos();
+                const activePeriodId = cachedPeriodos?.find(p => p.es_activo)?.id_periodo;
+                const peaPeriodId = pea.id_periodo || pea.idPeriodo;
+                const esPeriodoHistorico = Boolean(
+                    pea.es_periodo_historico ??
+                    pea.esPeriodoHistorico ??
+                    (activePeriodId && peaPeriodId && String(peaPeriodId).trim().toUpperCase() !== activePeriodId.trim().toUpperCase())
+                );
                 const userRolesList = user?.roles || [];
                 const isCoordCarrera = userRolesList.includes('dosier_coord_carrera') || user?.role === 'dosier_coord_carrera';
                 const isCoordAcad = userRolesList.includes('dosier_coord_acad') || user?.role === 'dosier_coord_acad';
@@ -245,24 +263,26 @@ export function useProjectCore() {
 
                 const isEstadoSubsanable = peaState === 'Borrador' || peaState === 'Observado' || peaState === 'Corregido' || peaState === 'En Corrección' || peaState === 'NoIniciado' || !pea.estado;
 
-                const canEditPea = Boolean(
-                    isAdmin ||
-                    isEditableForAuthority ||
-                    ((isDocenteTitular || isDocenteRole) && isEstadoSubsanable)
-                );
+                const canEditPea = esPeriodoHistorico
+                    ? false
+                    : Boolean(
+                        isAdmin ||
+                        isEditableForAuthority ||
+                        ((isDocenteTitular || isDocenteRole) && isEstadoSubsanable)
+                    );
 
                 // OBLIGATORIO: Solo el docente titular asignado a la materia puede firmar la etapa de elaboración del PEA
                 let canSignPea = false;
-                if (peaState === 'Borrador' || peaState === 'Observado' || peaState === 'Corregido' || peaState === 'En Corrección' || peaState === 'NoIniciado') {
-                    canSignPea = Boolean(isDocenteTitular || isDocenteRole || isAdmin);
-                } else if (peaState === 'EnRevision') {
-                    canSignPea = Boolean(isCoordCarrera || isAdmin);
-                } else if (peaState === 'RevisadoCoord') {
-                    canSignPea = Boolean(isCoordAcad || isAdmin);
-                } else if (peaState === 'RevisadoAcad') {
-                    canSignPea = Boolean(isVicerrector || isAdmin);
-                } else {
-                    canSignPea = false;
+                if (!esPeriodoHistorico) {
+                    if (peaState === 'Borrador' || peaState === 'Observado' || peaState === 'Corregido' || peaState === 'En Corrección' || peaState === 'NoIniciado') {
+                        canSignPea = Boolean(isDocenteTitular || isDocenteRole || isAdmin);
+                    } else if (peaState === 'EnRevision') {
+                        canSignPea = Boolean(isCoordCarrera || isAdmin);
+                    } else if (peaState === 'RevisadoCoord') {
+                        canSignPea = Boolean(isCoordAcad || isAdmin);
+                    } else if (peaState === 'RevisadoAcad') {
+                        canSignPea = Boolean(isVicerrector || isAdmin);
+                    }
                 }
 
                 projectData = {
@@ -277,6 +297,7 @@ export function useProjectCore() {
                     puedeEditar: canEditPea,
                     puedeSolicitarCambioEquipo: false,
                     puedeFirmar: canSignPea,
+                    esPeriodoHistorico,
                     isDocenteTitular: isDocenteTitular || isDocenteRole,
                     puntajeEvaluacion: null,
                     grupoInvestigacion: '',

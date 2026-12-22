@@ -10,6 +10,8 @@ namespace dosier_infrastructure.data.models
         public string Uuid { get; set; } = null!;
         public string Codigo { get; set; } = null!;
         public string Nombre { get; set; } = null!;
+        public string? Categoria { get; set; } = "GENERAL";
+        public int? IdCarrera { get; set; }
         public string? Descripcion { get; set; }
         public string Asunto { get; set; } = null!;
         public string CuerpoHtml { get; set; } = null!;

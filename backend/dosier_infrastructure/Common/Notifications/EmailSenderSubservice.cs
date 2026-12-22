@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using dosier_application.Academico;
 using dosier_application.Common;
 using dosier_application.Common.Notifications;
 using dosier_application.Curriculum.Interfaces;
@@ -335,6 +336,10 @@ namespace dosier_infrastructure.Common.Notifications
             var scope = await GetScopeAsync(actor);
             var syntheticSend = new EmailSendRequest
             {
+                DestinatariosEmails = request.DestinatariosEmails ?? new List<string>(),
+                DestinatariosUserIds = request.DestinatariosUserIds ?? new List<int>(),
+                GroupIds = request.GroupIds ?? new List<int>(),
+                SoloElegibles = request.SoloElegibles,
                 TargetRole = request.TargetRole,
                 TargetCarreraId = request.TargetCarreraId,
                 TargetCarreraIds = request.TargetCarreraIds ?? new List<int>(),
@@ -344,7 +349,20 @@ namespace dosier_infrastructure.Common.Notifications
             };
 
             await ValidateRequestAgainstScopeAsync(syntheticSend, scope);
-            var recipients = await ResolveGroupRecipientsAsync(syntheticSend, scope);
+            var recipients = await ResolveRecipientsAsync(syntheticSend, scope);
+
+            var sampleUserIds = recipients
+                .Take(10)
+                .Where(r => r.UserId.HasValue && r.UserId.Value > 0)
+                .Select(r => r.UserId!.Value)
+                .Distinct()
+                .ToList();
+
+            var sampleElegibleMap = sampleUserIds.Count > 0
+                ? await _context.DocUsuariosMetadata.AsNoTracking()
+                    .Where(m => sampleUserIds.Contains(m.IdUsuario))
+                    .ToDictionaryAsync(m => m.IdUsuario, m => m.Elegible)
+                : new Dictionary<int, bool>();
 
             return new EmailAudiencePreviewDto
             {
@@ -356,7 +374,8 @@ namespace dosier_infrastructure.Common.Notifications
                         IdUsuario = r.UserId ?? 0,
                         NombreCompleto = r.Name,
                         Email = r.Email,
-                        Tipo = "DOCENTE"
+                        Tipo = "DOCENTE",
+                        Elegible = !r.UserId.HasValue || !sampleElegibleMap.TryGetValue(r.UserId.Value, out var el) || el
                     })
                     .ToList()
             };
@@ -367,7 +386,8 @@ namespace dosier_infrastructure.Common.Notifications
             string? search = null,
             string? type = null,
             int? carreraId = null,
-            int limit = 50)
+            int limit = 50,
+            bool soloElegibles = false)
         {
             var scope = await GetScopeAsync(actor);
             int effectiveLimit = Math.Clamp(limit, 1, 100);
@@ -507,7 +527,33 @@ namespace dosier_infrastructure.Common.Notifications
                 }
             }
 
-            return results
+            var userIdsFound = results.Where(r => r.IdUsuario > 0).Select(r => r.IdUsuario).Distinct().ToList();
+            if (userIdsFound.Count > 0)
+            {
+                var elegibleMap = await _context.DocUsuariosMetadata.AsNoTracking()
+                    .Where(m => userIdsFound.Contains(m.IdUsuario))
+                    .ToDictionaryAsync(m => m.IdUsuario, m => m.Elegible);
+
+                foreach (var item in results)
+                {
+                    if (item.IdUsuario > 0 && elegibleMap.TryGetValue(item.IdUsuario, out var el))
+                    {
+                        item.Elegible = el;
+                    }
+                    else
+                    {
+                        item.Elegible = true;
+                    }
+                }
+            }
+
+            IEnumerable<EmailRecipientOptionDto> finalResults = results;
+            if (soloElegibles)
+            {
+                finalResults = finalResults.Where(r => r.Elegible);
+            }
+
+            return finalResults
                 .OrderBy(r => r.NombreCompleto, StringComparer.OrdinalIgnoreCase)
                 .Take(effectiveLimit)
                 .ToList();
@@ -1066,11 +1112,91 @@ namespace dosier_infrastructure.Common.Notifications
                     recipientEmails.Add((email, user.IdUsuario, name));
             }
 
+            // Destinatarios por Grupos personalizados de personas (doc_email_grupos)
+            var groupIds = (request.GroupIds ?? Enumerable.Empty<int>()).Where(id => id > 0).Distinct().ToList();
+            if (groupIds.Count > 0)
+            {
+                var grupos = await _context.DocEmailGrupos
+                    .AsNoTracking()
+                    .Where(g => g.Activo && groupIds.Contains(g.IdGrupo))
+                    .ToListAsync();
+
+                var memberUserIds = new HashSet<int>();
+                var memberRequireElegible = new Dictionary<int, bool>();
+                foreach (var g in grupos)
+                {
+                    if (actorScope != null && !actorScope.IsGlobalScope &&
+                        (!g.IdCarrera.HasValue || !actorScope.AllowedCarreraIds.Contains(g.IdCarrera.Value)))
+                    {
+                        throw new UnauthorizedAccessException($"El grupo '{g.Nombre}' no pertenece a sus carreras coordinadas.");
+                    }
+
+                    foreach (var uid in g.ObtenerMiembrosUserIds())
+                    {
+                        memberUserIds.Add(uid);
+                        if (g.SoloElegibles)
+                            memberRequireElegible[uid] = true;
+                    }
+                }
+
+                if (memberUserIds.Count > 0)
+                {
+                    var groupUsers = await _context.Users.AsNoTracking()
+                        .Where(u => u.Activo && memberUserIds.Contains(u.IdUsuario))
+                        .ToListAsync();
+
+                    var groupElegibleMap = await _context.DocUsuariosMetadata.AsNoTracking()
+                        .Where(m => memberUserIds.Contains(m.IdUsuario))
+                        .ToDictionaryAsync(m => m.IdUsuario, m => m.Elegible);
+
+                    foreach (var u in groupUsers)
+                    {
+                        if (allowedUserIds != null && !allowedUserIds.Contains(u.IdUsuario))
+                            continue;
+
+                        bool requiresEl = request.SoloElegibles ||
+                            (memberRequireElegible.TryGetValue(u.IdUsuario, out var reqEl) && reqEl);
+                        bool isEl = !groupElegibleMap.TryGetValue(u.IdUsuario, out var elVal) || elVal;
+                        if (requiresEl && !isEl)
+                            continue;
+
+                        var (email, name) = await ResolveRecipientFromUserAsync(u);
+                        if (!string.IsNullOrEmpty(email))
+                            recipientEmails.Add((email, u.IdUsuario, name));
+                    }
+                }
+            }
+
             // Destinatarios por Grupo (Modalidad, Carreras múltiples, Rol, Estado PEA)
             if (HasGroupCriteria(request))
             {
                 var groupRecipients = await ResolveGroupRecipientsAsync(request, actorScope);
                 recipientEmails.AddRange(groupRecipients);
+            }
+
+            if (request.SoloElegibles)
+            {
+                var allRecipientUserIds = recipientEmails
+                    .Where(r => r.UserId.HasValue && r.UserId.Value > 0)
+                    .Select(r => r.UserId!.Value)
+                    .Distinct()
+                    .ToList();
+
+                if (allRecipientUserIds.Count > 0)
+                {
+                    var ineligibleIds = await _context.DocUsuariosMetadata.AsNoTracking()
+                        .Where(m => allRecipientUserIds.Contains(m.IdUsuario) && !m.Elegible)
+                        .Select(m => m.IdUsuario)
+                        .ToListAsync();
+
+                    if (ineligibleIds.Count > 0)
+                    {
+                        var blockedSet = ineligibleIds.ToHashSet();
+                        recipientEmails = recipientEmails
+                            .Where(r => !r.UserId.HasValue || !blockedSet.Contains(r.UserId.Value))
+                            .ToList();
+                    }
+                }
             }
 
             return recipientEmails
@@ -1101,15 +1227,16 @@ namespace dosier_infrastructure.Common.Notifications
                             .FirstOrDefaultAsync(a => a.IdAsignatura == pea.IdAsignatura);
                         var carrera = await _context.Carreras.AsNoTracking()
                             .FirstOrDefaultAsync(c => c.IdCarrera == pea.IdCarrera);
-                        var periodo = await _context.Periodos.AsNoTracking()
-                            .FirstOrDefaultAsync(p => p.IdPeriodo == pea.IdPeriodo);
+                        var periodoResolver = _serviceProvider.GetService<IPeriodoInstitucionalResolver>()
+                            ?? new dosier_infrastructure.Academico.PeriodoInstitucionalResolver(
+                                _context,
+                                Microsoft.Extensions.Logging.Abstractions.NullLogger<dosier_infrastructure.Academico.PeriodoInstitucionalResolver>.Instance);
 
                         string nombreAsignatura = asignatura?.Asignatura1?.Trim() ?? $"Asignatura #{pea.IdAsignatura}";
                         string codigoAsignatura = asignatura?.Codigo?.Trim() ?? $"PEA-{pea.IdAsignatura}";
                         string nombreCarrera = carrera?.Carrera1?.Trim() ?? "Carrera Institucional";
-                        string nombrePeriodo = !string.IsNullOrWhiteSpace(periodo?.Detalle)
-                            ? periodo.Detalle.Trim()
-                            : pea.IdPeriodo;
+                        string nombrePeriodo = await periodoResolver.GetNombrePeriodoAsync(pea.IdPeriodo)
+                            ?? pea.IdPeriodo;
 
                         string nombreDocente = "Docente Elaborador";
                         string emailDocente = "";
@@ -1155,8 +1282,12 @@ namespace dosier_infrastructure.Common.Notifications
                 }
                 else if (request.EntityType.Equals("Periodo", StringComparison.OrdinalIgnoreCase))
                 {
-                    var periodo = await _context.Periodos.AsNoTracking()
-                        .FirstOrDefaultAsync(p => p.IdPeriodo == request.EntityUuid);
+                    var periodoResolver = _serviceProvider.GetService<IPeriodoInstitucionalResolver>()
+                        ?? new dosier_infrastructure.Academico.PeriodoInstitucionalResolver(
+                            _context,
+                            Microsoft.Extensions.Logging.Abstractions.NullLogger<dosier_infrastructure.Academico.PeriodoInstitucionalResolver>.Instance);
+
+                    var periodo = await periodoResolver.GetPeriodoByIdAsync(request.EntityUuid);
 
                     if (periodo != null)
                     {
@@ -1171,7 +1302,7 @@ namespace dosier_infrastructure.Common.Notifications
                         contextReplacements["[[periodo_fecha_fin]]"] = periodo.FechaFinal.HasValue
                             ? periodo.FechaFinal.Value.ToString("dd 'de' MMMM 'de' yyyy", cultureEs)
                             : "Por definir";
-                        contextReplacements["[[periodo_estado]]"] = (periodo.Activo == true && periodo.Cerrado != true)
+                        contextReplacements["[[periodo_estado]]"] = periodo.EsActivo
                             ? "Activo"
                             : "Cerrado / Inactivo";
                     }

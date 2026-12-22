@@ -1,6 +1,6 @@
 import React from 'react';
 import { ChevronRight } from 'lucide-react';
-import { format, startOfDay } from 'date-fns';
+import { format, startOfDay, differenceInCalendarDays } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { type EventoCalendario } from '../../../services/calendarioService';
 import type { Event as BigCalendarEvent } from 'react-big-calendar';
@@ -31,19 +31,29 @@ export const CalendarioSidebar: React.FC<CalendarioSidebarProps> = ({
                     <div className="proximos-lista">
                         {proximosEventos.map(ev => {
                             const r = ev.resource;
-                            const esMismo = format(ev.start as Date, 'yyyy-MM-dd') === format(hoy, 'yyyy-MM-dd');
+                            const targetDate = (ev.end as Date) || (ev.start as Date);
+                            const diffDias = differenceInCalendarDays(startOfDay(targetDate), hoy);
+                            const etiquetaFecha =
+                                diffDias === 0
+                                    ? 'Hoy'
+                                    : diffDias > 0 && diffDias <= 5
+                                        ? `En ${diffDias}d · ${format(targetDate, 'd MMM', { locale: es })}`
+                                        : format(targetDate, 'd MMM', { locale: es });
+
                             return (
                                 <button
                                     key={r.uuid}
+                                    type="button"
                                     className="proximo-item"
-                                    style={{ '--ev-color': r.color_hex || '#6B7280' } as React.CSSProperties}
+                                    style={{ '--ev-color': r.color_hex || '#0070f3' } as React.CSSProperties}
                                     onClick={() => setSelectedEvent(r)}
                                 >
                                     <span className="proximo-dot" />
                                     <div className="proximo-info">
                                         <span className="proximo-titulo">{r.titulo}</span>
                                         <span className="proximo-fecha">
-                                            {esMismo ? 'Hoy' : format(ev.start as Date, 'd MMM', { locale: es })}
+                                            {etiquetaFecha}
+                                            {r.nombre_plantilla ? ` · ${r.nombre_plantilla}` : ''}
                                         </span>
                                     </div>
                                     <ChevronRight size={12} className="proximo-arrow" />

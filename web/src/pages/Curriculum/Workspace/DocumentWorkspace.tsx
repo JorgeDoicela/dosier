@@ -388,6 +388,12 @@ export const DocumentWorkspace: React.FC = () => {
             return;
         }
 
+        const expedienteId = params.get('expediente');
+        if (expedienteId) {
+            navigate(`/documentacion/expediente/${encodeURIComponent(expedienteId)}`);
+            return;
+        }
+
         if (params.get('from') === 'mis-proyectos' || location.pathname.includes('/mis-proyectos') || urlPrefix.includes('mis-proyectos')) {
             navigate('/documentacion/mis-proyectos');
             return;
@@ -407,21 +413,28 @@ export const DocumentWorkspace: React.FC = () => {
             return <FullscreenLoader message="Resolviendo documento..." />;
         }
 
-        let isReadOnly = false;
-        let readOnlyReason: 'state' | 'membership' | 'review' = 'state';
+        const estadoActual = currentProject?.status || currentProject?.estado || '';
+        const esEstadoSubsanable =
+            estadoActual === 'Borrador' ||
+            estadoActual === 'Observado' ||
+            estadoActual === 'Corregido' ||
+            estadoActual === 'En Corrección' ||
+            estadoActual === 'NoIniciado' ||
+            estadoActual === 'SinIniciar';
 
-        if (activeDocument === 'PEA_OFICIAL' || activeDocument === 'GUIA_PRACTICA_LAB') {
-            const estadoActual = currentProject?.status || currentProject?.estado;
-            const esEstadoSubsanable = estadoActual === 'Borrador' || estadoActual === 'Observado' || estadoActual === 'Corregido' || estadoActual === 'En Corrección' || estadoActual === 'NoIniciado';
-            isReadOnly = currentProject ? !currentProject.puedeEditar : false;
-            readOnlyReason = isReadOnly ? (!esEstadoSubsanable ? 'state' : 'membership') : 'state';
-        } else if (activeDocument === 'RUBRICA_EVALUACION') {
-            isReadOnly = true;
-            readOnlyReason = 'review';
-        } else {
-            isReadOnly = currentProject.status === 'Finalizado';
-            readOnlyReason = 'state';
-        }
+        const esPeriodoHistorico = Boolean(currentProject?.esPeriodoHistorico);
+        const isReadOnly = esPeriodoHistorico
+            ? true
+            : currentProject
+                ? (typeof currentProject.puedeEditar === 'boolean'
+                    ? !currentProject.puedeEditar
+                    : estadoActual === 'Finalizado' || estadoActual === 'Aprobado')
+                : false;
+        const readOnlyReason: 'period' | 'state' | 'membership' | 'review' = esPeriodoHistorico
+            ? 'period'
+            : isReadOnly
+                ? (!esEstadoSubsanable ? 'state' : 'membership')
+                : 'state';
 
         const canSignDocument = currentProject.puedeFirmar;
         const isCollaborativeDoc = Boolean(

@@ -24,12 +24,14 @@ vi.mock('../../../../services/documentPortfolioService', () => ({
         getExpedientePortfolio: vi.fn(),
         createPortfolioInstance: vi.fn(),
         syncFromParent: vi.fn(),
+        getColaboradores: vi.fn().mockResolvedValue([]),
+        getDocentesDirectorio: vi.fn().mockResolvedValue([]),
     },
 }));
 
-const renderWithId = (id: string) =>
+const renderWithId = (id: string, query = '') =>
     render(
-        <MemoryRouter initialEntries={[`/documentacion/expediente/${id}`]}>
+        <MemoryRouter initialEntries={[`/documentacion/expediente/${id}${query}`]}>
             <Routes>
                 <Route path="/documentacion/expediente/:idExpediente" element={<ExpedienteAsignaturaPage />} />
             </Routes>
@@ -131,13 +133,13 @@ describe('ExpedienteAsignaturaPage', () => {
         renderWithId('42');
 
         await waitFor(() => expect(screen.getByText('Programación I')).toBeInTheDocument());
-        expect(screen.getByText('Aprobado')).toBeInTheDocument();
-        expect(screen.getByText('Con observaciones')).toBeInTheDocument();
-        expect(screen.getByText('En revisión')).toBeInTheDocument();
-        expect(screen.getByText('Sin iniciar')).toBeInTheDocument();
-        expect(screen.getByText('Borrador')).toBeInTheDocument();
-        expect(screen.getByText('Sin registros creados aún para esta asignatura.')).toBeInTheDocument();
+        // En el riel izquierdo se muestran todos los estados de los documentos del período
+        expect(screen.getAllByText('Aprobado').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('Con observaciones').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('En revisión').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('Sin iniciar').length).toBeGreaterThan(0);
 
+        // El primer documento observado (Plan Analítico) queda seleccionado inicialmente:
         // Sincronizar desde padre: éxito, warning y error
         const syncBtn = screen.getByRole('button', { name: 'Sincronizar' });
         fireEvent.click(syncBtn);
@@ -149,22 +151,92 @@ describe('ExpedienteAsignaturaPage', () => {
         fireEvent.click(syncBtn);
         await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Error al sincronizar' })));
 
-        // Abrir instancias existentes (1:1 y 1:N) y volver
-        fireEvent.click(screen.getByRole('button', { name: 'Ver documento' }));
+        // Abrir instancia observada (Corregir)
         fireEvent.click(screen.getByRole('button', { name: 'Corregir' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Abrir' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Volver a Portafolio Docente' }));
-        expect(mockNavigate).toHaveBeenCalled();
 
-        // Crear documento: éxito (con herencia), warning y error
+        // Seleccionar PEA Oficial en el riel -> Ver documento
+        fireEvent.click(screen.getByRole('button', { name: /PEA Oficial/i }));
+        fireEvent.click(screen.getByRole('button', { name: 'Ver documento' }));
+        expect(mockNavigate).toHaveBeenCalledWith(
+            '/documentacion/mis-proyectos/workspace/pea-oficial/doc-pea?expediente=42'
+        );
+
+        // Seleccionar Sílabo -> Continuar
+        fireEvent.click(screen.getByRole('button', { name: /Sílabo/i }));
+        fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+
+        // Abrir modal de colaboradores y cerrarlo
+        fireEvent.click(screen.getByRole('button', { name: 'Colaboradores' }));
+        await waitFor(() => expect(screen.getByText('Colaboradores del documento')).toBeInTheDocument());
+        fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
+
+        // Navegar pasos con Siguiente y Anterior
+        fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Anterior' }));
+
+        // Seleccionar Guía de Estudio (sin iniciar) -> Elaborar (éxito con herencia)
+        fireEvent.click(screen.getByRole('button', { name: /Guía de Estudio/i }));
         fireEvent.click(screen.getByRole('button', { name: 'Elaborar' }));
         await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Documento creado' })));
 
+        // Seleccionar Guía APE (seriado 1:N) -> Abrir instancia existente y probar crear (warning)
+        fireEvent.click(screen.getByRole('button', { name: /Guía APE/i }));
+        fireEvent.click(screen.getByRole('button', { name: 'Abrir' }));
         fireEvent.click(screen.getByRole('button', { name: 'Nueva Guía APE' }));
         await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'No se pudo crear el documento' })));
 
+        // Seleccionar Rúbrica (seriado 1:N sin entregas) -> empty state y crear (error)
+        fireEvent.click(screen.getByRole('button', { name: /Rúbrica/i }));
+        expect(screen.getByText('Sin registros creados aún para esta asignatura.')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Nueva Rúbrica' }));
         await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Error al crear documento' })));
+
+        // Volver a Portafolio Docente
+        fireEvent.click(screen.getByRole('button', { name: 'Volver a Portafolio Docente' }));
+        expect(mockNavigate).toHaveBeenCalledWith('/documentacion/mis-proyectos');
+    });
+
+    it('en modo revision selecciona el primer documento en revisión, navega a revisión y vuelve por breadcrumb', async () => {
+        (documentPortfolioService.getExpedientePortfolio as ReturnType<typeof vi.fn>).mockResolvedValue({
+            id_expediente: 42,
+            id_periodo: '2026-1',
+            id_carrera: 9,
+            id_asignatura: 101,
+            id_asignacion: 77,
+            nombre_asignatura: 'Base de Datos',
+            nombre_carrera: 'Desarrollo de Software',
+            documentos: [
+                {
+                    uuid: 'doc-pea-rev',
+                    template_code: 'PEA_OFICIAL',
+                    workflow_state: 'Aprobado',
+                    firmas_completadas: 3,
+                    firmas_requeridas: 3,
+                    sequence_number: 1,
+                },
+                {
+                    uuid: 'doc-sil-rev',
+                    template_code: 'SILABO',
+                    workflow_state: 'EnRevision',
+                    firmas_completadas: 1,
+                    firmas_requeridas: 2,
+                    sequence_number: 1,
+                },
+            ],
+            plantillas_disponibles: [
+                { code: 'PEA_OFICIAL', name: 'PEA Oficial', cardinality: 'SINGLE', has_inheritance: false },
+                { code: 'SILABO', name: 'Sílabo', cardinality: 'SINGLE', has_inheritance: false },
+            ],
+        });
+
+        renderWithId('42', '?mode=revision');
+
+        await waitFor(() => expect(screen.getByText('Base de Datos')).toBeInTheDocument());
+
+        fireEvent.click(screen.getByRole('button', { name: 'Revisar documento' }));
+        expect(mockNavigate).toHaveBeenCalledWith('/documentacion/revision/doc-sil-rev');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Revisión Curricular' }));
+        expect(mockNavigate).toHaveBeenCalledWith('/documentacion');
     });
 });
