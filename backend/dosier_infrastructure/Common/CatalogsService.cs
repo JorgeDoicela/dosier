@@ -165,8 +165,7 @@ namespace dosier_infrastructure.Common
             PeriodosVisibilidadConfigDto config,
             int? idUsuarioActor = null)
         {
-            if (config == null)
-                throw new ArgumentNullException(nameof(config));
+            ArgumentNullException.ThrowIfNull(config);
 
             int maxVisibles = Math.Clamp(config.MaxPeriodosVisibles, 0, 50);
             var periodoActivoId = await _periodoResolver.GetIdPeriodoActivoAsync();

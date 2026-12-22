@@ -23,8 +23,8 @@ namespace dosier_infrastructure.Common.Notifications
 
             if (!string.IsNullOrWhiteSpace(categoria))
             {
-                var catNorm = categoria.Trim().ToUpperInvariant();
-                query = query.Where(t => (t.Categoria ?? "GENERAL").ToUpper() == catNorm);
+                var catNorm = categoria.Trim();
+                query = query.Where(t => string.Equals(t.Categoria ?? "GENERAL", catNorm, StringComparison.OrdinalIgnoreCase));
             }
 
             if (idCarrera.HasValue && idCarrera.Value > 0)
@@ -375,7 +375,7 @@ namespace dosier_infrastructure.Common.Notifications
             }
         }
 
-        private EmailTemplateDto MapToTemplateDto(DocEmailTemplate entity, IReadOnlyDictionary<int, string>? carrerasMap = null)
+        private static EmailTemplateDto MapToTemplateDto(DocEmailTemplate entity, Dictionary<int, string>? carrerasMap = null)
         {
             string? nombreCarrera = null;
             if (entity.IdCarrera.HasValue && carrerasMap != null && carrerasMap.TryGetValue(entity.IdCarrera.Value, out var nc))

@@ -88,7 +88,7 @@ export const CoordAcadDashboard: React.FC = () => {
     // Cargar catálogos de carreras
     useEffect(() => {
         let isMounted = true;
-        curriculumProjectService.getCarrerasInstitucionales()
+        void curriculumProjectService.getCarrerasInstitucionales()
             .catch(() => [])
             .then((carrerasList) => {
                 if (!isMounted) return;

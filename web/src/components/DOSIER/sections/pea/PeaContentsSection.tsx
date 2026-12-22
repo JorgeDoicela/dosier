@@ -68,7 +68,7 @@ export const PeaContentsSection: React.FC<PeaContentsSectionProps> = ({
             const plain = raw
                 .replace(/<\/(p|li|div|h[1-6])\s*>/gi, '\n')
                 .replace(/<br\s*\/?>/gi, '\n')
-                .replace(/<[^>]+>/g, '')
+                .replace(/<[^<>]+>/g, '')
                 .replace(/&nbsp;/gi, ' ')
                 .replace(/&amp;/gi, '&')
                 .replace(/&lt;/gi, '<')
@@ -129,9 +129,9 @@ export const PeaContentsSection: React.FC<PeaContentsSectionProps> = ({
             const ape = typeof rawApe === 'string' ? rawApe : Number(rawApe) || 0;
             const ta = typeof rawTa === 'string' ? rawTa : Number(rawTa) || 0;
 
-            const numCd = parseFloat(String(cd)) || 0;
-            const numApe = parseFloat(String(ape)) || 0;
-            const numTa = parseFloat(String(ta)) || 0;
+            const numCd = Number.parseFloat(String(cd)) || 0;
+            const numApe = Number.parseFloat(String(ape)) || 0;
+            const numTa = Number.parseFloat(String(ta)) || 0;
             const total = Math.round((numCd + numApe + numTa) * 100) / 100;
 
             let conts = u.contenidos ?? u.Contenidos ?? u['1'] ?? '';
@@ -169,9 +169,9 @@ export const PeaContentsSection: React.FC<PeaContentsSectionProps> = ({
 
     // Sumatorias matemáticas en tiempo real (global + por componente CD/APE/TA)
     const mathSummary = useMemo(() => {
-        const sumCD = Math.round(unidades.reduce((acc, u) => acc + (parseFloat(String(u.horasCD)) || 0), 0) * 100) / 100;
-        const sumAPE = Math.round(unidades.reduce((acc, u) => acc + (parseFloat(String(u.horasAPE)) || 0), 0) * 100) / 100;
-        const sumTA = Math.round(unidades.reduce((acc, u) => acc + (parseFloat(String(u.horasTA)) || 0), 0) * 100) / 100;
+        const sumCD = Math.round(unidades.reduce((acc, u) => acc + (Number.parseFloat(String(u.horasCD)) || 0), 0) * 100) / 100;
+        const sumAPE = Math.round(unidades.reduce((acc, u) => acc + (Number.parseFloat(String(u.horasAPE)) || 0), 0) * 100) / 100;
+        const sumTA = Math.round(unidades.reduce((acc, u) => acc + (Number.parseFloat(String(u.horasTA)) || 0), 0) * 100) / 100;
         const grandTotal = Math.round((sumCD + sumAPE + sumTA) * 100) / 100;
         const diff = totalHorasOficial > 0 ? Math.round((grandTotal - totalHorasOficial) * 100) / 100 : 0;
 
@@ -206,17 +206,17 @@ export const PeaContentsSection: React.FC<PeaContentsSectionProps> = ({
             const fullTitle = trimmedTitle ? `UNIDAD ${num}: ${trimmedTitle}` : `UNIDAD ${num}:`;
             const cdNum = typeof u.horasCD === 'string' && u.horasCD.endsWith('.')
                 ? u.horasCD
-                : (parseFloat(String(u.horasCD)) || 0);
+                : (Number.parseFloat(String(u.horasCD)) || 0);
             const apeNum = typeof u.horasAPE === 'string' && u.horasAPE.endsWith('.')
                 ? u.horasAPE
-                : (parseFloat(String(u.horasAPE)) || 0);
+                : (Number.parseFloat(String(u.horasAPE)) || 0);
             const taNum = typeof u.horasTA === 'string' && u.horasTA.endsWith('.')
                 ? u.horasTA
-                : (parseFloat(String(u.horasTA)) || 0);
+                : (Number.parseFloat(String(u.horasTA)) || 0);
             const totalNum = Math.round(
-                ((parseFloat(String(u.horasCD)) || 0) +
-                    (parseFloat(String(u.horasAPE)) || 0) +
-                    (parseFloat(String(u.horasTA)) || 0)) * 100
+                ((Number.parseFloat(String(u.horasCD)) || 0) +
+                    (Number.parseFloat(String(u.horasAPE)) || 0) +
+                    (Number.parseFloat(String(u.horasTA)) || 0)) * 100
             ) / 100;
             const rdas = Array.isArray(u.rdasRelacionados) ? u.rdasRelacionados : [];
             return {
@@ -257,7 +257,7 @@ export const PeaContentsSection: React.FC<PeaContentsSectionProps> = ({
         const nextNum = unidades.length + 1;
         const uid = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
             ? crypto.randomUUID()
-            : `unit-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+            : `unit-${Date.now()}-${nextNum}`;
         const newUnit: UnidadTematica = {
             _uid: uid,
             num: nextNum,

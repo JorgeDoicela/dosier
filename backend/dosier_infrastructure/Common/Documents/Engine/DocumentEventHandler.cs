@@ -103,8 +103,8 @@ namespace Dosier.Infrastructure.Common.Documents.Engine
             {
                 try
                 {
-                    string base64Data = stationaryLandscapeImageBase64.Contains(",")
-                        ? stationaryLandscapeImageBase64.Substring(stationaryLandscapeImageBase64.IndexOf(",") + 1)
+                    string base64Data = stationaryLandscapeImageBase64.Contains(',')
+                        ? stationaryLandscapeImageBase64[(stationaryLandscapeImageBase64.IndexOf(',') + 1)..]
                         : stationaryLandscapeImageBase64;
 
                     byte[] imageBytes = Convert.FromBase64String(base64Data);

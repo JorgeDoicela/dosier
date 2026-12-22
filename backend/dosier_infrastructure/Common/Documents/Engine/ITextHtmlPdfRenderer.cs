@@ -6,6 +6,7 @@ using iText.Kernel.Pdf.Event;
 using iText.Kernel.Geom;
 using iText.Layout.Font;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Dosier.Infrastructure.Common.Documents.Engine
 {
@@ -14,7 +15,7 @@ namespace Dosier.Infrastructure.Common.Documents.Engine
     /// iText7 es la opción más robusta para el sector legal/gubernamental:
     /// soporta CSS avanzado, fuentes embebidas, y produce PDFs/A (archivos permanentes).
     /// </summary>
-    public class ITextHtmlPdfRenderer
+    public partial class ITextHtmlPdfRenderer
     {
         // ── Thread-Safety: Professional Pattern ──────────────────────────────────────────────
         // iText's FontProvider is NOT thread-safe: its internal FontSelectorCache writes to a
@@ -603,20 +604,38 @@ namespace Dosier.Infrastructure.Common.Documents.Engine
         private static string CleanSegmentBoundaries(string chunk)
         {
             var s = chunk.Trim();
-            s = System.Text.RegularExpressions.Regex.Replace(s, @"^\s*<div\s+class=""doc-container""[^>]*>\s*", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            s = System.Text.RegularExpressions.Regex.Replace(s, @"\s*</div>\s*$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            s = System.Text.RegularExpressions.Regex.Replace(s, @"^(\s*<!--[^>]*-->\s*|\s*<div\s+class=""page-break""[^>]*>\s*</div>\s*)+", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            s = System.Text.RegularExpressions.Regex.Replace(s, @"(\s*<!--[^>]*-->\s*|\s*<div\s+class=""page-break""[^>]*>\s*</div>\s*)+$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            s = LeadingDocContainerRegex().Replace(s, "");
+            s = TrailingDivRegex().Replace(s, "");
+            s = LeadingCommentOrPageBreakRegex().Replace(s, "");
+            s = TrailingCommentOrPageBreakRegex().Replace(s, "");
             return s.Trim();
         }
 
         private static bool HasRenderableContent(string html)
         {
             if (string.IsNullOrWhiteSpace(html)) return false;
-            var withoutComments = System.Text.RegularExpressions.Regex.Replace(html, @"<!--.*?-->", "", System.Text.RegularExpressions.RegexOptions.Singleline);
-            var withoutTags = System.Text.RegularExpressions.Regex.Replace(withoutComments, @"<[^>]+>", "").Trim();
+            var withoutComments = HtmlCommentRegex().Replace(html, "");
+            var withoutTags = HtmlTagRegex().Replace(withoutComments, "").Trim();
             return !string.IsNullOrWhiteSpace(withoutTags) || withoutComments.Contains("<table", StringComparison.OrdinalIgnoreCase) || withoutComments.Contains("<img", StringComparison.OrdinalIgnoreCase);
         }
+
+        [GeneratedRegex(@"^\s*<div\s+class=""doc-container""[^>]*>\s*", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 2000)]
+        private static partial Regex LeadingDocContainerRegex();
+
+        [GeneratedRegex(@"\s*</div>\s*$", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 2000)]
+        private static partial Regex TrailingDivRegex();
+
+        [GeneratedRegex(@"^(\s*<!--[^>]*-->\s*|\s*<div\s+class=""page-break""[^>]*>\s*</div>\s*)+", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 2000)]
+        private static partial Regex LeadingCommentOrPageBreakRegex();
+
+        [GeneratedRegex(@"(\s*<!--[^>]*-->\s*|\s*<div\s+class=""page-break""[^>]*>\s*</div>\s*)+$", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 2000)]
+        private static partial Regex TrailingCommentOrPageBreakRegex();
+
+        [GeneratedRegex(@"<!--.*?-->", RegexOptions.Singleline, matchTimeoutMilliseconds: 2000)]
+        private static partial Regex HtmlCommentRegex();
+
+        [GeneratedRegex(@"<[^>]+>", RegexOptions.None, matchTimeoutMilliseconds: 2000)]
+        private static partial Regex HtmlTagRegex();
 
         private static string EnsureDocContainer(string html)
         {

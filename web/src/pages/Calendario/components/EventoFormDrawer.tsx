@@ -166,7 +166,12 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
 
     return createPortal(
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/70 animate-in fade-in duration-200">
-            <div className="absolute inset-0 cursor-pointer" onClick={onClose} />
+            <button
+                type="button"
+                aria-label="Cerrar formulario de evento"
+                className="absolute inset-0 cursor-pointer bg-transparent border-0"
+                onClick={onClose}
+            />
 
             <form
                 onSubmit={handleSaveEvent}
@@ -214,9 +219,9 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
 
                     {/* Alcance */}
                     <div className="space-y-1.5">
-                        <label className="section-label block">
+                        <span className="section-label block">
                             {isDesglose ? 'Destinatarios de la asignación' : 'Alcance de visibilidad'}
-                        </label>
+                        </span>
                         <div className="flex flex-wrap gap-2">
                             {!isDesglose && canPublishInstituto && (
                                 <button
@@ -276,8 +281,9 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                     {/* Selector de documento vinculado (opcional) */}
                     {!isDesglose && (
                         <div className="space-y-1">
-                            <label className="section-label mb-1.5 block">Documento vinculado (opcional)</label>
+                            <label htmlFor="evento-codigo-plantilla" className="section-label mb-1.5 block">Documento vinculado (opcional)</label>
                             <select
+                                id="evento-codigo-plantilla"
                                 value={formCodigoPlantilla}
                                 onChange={(e) => {
                                     const code = e.target.value;
@@ -303,9 +309,9 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                     {formAlcance === 'coordinacion' && canPublishInstituto && carrerasUsuario.length > 0 && (
                         <div className="space-y-2">
                             <div className="flex items-center justify-between">
-                                <label className="section-label block">
+                                <span className="section-label block">
                                     Carreras destinatarias (vacío = todas las carreras)
-                                </label>
+                                </span>
                                 {formDestinatarioCarreras.length > 0 && (
                                     <button
                                         type="button"
@@ -341,10 +347,11 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                     {/* Selector de carrera única (para Toda la carrera, Docentes específicos o Gestión interna de Coord. Carrera) */}
                     {(formAlcance === 'carrera' || formAlcance === 'docente' || (formAlcance === 'coordinacion' && !canPublishInstituto)) && carrerasUsuario.length > 1 && (
                         <div>
-                            <label className="section-label mb-1.5 block">
+                            <label htmlFor="evento-id-carrera" className="section-label mb-1.5 block">
                                 Carrera {formAlcance === 'carrera' || formAlcance === 'docente' ? '*' : '(opcional)'}
                             </label>
                             <select
+                                id="evento-id-carrera"
                                 value={formIdCarrera ?? ''}
                                 onChange={(e) => {
                                     setFormIdCarrera(e.target.value ? Number(e.target.value) : null);
@@ -369,9 +376,9 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                     {formAlcance === 'docente' && (
                         <div className="space-y-2">
                             <div className="flex items-center justify-between">
-                                <label className="section-label block">
+                                <span className="section-label block">
                                     Docentes destinatarios * ({formDestinatarioDocentes.length} seleccionado{formDestinatarioDocentes.length !== 1 ? 's' : ''})
-                                </label>
+                                </span>
                                 {docentesFiltrados.length > 0 && (
                                     <button
                                         type="button"
@@ -431,8 +438,9 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
 
                     {/* Título */}
                     <div className="space-y-1">
-                        <label className="section-label mb-1.5 block">Título *</label>
+                        <label htmlFor="evento-titulo" className="section-label mb-1.5 block">Título *</label>
                         <input
+                            id="evento-titulo"
                             type="text"
                             required
                             placeholder={
@@ -450,8 +458,9 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
 
                     {/* Descripción */}
                     <div className="space-y-1">
-                        <label className="section-label mb-1.5 block">Descripción o indicaciones</label>
+                        <label htmlFor="evento-descripcion" className="section-label mb-1.5 block">Descripción o indicaciones</label>
                         <textarea
+                            id="evento-descripcion"
                             rows={3}
                             placeholder="Indicaciones operativas, criterios de entrega o detalles del evento..."
                             value={formDescripcion}
@@ -462,8 +471,9 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
 
                     <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-1">
-                            <label className="section-label mb-1.5 block">Fecha de inicio *</label>
+                            <label htmlFor="evento-fecha-inicio" className="section-label mb-1.5 block">Fecha de inicio *</label>
                             <input
+                                id="evento-fecha-inicio"
                                 type="date"
                                 required
                                 max={fechaTecho}
@@ -474,8 +484,9 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                         </div>
 
                         <div className="space-y-1">
-                            <label className="section-label mb-1.5 block">Fecha límite / fin</label>
+                            <label htmlFor="evento-fecha-fin" className="section-label mb-1.5 block">Fecha límite / fin</label>
                             <input
+                                id="evento-fecha-fin"
                                 type="date"
                                 min={formFechaInicio || undefined}
                                 max={fechaTecho}
@@ -501,8 +512,9 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                         {showOpciones && (
                             <div className="grid grid-cols-2 gap-4 mt-4">
                                 <div className="space-y-1">
-                                    <label className="section-label mb-1.5 block">Categoría / Tipo</label>
+                                    <label htmlFor="evento-tipo" className="section-label mb-1.5 block">Categoría / Tipo</label>
                                     <select
+                                        id="evento-tipo"
                                         value={formTipo}
                                         onChange={(e) => setFormTipo(e.target.value)}
                                         className="input-vercel text-sm"
@@ -516,8 +528,9 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="section-label mb-1.5 block">Etiqueta visual (color)</label>
+                                    <label htmlFor="evento-color" className="section-label mb-1.5 block">Etiqueta visual (color)</label>
                                     <select
+                                        id="evento-color"
                                         value={formColorHex}
                                         onChange={(e) => setFormColorHex(e.target.value)}
                                         className="input-vercel text-sm"
@@ -529,8 +542,9 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="section-label mb-1.5 block">Prioridad</label>
+                                    <label htmlFor="evento-prioridad" className="section-label mb-1.5 block">Prioridad</label>
                                     <select
+                                        id="evento-prioridad"
                                         value={formPrioridad}
                                         onChange={(e) => setFormPrioridad(e.target.value)}
                                         className="input-vercel text-sm"
@@ -542,8 +556,9 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="section-label mb-1.5 block">Estado</label>
+                                    <label htmlFor="evento-estado" className="section-label mb-1.5 block">Estado</label>
                                     <select
+                                        id="evento-estado"
                                         value={formEstado}
                                         onChange={(e) => setFormEstado(e.target.value)}
                                         className="input-vercel text-sm"
@@ -556,8 +571,9 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="section-label mb-1.5 block">Recordatorio (días antes)</label>
+                                    <label htmlFor="evento-alerta-dias" className="section-label mb-1.5 block">Recordatorio (días antes)</label>
                                     <input
+                                        id="evento-alerta-dias"
                                         type="number"
                                         min={0}
                                         max={90}
@@ -570,7 +586,7 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
 
                                 {!isDesglose && (
                                     <div className="space-y-1 flex flex-col justify-end">
-                                        <label className="section-label mb-1.5 block">Repetición</label>
+                                        <span className="section-label mb-1.5 block">Repetición</span>
                                         <div className="flex items-center gap-3 px-4 py-2.5 bg-zinc-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg">
                                             <input
                                                 type="checkbox"

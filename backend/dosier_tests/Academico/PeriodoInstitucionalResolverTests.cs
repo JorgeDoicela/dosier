@@ -12,6 +12,10 @@ namespace dosier_tests.Academico;
 
 public class PeriodoInstitucionalResolverTests
 {
+    private static readonly string[] ExpectedTop3Periodos = ["OCT2026", "ABR2026", "OCT2025"];
+    private static readonly string[] ExpectedDisabledAbr2026 = ["ABR2026"];
+    private static readonly string[] ExpectedVisiblesConFuturo = ["OCT2026", "ABR2027", "OCT2025", "ABR2025"];
+    private static readonly string[] RoleDocente = ["dosier_docente"];
     private static DosierContext CreateInMemoryContext(string dbName)
     {
         var options = new DbContextOptionsBuilder<DosierContext>()
@@ -265,12 +269,12 @@ public class PeriodoInstitucionalResolverTests
         var todosCatalogo = await catalogsService.GetPeriodosAsync(incluirTodos: true);
 
         Assert.Equal(3, visibles.Count);
-        Assert.Equal(new[] { "OCT2026", "ABR2026", "OCT2025" }, visibles.Select(p => p.IdPeriodo).ToArray());
+        Assert.Equal(ExpectedTop3Periodos, visibles.Select(p => p.IdPeriodo).ToArray());
         Assert.DoesNotContain(visibles, p => p.IdPeriodo == "ABR2027");
 
         // El catálogo operativo por defecto también respeta MostrarFuturos=false y el límite configurable
         Assert.Equal(3, visiblesCatalogo.Count);
-        Assert.Equal(new[] { "OCT2026", "ABR2026", "OCT2025" }, visiblesCatalogo.Select(p => p.IdPeriodo).ToArray());
+        Assert.Equal(ExpectedTop3Periodos, visiblesCatalogo.Select(p => p.IdPeriodo).ToArray());
 
         // En el catálogo administrativo (incluirTodos: true) sí se incluyen períodos futuros pre-creados para poder activarlos
         Assert.Equal(5, todosCatalogo.Count);
@@ -355,7 +359,7 @@ public class PeriodoInstitucionalResolverTests
 
         // 3. AccessPolicy concede rol Lector al docente nuevo y WorkflowService bloquea edición/firma aunque esté en Borrador
         var accessPolicy = new Dosier.Infrastructure.Common.Documents.DocumentAccessPolicy(context, resolver);
-        var accessRole = await accessPolicy.ResolveAccessRoleAsync(docHist.Uuid, 99, "DOC-NUEVO", new[] { "dosier_docente" });
+        var accessRole = await accessPolicy.ResolveAccessRoleAsync(docHist.Uuid, 99, "DOC-NUEVO", RoleDocente);
         Assert.Equal(Dosier.Application.Common.Documents.DocumentAccessRole.Lector, accessRole);
 
         var workflow = new Dosier.Infrastructure.Common.Documents.DocumentWorkflowService(
@@ -363,7 +367,7 @@ public class PeriodoInstitucionalResolverTests
             accessPolicy,
             Array.Empty<Dosier.Application.Common.Documents.IDocumentValidator>(),
             resolver);
-        var caps = await workflow.GetCapabilitiesAsync(docHist.Uuid, 99, "DOC-NUEVO", new[] { "dosier_docente" });
+        var caps = await workflow.GetCapabilitiesAsync(docHist.Uuid, 99, "DOC-NUEVO", RoleDocente);
         Assert.NotNull(caps);
         Assert.False(caps!.PuedeEditar);
         Assert.False(caps.PuedeFirmar);
@@ -400,10 +404,10 @@ public class PeriodoInstitucionalResolverTests
 
         Assert.Equal(4, saved.MaxPeriodosVisibles);
         Assert.True(saved.MostrarFuturos);
-        Assert.Equal(new[] { "ABR2026" }, saved.PeriodosDeshabilitados);
+        Assert.Equal(ExpectedDisabledAbr2026, saved.PeriodosDeshabilitados);
 
         var visibles = await resolver.GetPeriodosVisiblesOperativosAsync();
-        Assert.Equal(new[] { "OCT2026", "ABR2027", "OCT2025", "ABR2025" }, visibles.Select(p => p.IdPeriodo).ToArray());
+        Assert.Equal(ExpectedVisiblesConFuturo, visibles.Select(p => p.IdPeriodo).ToArray());
 
         // El catálogo administrativo con incluirTodos = true sigue mostrando todos (incluido el oculto) con su bandera
         var todosAdmin = await catalogsService.GetPeriodosAsync(incluirTodos: true);
