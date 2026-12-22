@@ -197,6 +197,45 @@ namespace Dosier.Infrastructure.Common.Documents.Engine
                 || cleanedHtmlContent.Contains("PEA_OFICIAL")
                 || cleanedHtmlContent.Contains("PROGRAMA DE ESTUDIO DE LA ASIGNATURA");
 
+            // 1. Modo agnóstico multi-orientación (Portrait <-> Landscape) por marcadores explícitos
+            //    <!-- DOSIER_LANDSCAPE_START --> ... <!-- DOSIER_LANDSCAPE_END -->
+            if (!isPea && cleanedHtmlContent.Contains("<!-- DOSIER_LANDSCAPE_START -->", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var segments = SplitByLandscapeMarkers(cleanedHtmlContent);
+                    if (segments.Count > 1)
+                    {
+                        var renderedParts = new List<byte[]>();
+                        int runningPageOffset = 0;
+
+                        foreach (var (segmentHtml, isLandscapeSegment) in segments)
+                        {
+                            var wrappedSegment = EnsureDocContainer(segmentHtml);
+                            var pageSize = isLandscapeSegment ? PageSize.A4.Rotate() : PageSize.A4;
+                            byte[] partBytes = await RenderPartAsync(wrappedSegment, pageSize, metadata, mergedCss, runningPageOffset);
+                            int partPages = GetPageCount(partBytes);
+                            if (partPages > 0)
+                            {
+                                renderedParts.Add(partBytes);
+                                runningPageOffset += partPages;
+                            }
+                        }
+
+                        if (renderedParts.Count > 0)
+                        {
+                            var merger = new PdfMergerService();
+                            return await merger.MergeAsync(renderedParts, metadata.DocumentTitle);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[DOSIER Renderer] Error en renderizado multi-orientación: {ex.Message}. Fallback estándar.");
+                }
+            }
+
+            // 2. Retrocompatibilidad legacy: <div class="landscape-section"> hasta 8. BIBLIOGRAFÍA
             int landscapeStartIndex = isPea ? -1 : cleanedHtmlContent.IndexOf("<div class=\"landscape-section\"", StringComparison.OrdinalIgnoreCase);
             int bibliographyIndex = -1;
             if (landscapeStartIndex != -1)
@@ -312,6 +351,8 @@ namespace Dosier.Infrastructure.Common.Documents.Engine
                 isDraft: metadata.IsDraft,
                 stationaryImageBase64: metadata.StationaryImageBase64,
                 stationaryImageData: metadata.StationaryImageData,
+                stationaryLandscapeImageBase64: metadata.StationaryLandscapeImageBase64,
+                stationaryLandscapeImageData: metadata.StationaryLandscapeImageData,
                 verificationBaseUrl: metadata.VerificationBaseUrl,
                 cronogramaPage: cronogramaPage,
                 isBlindMode: metadata.IsBlindMode,
@@ -365,15 +406,23 @@ namespace Dosier.Infrastructure.Common.Documents.Engine
                 pdfDocument.GetDocumentInfo().SetTitle(metadata.DocumentTitle);
             }
 
+            bool partHasCoverPage = pageOffset == 0 && (
+                htmlPart.Contains("class=\"cover-page\"") ||
+                htmlPart.Contains("class='cover-page'") ||
+                htmlPart.Contains("class=\"cover-page "));
+
             var handler = new DocumentEventHandler(
                 metadata.TraceabilityCode,
                 isDraft: metadata.IsDraft,
                 stationaryImageBase64: metadata.StationaryImageBase64,
                 stationaryImageData: metadata.StationaryImageData,
+                stationaryLandscapeImageBase64: metadata.StationaryLandscapeImageBase64,
+                stationaryLandscapeImageData: metadata.StationaryLandscapeImageData,
                 verificationBaseUrl: metadata.VerificationBaseUrl,
                 cronogramaPage: -999,
                 pageOffset: pageOffset,
-                isBlindMode: metadata.IsBlindMode
+                isBlindMode: metadata.IsBlindMode,
+                hasCoverPage: partHasCoverPage
             );
 
             pdfDocument.AddEventHandler(PdfDocumentEvent.START_PAGE, handler);
@@ -499,6 +548,80 @@ namespace Dosier.Infrastructure.Common.Documents.Engine
 </body>
 </html>";
         }
+
+        private static List<(string Html, bool IsLandscape)> SplitByLandscapeMarkers(string html)
+        {
+            const string startMarker = "<!-- DOSIER_LANDSCAPE_START -->";
+            const string endMarker = "<!-- DOSIER_LANDSCAPE_END -->";
+
+            var result = new List<(string Html, bool IsLandscape)>();
+            int cursor = 0;
+
+            while (cursor < html.Length)
+            {
+                int startIdx = html.IndexOf(startMarker, cursor, StringComparison.OrdinalIgnoreCase);
+                if (startIdx == -1)
+                {
+                    var tail = CleanSegmentBoundaries(html.Substring(cursor));
+                    if (HasRenderableContent(tail))
+                    {
+                        result.Add((tail, false));
+                    }
+                    break;
+                }
+
+                var before = CleanSegmentBoundaries(html.Substring(cursor, startIdx - cursor));
+                if (HasRenderableContent(before))
+                {
+                    result.Add((before, false));
+                }
+
+                int contentStart = startIdx + startMarker.Length;
+                int endIdx = html.IndexOf(endMarker, contentStart, StringComparison.OrdinalIgnoreCase);
+                if (endIdx == -1)
+                {
+                    var restLandscape = CleanSegmentBoundaries(html.Substring(contentStart));
+                    if (HasRenderableContent(restLandscape))
+                    {
+                        result.Add((restLandscape, true));
+                    }
+                    break;
+                }
+
+                var landscapeChunk = CleanSegmentBoundaries(html.Substring(contentStart, endIdx - contentStart));
+                if (HasRenderableContent(landscapeChunk))
+                {
+                    result.Add((landscapeChunk, true));
+                }
+
+                cursor = endIdx + endMarker.Length;
+            }
+
+            return result;
+        }
+
+        private static string CleanSegmentBoundaries(string chunk)
+        {
+            var s = chunk.Trim();
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"^\s*<div\s+class=""doc-container""[^>]*>\s*", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"\s*</div>\s*$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"^(\s*<!--[^>]*-->\s*|\s*<div\s+class=""page-break""[^>]*>\s*</div>\s*)+", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"(\s*<!--[^>]*-->\s*|\s*<div\s+class=""page-break""[^>]*>\s*</div>\s*)+$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return s.Trim();
+        }
+
+        private static bool HasRenderableContent(string html)
+        {
+            if (string.IsNullOrWhiteSpace(html)) return false;
+            var withoutComments = System.Text.RegularExpressions.Regex.Replace(html, @"<!--.*?-->", "", System.Text.RegularExpressions.RegexOptions.Singleline);
+            var withoutTags = System.Text.RegularExpressions.Regex.Replace(withoutComments, @"<[^>]+>", "").Trim();
+            return !string.IsNullOrWhiteSpace(withoutTags) || withoutComments.Contains("<table", StringComparison.OrdinalIgnoreCase) || withoutComments.Contains("<img", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string EnsureDocContainer(string html)
+        {
+            return $"<div class=\"doc-container\">{html}</div>";
+        }
     }
 
     public class DocumentRenderingMetadata
@@ -511,6 +634,8 @@ namespace Dosier.Infrastructure.Common.Documents.Engine
         public string? LopdpClause { get; set; }
         public string? StationaryImageBase64 { get; set; }
         public iText.IO.Image.ImageData? StationaryImageData { get; set; }
+        public string? StationaryLandscapeImageBase64 { get; set; }
+        public iText.IO.Image.ImageData? StationaryLandscapeImageData { get; set; }
         public string? VerificationBaseUrl { get; set; }
         public bool IsBlindMode { get; set; } = false;
     }

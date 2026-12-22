@@ -3,12 +3,34 @@ export interface EmailTemplate {
     uuid: string;
     codigo: string;
     nombre: string;
+    categoria?: string;
+    idCarrera?: number | null;
+    nombreCarrera?: string | null;
     descripcion?: string;
     asunto: string;
     cuerpoHtml: string;
     activo: boolean;
     fechaCreado?: string;
     fechaActualizado?: string;
+}
+
+export interface EmailGrupo {
+    idGrupo: number;
+    uuid: string;
+    nombre: string;
+    descripcion?: string | null;
+    idCarrera?: number | null;
+    nombreCarrera?: string | null;
+    soloElegibles: boolean;
+    activo: boolean;
+    totalMiembros: number;
+    miembrosUserIds: number[];
+    miembros: Array<{
+        idUsuario: number;
+        nombreCompleto: string;
+        email: string;
+        elegible: boolean;
+    }>;
 }
 
 export interface EmailHistorial {

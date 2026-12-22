@@ -74,11 +74,12 @@ Al invocarse `JoinDocument(documentId, userName, userUuid, userRole)`, el hub ej
 
 1. **Resolución Criptográfica de Identidad:**
    Extrae la cédula o identificador institucional directamente desde los claims del token JWT (`ClaimTypes.NameIdentifier` o `"id_sigafi"`), impidiendo la suplantación de identidad mediante parámetros manipulados en el cliente.
-2. **Jerarquía de Permisos en el PEA:**
-   * **Docente Titular (`isElaborador`):** Verificado contra `doc_pea.IdDocenteElaborador`. Posee plenos privilegios de redacción, invocación de herramientas de IA y envío a revisión.
-   * **Autoridades Curriculares (`isCurricularAuthority`):** Docentes con roles `DOSIER_ADMIN`, `DOSIER_COORD_CARRERA`, `DOSIER_COORD_ACAD`, `DOSIER_VICERRECTOR` o designación activa en `doc_autoridades_curriculares`. Ingresan a la sala en modo de supervisión institucional, añadiéndose automáticamente el sufijo de trazabilidad `(Revisión)`.
-   * **Docente Colaborador Autorizado (`isAuthorizedColaborador`):** Requiere que el docente titular haya aprobado formalmente una solicitud de colaboración intercurricular (`EstadoColaboracion == "Aprobada"` en `doc_pea` o en el registro serializado `ColaboradoresJson`). Ingresa con el sufijo `(Colaborador)`.
-   * **Terceros no Autorizados:** El hub deniega tajantemente el acceso arrojando `HubException("Se requiere que el docente titular acepte previamente su solicitud de colaboración para ingresar a este PEA.")`.
+2. **Política Agnóstica de Acceso Multi-Documento (`IDocumentAccessPolicy`):**
+   * Cuando la sala corresponde a una instancia de `doc_documentos_instancias`, el hub delega la autorización a `DocumentAccessPolicy.ResolveAccessRoleAsync(...)`, soportando cualquier plantilla (`PEA_OFICIAL`, `PLAN_ANALITICO`, `GUIA_APE`, `SEGUIMIENTO_TUTORIAS`, `INFORME_ACOMPANAMIENTO_CARRERA`, etc.):
+   * **Propietario (`DocumentAccessRole.Propietario`):** Verificado por `id_docente_propietario`, `created_by` o fallback retrocompatible a `doc_pea.IdDocenteElaborador`.
+   * **Colaborador Autorizado (`DocumentAccessRole.Colaborador`):** Verificado contra `doc_documento_colaboradores` (`EstadoInvitacion == "Aceptado"`) o fallback legado `doc_pea.EstadoColaboracion == "Aprobada"`. Ingresa con el sufijo `(Colaborador)`.
+   * **Autoridad / Revisor (`DocumentAccessRole.Revisor`):** Roles `DOSIER_ADMIN`, `DOSIER_COORD_ACAD`, `DOSIER_VICERRECTOR` o `DOSIER_COORD_CARRERA` verificado en `doc_autoridades_curriculares` para la carrera de la instancia. Ingresa con el sufijo de trazabilidad `(Revisión)`.
+   * **Terceros no Autorizados (`DocumentAccessRole.SinAcceso`):** El hub deniega el acceso arrojando `HubException`.
 3. **Bloqueo Inmutable por Estado (*State Locking*):**
    Si la instancia documental se encuentra legalizada o en fases avanzadas (`instance.State >= 3`), el hub restringe la conexión automáticamente a modo de solo lectura (`isReadOnly = true`), deshabilitando cualquier broadcast de mutación.
 

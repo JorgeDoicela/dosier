@@ -1,5 +1,7 @@
 import React from 'react';
 import { HardDrive } from 'lucide-react';
+import { PageHeader } from '../../components/Common/PageHeader';
+import { PageContainer } from '../../components/Common/PageContainer';
 import { useDocumentMaintenance } from './DocumentMaintenance/useDocumentMaintenance';
 import { ObsoleteVersionsTab } from './DocumentMaintenance/ObsoleteVersionsTab';
 
@@ -25,21 +27,16 @@ const DocumentMaintenancePage: React.FC<DocumentMaintenancePageProps> = ({ isEmb
         filteredDocs,
     } = useDocumentMaintenance();
 
-    return (
-        <div className={isEmbedded ? "space-y-6 animate-fade-up mt-2" : "min-h-screen bg-[#f8fafc] dark:bg-[#0b0d11] p-6 md:p-8 space-y-8 animate-fade-up"}>
+    const content = (
+        <>
             {!isEmbedded && (
-                <header className="flex flex-col md:flex-row md:items-center justify-between border-b border-border-thin/60 pb-6 mb-6 gap-4">
-                    <div className="space-y-1">
-                        <div className="flex items-center gap-2 text-[10px] font-semibold text-text-dim uppercase tracking-[0.3em]">
-                            <HardDrive size={12} className="text-[#0070f3]" />
-                            <span>Almacenamiento Documental</span>
-                        </div>
-                        <h1 className="text-2xl md:text-3xl font-semibold text-text-main tracking-tight">Mantenimiento de Versiones Documentales</h1>
-                        <p className="text-xs md:text-sm text-text-dim max-w-2xl leading-relaxed">
-                            Supervisión de versiones físicas de documentos y depuración controlada conforme a retención CACES.
-                        </p>
-                    </div>
-                </header>
+                <PageHeader
+                    kicker="Almacenamiento Documental"
+                    icon={HardDrive}
+                    title="Mantenimiento de Versiones Documentales"
+                    description="Supervisión de versiones físicas de documentos y depuración controlada conforme a retención CACES."
+                    className="mb-0"
+                />
             )}
 
             <ObsoleteVersionsTab
@@ -58,8 +55,14 @@ const DocumentMaintenancePage: React.FC<DocumentMaintenancePageProps> = ({ isEmb
                 formatSize={formatSize}
                 formatDate={formatDate}
             />
-        </div>
+        </>
     );
+
+    if (isEmbedded) {
+        return <div className="space-y-6 animate-fade-up mt-2">{content}</div>;
+    }
+
+    return <PageContainer innerClassName="space-y-8 animate-fade-up">{content}</PageContainer>;
 };
 
 export default DocumentMaintenancePage;

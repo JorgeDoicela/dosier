@@ -4,55 +4,6 @@ using System.Collections.Generic;
 namespace dosier_application.Curriculum.Dtos
 {
     // =========================================================================
-    // DTOs DE NORMATIVAS Y ANTECEDENTES REGULATORIOS (CES / CACES)
-    // =========================================================================
-
-    public class NormativaDto
-    {
-        public int IdNormativa { get; set; }
-        public string Uuid { get; set; } = string.Empty;
-        public string OrganismoEmisor { get; set; } = "CACES";
-        public string TipoNormativa { get; set; } = "Reglamento";
-        public string CodigoResolucion { get; set; } = string.Empty;
-        public string Titulo { get; set; } = string.Empty;
-        public string? Descripcion { get; set; }
-        public DateTime? FechaEmision { get; set; }
-        public DateTime? FechaVigencia { get; set; }
-        public string? ArchivoUrl { get; set; }
-        public bool Activo { get; set; } = true;
-        public List<NormativaArticuloDto> Articulos { get; set; } = new List<NormativaArticuloDto>();
-    }
-
-    public class NormativaArticuloDto
-    {
-        public int IdArticulo { get; set; }
-        public string Uuid { get; set; } = string.Empty;
-        public int IdNormativa { get; set; }
-        public string CodigoResolucion { get; set; } = string.Empty;
-        public string OrganismoEmisor { get; set; } = string.Empty;
-        public string NumeroArticulo { get; set; } = string.Empty;
-        public string? Titulo { get; set; }
-        public string Contenido { get; set; } = string.Empty;
-        public string? RequisitoCurricular { get; set; }
-        public int Orden { get; set; }
-    }
-
-    public class ModeloEducativoDto
-    {
-        public int IdModelo { get; set; }
-        public string Uuid { get; set; } = string.Empty;
-        public string Codigo { get; set; } = string.Empty;
-        public string Nombre { get; set; } = string.Empty;
-        public string Version { get; set; } = "1.0";
-        public string? ResolucionAprobacion { get; set; }
-        public string? Descripcion { get; set; }
-        public DateTime FechaVigenciaDesde { get; set; }
-        public DateTime? FechaVigenciaHasta { get; set; }
-        public string? ArchivoUrl { get; set; }
-        public bool Activo { get; set; } = true;
-    }
-
-    // =========================================================================
     // DTOs DE PERFILES DE EGRESO Y TRIBUTACIÓN
     // =========================================================================
 
@@ -103,8 +54,6 @@ namespace dosier_application.Curriculum.Dtos
         public string? IdDocenteResponsable { get; set; }
         public string? NombreDocenteResponsable { get; set; }
         public int? IdPerfilEgreso { get; set; }
-        public int? IdModeloEducativo { get; set; }
-        public string? NombreModeloEducativo { get; set; }
         public string EstadoGeneral { get; set; } = "Abierto"; // Abierto, EnRevision, Aprobado, Cerrado
         public bool SalaColaborativaActiva { get; set; } = false;
         public string? SalaSesionMetadataJson { get; set; }
@@ -121,8 +70,6 @@ namespace dosier_application.Curriculum.Dtos
     public class ExpedienteCurricularDetalleDto : ExpedienteCurricularDto
     {
         public PerfilEgresoDto? PerfilEgreso { get; set; }
-        public ModeloEducativoDto? ModeloEducativo { get; set; }
-        public List<NormativaArticuloDto> ChecklistNormativo { get; set; } = new List<NormativaArticuloDto>();
         public PeaDto? Pea { get; set; }
     }
 

@@ -46,11 +46,25 @@ export interface DocenteAsignaturaDto {
     // Prerrequisitos de la asignatura
     prerrequisitos: string[];
 
-    // Estado del PEA oficial de la asignatura
+    // Estado del PEA oficial y expediente curricular de la asignatura
     estado_pea: 'NoIniciado' | 'Borrador' | 'EnRevision' | 'Observado' | 'Corregido' | 'RevisadoCoord' | 'RevisadoAcad' | 'Aprobado' | string;
     id_pea?: number;
     uuid_pea?: string;
     version_pea?: number;
+    id_expediente?: number | null;
+
+    // Métricas y estado agregado del portafolio documental completo de la asignatura
+    estado_portafolio?: 'SinIniciar' | 'EnProgreso' | 'EnRevision' | 'Observado' | 'Aprobado' | 'NoAplica' | string;
+    documentos_requeridos?: number;
+    documentos_creados?: number;
+    documentos_aprobados?: number;
+    documentos_observados?: number;
+    documentos_en_revision?: number;
+
+    es_periodo_historico?: boolean;
+    es_referencia_historica?: boolean;
+    nombre_docente_titular?: string | null;
+
     advertencias_contexto: string[];
 }
 

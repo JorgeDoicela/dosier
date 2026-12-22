@@ -24,6 +24,11 @@ export interface MenuItem {
 export interface SidebarProject {
     uuid: string;
     titulo?: string;
+    id_expediente?: number;
+    id_pea?: number;
+    id_asignacion?: number;
+    estado?: string;
+    status?: string;
     template_code?: string;
     templateCode?: string;
     fecha_modificacion?: string;

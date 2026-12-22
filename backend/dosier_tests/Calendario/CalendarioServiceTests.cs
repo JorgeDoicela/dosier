@@ -20,7 +20,6 @@ namespace dosier_tests.Calendario;
 /// Valida la lógica de negocio de eventos del calendario:
 ///  - CRUD de eventos normativos: CreateNormativo, UpdateNormativo, DeleteNormativo (soft-delete)
 ///  - GetNormativos: solo retorna activos
-///  - DevolverAInbox: limpia fecha y cambia estado a "Inbox"
 /// Se usa InMemoryDatabase de EF Core para aislar de MySQL.
 /// </summary>
 public class CalendarioServiceTests
@@ -308,98 +307,6 @@ public class CalendarioServiceTests
         Assert.Contains(result, r => r.Titulo == "Evento Inactivo");
     }
 
-    // ─── DevolverAInboxAsync ──────────────────────────────────────────────────
-
-    [Fact]
-    [Trait("Category", "Unit")]
-    [Trait("Feature", "Calendario")]
-    public async Task DevolverAInboxAsync_NotaEnKanban_CambiaEstadoAInbox()
-    {
-        // Arrange
-        var dbName = nameof(DevolverAInboxAsync_NotaEnKanban_CambiaEstadoAInbox);
-        await using var context = CreateInMemoryContext(dbName);
-
-        context.DocCalendarioEventosNormativos.Add(new DocCalendarioEventoNormativo
-        {
-            Uuid = "nota-kanban-001",
-            Titulo = "Nota en Kanban",
-            TipoEvento = "Personal",
-            FechaInicio = DateOnly.FromDateTime(DateTime.Today.AddDays(5)),
-            EsTodoElDia = true,
-            Activo = true,
-            Prioridad = "Alta",
-            Estado = "En Progreso",
-            EsPrivado = true,
-            RecurrenciaAnual = false,
-            CreadoPor = 1,
-            FechaRegistro = DateTime.UtcNow,
-            FechaModificacion = DateTime.UtcNow
-        });
-        await context.SaveChangesAsync();
-
-        var sut = CreateSut(context);
-
-        // Act
-        var result = await sut.DevolverAInboxAsync("nota-kanban-001", idUsuario: 1);
-
-        // Assert
-        Assert.True(result);
-        var inDb = context.DocCalendarioEventosNormativos.First(e => e.Uuid == "nota-kanban-001");
-        Assert.Equal("Inbox", inDb.Estado);
-    }
-
-    [Fact]
-    [Trait("Category", "Unit")]
-    [Trait("Feature", "Calendario")]
-    public async Task DevolverAInboxAsync_EventoQueNoPerteneceAlUsuario_RetornaFalse()
-    {
-        // Arrange
-        var dbName = nameof(DevolverAInboxAsync_EventoQueNoPerteneceAlUsuario_RetornaFalse);
-        await using var context = CreateInMemoryContext(dbName);
-
-        context.DocCalendarioEventosNormativos.Add(new DocCalendarioEventoNormativo
-        {
-            Uuid = "nota-ajena-001",
-            Titulo = "Nota de Otro Usuario",
-            TipoEvento = "Personal",
-            FechaInicio = DateOnly.FromDateTime(DateTime.Today),
-            EsTodoElDia = true,
-            Activo = true,
-            Prioridad = "Media",
-            Estado = "Pendiente",
-            EsPrivado = true,
-            RecurrenciaAnual = false,
-            CreadoPor = 999, // Usuario dueño: 999
-            FechaRegistro = DateTime.UtcNow,
-            FechaModificacion = DateTime.UtcNow
-        });
-        await context.SaveChangesAsync();
-
-        var sut = CreateSut(context);
-
-        // Act — el usuario 42 NO es el dueño de esta nota
-        var result = await sut.DevolverAInboxAsync("nota-ajena-001", idUsuario: 42);
-
-        // Assert — debe rechazar la operación
-        Assert.False(result);
-    }
-
-    [Fact]
-    [Trait("Category", "Unit")]
-    [Trait("Feature", "Calendario")]
-    public async Task DevolverAInboxAsync_UuidInexistente_RetornaFalse()
-    {
-        // Arrange
-        await using var context = CreateInMemoryContext(nameof(DevolverAInboxAsync_UuidInexistente_RetornaFalse));
-        var sut = CreateSut(context);
-
-        // Act
-        var result = await sut.DevolverAInboxAsync("uuid-fantasma", idUsuario: 1);
-
-        // Assert
-        Assert.False(result);
-    }
-
     // ─── GetEventosAsync — Filtrado por Rol y Privacidad ──────────────────────
 
     [Fact]
@@ -659,12 +566,6 @@ public class CalendarioServiceTests
         var (uuidPriv, forbiddenPriv) = await sut.CreateUsuarioEventoAsync(dtoPrivado, 40, "dosier_docente");
         Assert.True(forbiddenPriv);
         Assert.Null(uuidPriv);
-
-        // Notas rápidas sin fecha (Inbox) siguen permitidas como borrador personal
-        var dtoInbox = dtoPrivado with { Titulo = "Borrador inbox", FechaInicio = null, Estado = "Inbox" };
-        var (uuidInbox, forbiddenInbox) = await sut.CreateUsuarioEventoAsync(dtoInbox, 40, "dosier_docente");
-        Assert.False(forbiddenInbox);
-        Assert.False(string.IsNullOrEmpty(uuidInbox));
     }
 
     [Fact]
@@ -1008,6 +909,265 @@ public class CalendarioServiceTests
         var evAdmin = (await sut.GetEventosAsync(hoy.AddDays(-1), hoy.AddDays(1), "dosier_admin", 84)).ToList();
         var itemAdmin = Assert.Single(evAdmin, e => e.Uuid == uuid);
         Assert.True(itemAdmin.PuedeGestionar);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "Calendario")]
+    public async Task PlanificacionCascada_CoordAcadACoordCarreraYDocente_ValidaTechoYNotifica()
+    {
+        var dbName = nameof(PlanificacionCascada_CoordAcadACoordCarreraYDocente_ValidaTechoYNotifica);
+        await using var context = CreateInMemoryContext(dbName);
+
+        context.Carreras.Add(new Carrera { IdCarrera = 5, Carrera1 = "Desarrollo de Software", EsInstituto = 1 });
+        context.Users.AddRange(
+            new User { IdUsuario = 100, IdSigafi = "ACAD-1", Activo = true, Nombre = "Coord Académico" },
+            new User { IdUsuario = 101, IdSigafi = "COORD-5", Activo = true, Nombre = "Coord Software" },
+            new User { IdUsuario = 102, IdSigafi = "DOC-A", Activo = true, Nombre = "Docente Alfa" },
+            new User { IdUsuario = 103, IdSigafi = "DOC-B", Activo = true, Nombre = "Docente Beta" }
+        );
+        context.Profesores.AddRange(
+            new Profesore { IdProfesor = "DOC-A", Nombres = "Docente", Apellidos = "Alfa" },
+            new Profesore { IdProfesor = "DOC-B", Nombres = "Docente", Apellidos = "Beta" }
+        );
+        context.DocAutoridadesCurriculares.Add(new DocAutoridadCurricular
+        {
+            IdSigafi = "COORD-5",
+            CargoCurricular = "COORD_CARRERA",
+            IdCarrera = 5,
+            EsActivo = true
+        });
+        context.DocumentTemplates.Add(Dosier.Domain.Common.Documents.DocumentTemplate.Create(
+            "PLAN_ANALITICO", "Plan Analítico 2026", "<p>tpl</p>", Dosier.Domain.Common.Documents.DocumentCategory.PeaCurricular));
+        await context.SaveChangesAsync();
+
+        var sut = CreateSut(context, periodoActivo: "ABR2026");
+        var hoy = DateOnly.FromDateTime(DateTime.Today);
+        var fechaTecho = hoy.AddDays(10);
+
+        // 1. Coord Académico asigna plazo macro para Coordinadores de Carrera (Software)
+        var dtoPadre = new EventoNormativoDto(
+            null, "Entrega Plan Analítico 2026", "Consolidado de carrera", "Hito",
+            hoy.AddDays(1), fechaTecho, true, false, null, null, "PLANIFICACION", null, "#1E3A8A", 5, true, false, "Alta", "Pendiente",
+            IdCarrera: null,
+            CodigoPlantilla: "PLAN_ANALITICO",
+            Alcance: "COORDINACION",
+            Destinatarios: new System.Collections.Generic.List<CalendarioDestinatarioInputDto>
+            {
+                new(IdCarrera: 5)
+            }
+        );
+
+        var resPadre = await sut.CreateEventoValidadoAsync(dtoPadre, 100, "dosier_coord_acad");
+        Assert.True(resPadre.Success);
+        Assert.False(string.IsNullOrEmpty(resPadre.Uuid));
+
+        // Notificación generada para Coord Software (y no para docentes)
+        Assert.Contains(context.DocNotificaciones, n => n.Destinatario == 101 && n.EntidadId == resPadre.Uuid);
+        Assert.DoesNotContain(context.DocNotificaciones, n => n.Destinatario == 102 && n.EntidadId == resPadre.Uuid);
+
+        // Coord Carrera ve el plazo padre; los docentes NO ven el evento de coordinación
+        var evCoord = (await sut.GetEventosAsync(hoy, fechaTecho.AddDays(5), "dosier_coord_carrera", 101)).ToList();
+        var itemPadreCoord = Assert.Single(evCoord, e => e.Uuid == resPadre.Uuid);
+        Assert.Equal("COORDINACION", itemPadreCoord.Alcance);
+        Assert.Equal("PLAN_ANALITICO", itemPadreCoord.CodigoPlantilla);
+
+        var evDocAntes = (await sut.GetEventosAsync(hoy, fechaTecho.AddDays(5), "dosier_docente", 102)).ToList();
+        Assert.DoesNotContain(evDocAntes, e => e.Uuid == resPadre.Uuid);
+
+        // 2. Coord Carrera intenta desglosar con fecha que supera el techo -> RECHAZADO
+        var reqExcedido = new DesglosarEventoRequest(
+            "Entrega Plan Analítico - Docente Alfa", null,
+            hoy.AddDays(2), fechaTecho.AddDays(2),
+            IdCarrera: 5,
+            DocentesSigafi: new System.Collections.Generic.List<string> { "DOC-A" },
+            AlertaDias: 3, ColorHex: null, Prioridad: null
+        );
+        var resExcedido = await sut.DesglosarEventoAsync(resPadre.Uuid!, reqExcedido, 101, "dosier_coord_carrera");
+        Assert.False(resExcedido.Success);
+        Assert.Contains("supera la fecha techo", resExcedido.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+
+        // 3. Coord Carrera desglosa dentro del techo para DOC-A -> ACEPTADO y notifica a DOC-A
+        var reqValido = reqExcedido with { FechaFin = fechaTecho.AddDays(-2) };
+        var resHijo = await sut.DesglosarEventoAsync(resPadre.Uuid!, reqValido, 101, "dosier_coord_carrera");
+        Assert.True(resHijo.Success);
+        Assert.False(string.IsNullOrEmpty(resHijo.Uuid));
+
+        Assert.Contains(context.DocNotificaciones, n => n.Destinatario == 102 && n.EntidadId == resHijo.Uuid);
+        Assert.DoesNotContain(context.DocNotificaciones, n => n.Destinatario == 103 && n.EntidadId == resHijo.Uuid);
+
+        // DOC-A ve su plazo con referencia al techo; DOC-B no lo ve
+        var evDocA = (await sut.GetEventosAsync(hoy, fechaTecho.AddDays(5), "dosier_docente", 102)).ToList();
+        var itemDocA = Assert.Single(evDocA, e => e.Uuid == resHijo.Uuid);
+        Assert.Equal("DOCENTE", itemDocA.Alcance);
+        Assert.Equal("PLAN_ANALITICO", itemDocA.CodigoPlantilla);
+        Assert.Equal(fechaTecho, itemDocA.FechaTechoPadre);
+
+        var evDocB = (await sut.GetEventosAsync(hoy, fechaTecho.AddDays(5), "dosier_docente", 103)).ToList();
+        Assert.DoesNotContain(evDocB, e => e.Uuid == resHijo.Uuid);
+
+        // 4. Mover/completar el evento DOCENTE sin reenviar Destinatarios preserva destinatariosJson y no devuelve 403
+        var dtoMover = new EventoNormativoDto(
+            resHijo.Uuid, reqValido.Titulo!, reqValido.Descripcion, "Hito",
+            hoy.AddDays(3), fechaTecho.AddDays(-1), true, false, null, null, "PLANIFICACION", null, "#8B5CF6", 3, true, false, "Alta", "Completado",
+            IdCarrera: 5, IdEventoPadre: null, IdPeriodo: "ABR2026", CodigoPlantilla: "PLAN_ANALITICO", Alcance: "DOCENTE", Destinatarios: null
+        );
+        var resMover = await sut.UpdateEventoValidadoAsync(resHijo.Uuid!, dtoMover, 101, "dosier_coord_carrera");
+        Assert.True(resMover.Success);
+        var entidadHijo = context.DocCalendarioEventosNormativos.First(e => e.Uuid == resHijo.Uuid);
+        Assert.Equal("Completado", entidadHijo.Estado);
+        Assert.Single(entidadHijo.ObtenerDestinatarios());
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "Calendario")]
+    public async Task GetCumplimientoEventoAsync_CruzaPeaYDocumentosGenericosYPermiteEventosGenerales()
+    {
+        var dbName = nameof(GetCumplimientoEventoAsync_CruzaPeaYDocumentosGenericosYPermiteEventosGenerales);
+        await using var context = CreateInMemoryContext(dbName);
+
+        context.Carreras.Add(new Carrera { IdCarrera = 5, Carrera1 = "Desarrollo de Software", EsInstituto = 1 });
+        context.Users.Add(new User { IdUsuario = 110, IdSigafi = "ACAD-110", Activo = true, Nombre = "Coord Acad" });
+        context.DocumentTemplates.AddRange(
+            Dosier.Domain.Common.Documents.DocumentTemplate.Create(
+                "PEA_OFICIAL", "PEA Oficial", "<p>pea</p>", Dosier.Domain.Common.Documents.DocumentCategory.PeaCurricular),
+            Dosier.Domain.Common.Documents.DocumentTemplate.Create(
+                "SEGUIMIENTO_TUTORIAS", "Seguimiento de Tutorías", "<p>tut</p>", Dosier.Domain.Common.Documents.DocumentCategory.PeaCurricular, scopeType: "DOCENTE")
+        );
+
+        context.DocPeas.AddRange(
+            new DocPea { IdPea = 901, Uuid = "pea-1", IdCarrera = 5, IdAsignatura = 1, IdPeriodo = "ABR2026", IdDocenteElaborador = "DOC-1", Estado = "EnRevision", Activo = true },
+            new DocPea { IdPea = 902, Uuid = "pea-2", IdCarrera = 5, IdAsignatura = 2, IdPeriodo = "ABR2026", IdDocenteElaborador = "DOC-2", Estado = "Borrador", Activo = true }
+        );
+
+        var instTut = Dosier.Domain.Common.Documents.DocumentInstance.Create(
+            "SEGUIMIENTO_TUTORIAS", 1, "tut-ent-1", "DOC-1", "Tutorías DOC-1",
+            scopeType: "DOCENTE", idPeriodo: "ABR2026", idCarrera: 5, idDocentePropietario: "DOC-1");
+        instTut.SetWorkflowState("Aprobado", markApproved: true);
+        context.DocumentInstances.Add(instTut);
+
+        var hoy = DateOnly.FromDateTime(DateTime.Today);
+        context.DocCalendarioEventosNormativos.AddRange(
+            new DocCalendarioEventoNormativo
+            {
+                Uuid = "evt-cump-pea", Titulo = "Entrega PEA", TipoEvento = "Hito",
+                FechaInicio = hoy, FechaFin = hoy.AddDays(5), Activo = true, EsPrivado = false,
+                Alcance = "INSTITUTO", CodigoPlantilla = "PEA_OFICIAL", IdPeriodo = "ABR2026", CreadoPor = 110
+            },
+            new DocCalendarioEventoNormativo
+            {
+                Uuid = "evt-cump-tut", Titulo = "Entrega Tutorías", TipoEvento = "Hito",
+                FechaInicio = hoy, FechaFin = hoy.AddDays(5), Activo = true, EsPrivado = false,
+                Alcance = "CARRERA", IdCarrera = 5, CodigoPlantilla = "SEGUIMIENTO_TUTORIAS", IdPeriodo = "ABR2026", CreadoPor = 110
+            },
+            new DocCalendarioEventoNormativo
+            {
+                Uuid = "evt-cump-gen", Titulo = "Reunión general", TipoEvento = "Reunion",
+                FechaInicio = hoy, FechaFin = hoy, Activo = true, EsPrivado = false,
+                Alcance = "INSTITUTO", CodigoPlantilla = null, CreadoPor = 110
+            }
+        );
+        await context.SaveChangesAsync();
+
+        var sut = CreateSut(context, periodoActivo: "ABR2026");
+
+        // 1. PEA agrupado por carrera para Coord Acad
+        var cumpPea = await sut.GetCumplimientoEventoAsync("evt-cump-pea", 110, "dosier_coord_acad");
+        Assert.NotNull(cumpPea);
+        Assert.Equal(2, cumpPea!.TotalEsperado);
+        Assert.Equal(1, cumpPea.TotalEntregados);
+        Assert.Equal(1, cumpPea.TotalEnProgreso);
+        Assert.Single(cumpPea.Detalle);
+
+        // 2. Documento genérico (Tutorías) por docente
+        var cumpTut = await sut.GetCumplimientoEventoAsync("evt-cump-tut", 110, "dosier_coord_acad");
+        Assert.NotNull(cumpTut);
+        Assert.Equal("SEGUIMIENTO_TUTORIAS", cumpTut!.CodigoPlantilla);
+        Assert.Equal(1, cumpTut.TotalEntregados);
+
+        // 3. Evento general sin plantilla -> sin error y detalle vacío
+        var cumpGen = await sut.GetCumplimientoEventoAsync("evt-cump-gen", 110, "dosier_coord_acad");
+        Assert.NotNull(cumpGen);
+        Assert.Null(cumpGen!.CodigoPlantilla);
+        Assert.Empty(cumpGen.Detalle);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "Calendario")]
+    public async Task GetCatalogoPlanificacionAsync_RetornaPlantillasActivasCarrerasYDocentes()
+    {
+        var dbName = nameof(GetCatalogoPlanificacionAsync_RetornaPlantillasActivasCarrerasYDocentes);
+        await using var context = CreateInMemoryContext(dbName);
+
+        context.Carreras.Add(new Carrera { IdCarrera = 5, Carrera1 = "Desarrollo de Software", EsInstituto = 1 });
+        context.Users.Add(new User { IdUsuario = 120, IdSigafi = "COORD-120", Activo = true, Nombre = "Coord Soft" });
+        context.Profesores.Add(new Profesore { IdProfesor = "PROF-120", Nombres = "Ana", Apellidos = "Pérez" });
+        context.DocAutoridadesCurriculares.Add(new DocAutoridadCurricular
+        {
+            IdSigafi = "COORD-120", CargoCurricular = "COORD_CARRERA", IdCarrera = 5, EsActivo = true
+        });
+        context.DocPeas.Add(new DocPea
+        {
+            IdPea = 950, Uuid = "pea-cat-1", IdCarrera = 5, IdAsignatura = 1, IdPeriodo = "ABR2026",
+            IdDocenteElaborador = "PROF-120", Estado = "Borrador", Activo = true
+        });
+        var tplActiva = Dosier.Domain.Common.Documents.DocumentTemplate.Create(
+            "PEA_OFICIAL", "PEA Oficial", "<p>1</p>", Dosier.Domain.Common.Documents.DocumentCategory.PeaCurricular);
+        var tplInactiva = Dosier.Domain.Common.Documents.DocumentTemplate.Create(
+            "OLD_TPL", "Plantilla Vieja", "<p>2</p>", Dosier.Domain.Common.Documents.DocumentCategory.PeaCurricular);
+        tplInactiva.Deactivate();
+        context.DocumentTemplates.AddRange(tplActiva, tplInactiva);
+        await context.SaveChangesAsync();
+
+        var sut = CreateSut(context, periodoActivo: "ABR2026");
+
+        var catalogo = await sut.GetCatalogoPlanificacionAsync(120, "dosier_coord_carrera");
+
+        Assert.Equal("ABR2026", catalogo.IdPeriodoActivo);
+        Assert.Single(catalogo.Plantillas);
+        Assert.Equal("PEA_OFICIAL", catalogo.Plantillas[0].Codigo);
+        Assert.Single(catalogo.Carreras);
+        Assert.Single(catalogo.Docentes);
+        Assert.Equal("Ana Pérez", catalogo.Docentes[0].Nombre);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "Calendario")]
+    public async Task GetEventosAsync_IncluyeActividadDeOtrosDocumentosYRespetaAlcance()
+    {
+        var dbName = nameof(GetEventosAsync_IncluyeActividadDeOtrosDocumentosYRespetaAlcance);
+        await using var context = CreateInMemoryContext(dbName);
+
+        context.Carreras.AddRange(
+            new Carrera { IdCarrera = 5, Carrera1 = "Desarrollo de Software", EsInstituto = 1 },
+            new Carrera { IdCarrera = 9, Carrera1 = "Gastronomía", EsInstituto = 1 }
+        );
+        context.Users.Add(new User { IdUsuario = 130, IdSigafi = "DOC-130", Activo = true, Nombre = "Docente Soft" });
+        context.DocumentTemplates.Add(Dosier.Domain.Common.Documents.DocumentTemplate.Create(
+            "PLAN_ANALITICO", "Plan Analítico 2026", "<p>pa</p>", Dosier.Domain.Common.Documents.DocumentCategory.PeaCurricular));
+
+        var instSoft = Dosier.Domain.Common.Documents.DocumentInstance.Create(
+            "PLAN_ANALITICO", 1, "ent-soft-1", "DOC-130", "Plan Analítico - Programación I",
+            scopeType: "ASIGNATURA", idPeriodo: "ABR2026", idCarrera: 5, idDocentePropietario: "DOC-130");
+        var instGas = Dosier.Domain.Common.Documents.DocumentInstance.Create(
+            "PLAN_ANALITICO", 1, "ent-gas-1", "DOC-999", "Plan Analítico - Cocina",
+            scopeType: "ASIGNATURA", idPeriodo: "ABR2026", idCarrera: 9, idDocentePropietario: "DOC-999");
+        context.DocumentInstances.AddRange(instSoft, instGas);
+        await context.SaveChangesAsync();
+
+        var sut = CreateSut(context, periodoActivo: "ABR2026");
+        var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        var eventos = (await sut.GetEventosAsync(hoy.AddDays(-2), hoy.AddDays(2), "dosier_docente", 130)).ToList();
+
+        var evDoc = Assert.Single(eventos, e => e.TipoEntidadOrigen == "DOCUMENTO_ACTIVIDAD");
+        Assert.Equal("PLAN_ANALITICO", evDoc.CodigoPlantilla);
+        Assert.Equal("Plan Analítico 2026", evDoc.NombrePlantilla);
+        Assert.Equal("Plan Analítico - Programación I", evDoc.Titulo);
+        Assert.False(evDoc.PuedeGestionar);
     }
 }
 

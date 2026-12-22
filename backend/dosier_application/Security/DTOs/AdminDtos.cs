@@ -16,6 +16,7 @@ public class UserManagementDto
 
     // Metadata resumida para la lista
     public bool FirmaHabilitada { get; set; }
+    public bool Elegible { get; set; } = true;
 
     // Carga Docente y Portafolio Curricular (DOSIER)
     public decimal? HorasDocente { get; set; }
@@ -54,6 +55,12 @@ public class UserMetadataDto
 {
     public string? Nombre { get; set; }
     public string? Email { get; set; }
+    public bool? Elegible { get; set; }
+}
+
+public class UpdateElegibleRequest
+{
+    public bool Elegible { get; set; }
 }
 
 public class RoleDto

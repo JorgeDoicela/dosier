@@ -4,6 +4,9 @@
 --  Base de Datos: sigafi_es | Motor: MySQL 8.0+ / MariaDB 10.5+
 --  Convención SIGAFI: códigos de sistema, roles, módulos y operaciones en
 --  minúsculas snake_case (alineado con grecuh, bien, gacad, gadmi, bita).
+--  Tablas RBAC compartidas en sigafi_es (rbac_sistema, rbac_rol, rbac_modulo,
+--  rbac_operacion, rbac_usuario_rol): opera únicamente sobre 'dosier' sin
+--  duplicar tablas ni afectar a 'diitra' ni otros sistemas de SIGAFI.
 -- =============================================================================
 
 USE sigafi_es;
@@ -280,15 +283,29 @@ WHERE m.id_sistema = @idSistemaDosier
 -- -----------------------------------------------------------------------------
 -- 8.1 Garantizar existencia de cuenta en 'usuarios' para las autoridades curriculares designadas
 INSERT INTO usuarios (idSigafi, tablaSigafi, nombre, contrasenia, activo, administrador, emailInstitucional)
-SELECT aut.idSigafi, 'profesor', aut.nombreCompleto, aut.idSigafi, 1, 0,
-       COALESCE((SELECT p.emailInstitucional FROM profesores p WHERE p.idProfesor = aut.idSigafi LIMIT 1), CONCAT(LOWER(REPLACE(aut.idSigafi, ' ', '')), '@istpet.edu.ec'))
+SELECT TRIM(aut.idSigafi), 'profesor', aut.nombreCompleto, TRIM(aut.idSigafi), 1, 0,
+       COALESCE((SELECT p.emailInstitucional FROM profesores p WHERE TRIM(CONVERT(p.idProfesor USING utf8mb4)) = TRIM(CONVERT(aut.idSigafi USING utf8mb4)) LIMIT 1), CONCAT(LOWER(REPLACE(TRIM(aut.idSigafi), ' ', '')), '@istpet.edu.ec'))
 FROM doc_autoridades_curriculares aut
 WHERE aut.esActivo = 1
   AND NOT EXISTS (
-      SELECT 1 FROM usuarios u WHERE CONVERT(u.idSigafi USING utf8mb4) = CONVERT(aut.idSigafi USING utf8mb4)
+      SELECT 1 FROM usuarios u WHERE TRIM(CONVERT(u.idSigafi USING utf8mb4)) = TRIM(CONVERT(aut.idSigafi USING utf8mb4))
   );
 
 -- 8.2 Sincronizar asignación de roles curriculares oficiales de autoridades activas
+--     (reactiva filas previamente inactivas sin duplicar e inserta las faltantes)
+UPDATE rbac_usuario_rol ur
+JOIN usuarios u ON ur.idUsuario = u.idUsuario
+JOIN doc_autoridades_curriculares aut ON TRIM(CONVERT(aut.idSigafi USING utf8mb4)) = TRIM(CONVERT(u.idSigafi USING utf8mb4))
+SET ur.esActivo = 1,
+    ur.fecha_modificacion = CURDATE()
+WHERE aut.esActivo = 1
+  AND ur.esActivo = 0
+  AND ur.idRol = CASE CONVERT(aut.cargoCurricular USING utf8mb4)
+                     WHEN 'VICERRECTOR' THEN @rolVicerrec
+                     WHEN 'COORD_ACADEMICO' THEN @rolCoordAca
+                     WHEN 'COORD_CARRERA' THEN @rolCoordCar
+                 END;
+
 INSERT INTO rbac_usuario_rol (idUsuario, idRol, fecha_creacion, esActivo)
 SELECT u.idUsuario,
        CASE CONVERT(aut.cargoCurricular USING utf8mb4)
@@ -298,7 +315,7 @@ SELECT u.idUsuario,
        END AS idRol,
        CURDATE(), 1
 FROM doc_autoridades_curriculares aut
-JOIN usuarios u ON CONVERT(aut.idSigafi USING utf8mb4) = CONVERT(u.idSigafi USING utf8mb4)
+JOIN usuarios u ON TRIM(CONVERT(aut.idSigafi USING utf8mb4)) = TRIM(CONVERT(u.idSigafi USING utf8mb4))
 WHERE aut.esActivo = 1
   AND NOT EXISTS (
       SELECT 1 FROM rbac_usuario_rol ur
@@ -310,11 +327,70 @@ WHERE aut.esActivo = 1
                        END
   );
 
--- 8.3 Asignar rol dosier_docente a todos los usuarios de tipo profesor que aún no lo posean
+-- 8.2.1 Desactivar roles de autoridad curricular cuya designación fue dada de baja
+--       (solo si el usuario no posee otra designación activa vigente para ese mismo cargo)
+UPDATE rbac_usuario_rol ur
+JOIN usuarios u ON ur.idUsuario = u.idUsuario
+SET ur.esActivo = 0,
+    ur.fecha_modificacion = CURDATE()
+WHERE (ur.esActivo = 1 OR ur.esActivo IS NULL)
+  AND ur.idRol IN (@rolVicerrec, @rolCoordAca, @rolCoordCar)
+  AND EXISTS (
+      SELECT 1
+      FROM doc_autoridades_curriculares aut_inact
+      WHERE TRIM(CONVERT(aut_inact.idSigafi USING utf8mb4)) = TRIM(CONVERT(u.idSigafi USING utf8mb4))
+        AND aut_inact.esActivo = 0
+        AND ur.idRol = CASE CONVERT(aut_inact.cargoCurricular USING utf8mb4)
+                           WHEN 'VICERRECTOR' THEN @rolVicerrec
+                           WHEN 'COORD_ACADEMICO' THEN @rolCoordAca
+                           WHEN 'COORD_CARRERA' THEN @rolCoordCar
+                       END
+  )
+  AND NOT EXISTS (
+      SELECT 1
+      FROM doc_autoridades_curriculares aut_act
+      WHERE TRIM(CONVERT(aut_act.idSigafi USING utf8mb4)) = TRIM(CONVERT(u.idSigafi USING utf8mb4))
+        AND aut_act.esActivo = 1
+        AND ur.idRol = CASE CONVERT(aut_act.cargoCurricular USING utf8mb4)
+                           WHEN 'VICERRECTOR' THEN @rolVicerrec
+                           WHEN 'COORD_ACADEMICO' THEN @rolCoordAca
+                           WHEN 'COORD_CARRERA' THEN @rolCoordCar
+                       END
+  );
+
+-- 8.3 Asignar rol dosier_docente a todos los docentes activos (tanto usuarios.tablaSigafi = 'profesor'
+--     como usuarios cuya cédula figure activa en la nómina 'profesores' aunque su tablaSigafi histórica
+--     sea 'alumno' u 'otros', sin mutar nunca usuarios.tablaSigafi de SIGAFI)
+UPDATE rbac_usuario_rol ur
+JOIN usuarios u ON ur.idUsuario = u.idUsuario
+SET ur.esActivo = 1,
+    ur.fecha_modificacion = CURDATE()
+WHERE ur.idRol = @rolDocente
+  AND ur.esActivo = 0
+  AND u.activo = 1
+  AND (
+      CONVERT(u.tablaSigafi USING utf8mb4) = 'profesor'
+      OR EXISTS (
+          SELECT 1
+          FROM profesores p
+          WHERE TRIM(CONVERT(p.idProfesor USING utf8mb4)) = TRIM(CONVERT(u.idSigafi USING utf8mb4))
+            AND (p.activo = 1 OR p.activo IS NULL)
+      )
+  );
+
 INSERT INTO rbac_usuario_rol (idUsuario, idRol, fecha_creacion, esActivo)
 SELECT u.idUsuario, @rolDocente, CURDATE(), 1
 FROM usuarios u
-WHERE CONVERT(u.tablaSigafi USING utf8mb4) = 'profesor'
+WHERE u.activo = 1
+  AND (
+      CONVERT(u.tablaSigafi USING utf8mb4) = 'profesor'
+      OR EXISTS (
+          SELECT 1
+          FROM profesores p
+          WHERE TRIM(CONVERT(p.idProfesor USING utf8mb4)) = TRIM(CONVERT(u.idSigafi USING utf8mb4))
+            AND (p.activo = 1 OR p.activo IS NULL)
+      )
+  )
   AND NOT EXISTS (
       SELECT 1 FROM rbac_usuario_rol ur
       WHERE ur.idUsuario = u.idUsuario AND ur.idRol = @rolDocente

@@ -47,6 +47,7 @@ describe('Autoridades por período — Vicerrectorado', () => {
             es_periodo_activo: true,
             tiene_configuracion_propia: true,
             total_configuradas_periodo: 2,
+            rector: null,
             vicerrector: {
                 id_autoridad: 1,
                 id_sigafi: '1802707511',

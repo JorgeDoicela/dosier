@@ -238,10 +238,18 @@ export const BlockCanvas: React.FC<BlockCanvasProps> = ({
                         <div className="space-y-8 flex flex-col items-center">
                             {pages.map((page, pIdx) => {
                                 const isCoverPage = page.blocks.some(b => b.block.type === 'cover');
-                                const isLandscape = page.blocks.some(b => b.block.type.startsWith('tutorias_')) ||
+                                const isLandscape = page.blocks.some(b =>
+                                        b.block.type.startsWith('tutorias_') ||
+                                        b.block.type === 'plan_analitico_methodology_matrix_section' ||
+                                        b.block.type === 'gantt'
+                                    ) ||
                                     selectedTemplate?.code?.toUpperCase().includes('TUTORIA') ||
                                     themeConfig?.layout?.orientation === 'landscape';
-                                const bgImg = !isCoverPage && themeConfig?.brand?.backgroundImage;
+                                const bgImg = !isCoverPage && (
+                                    isLandscape
+                                        ? (themeConfig?.brand?.landscapeBackgroundImage || themeConfig?.brand?.backgroundImage)
+                                        : themeConfig?.brand?.backgroundImage
+                                );
                                 const bgOpacity = parseFloat(themeConfig?.brand?.backgroundOpacity ?? '0.12');
                                 const bgFit = themeConfig?.brand?.backgroundFit || 'contain';
                                 const marginTop = themeConfig?.layout?.marginTop || (isLandscape ? '1.5cm' : '3cm');

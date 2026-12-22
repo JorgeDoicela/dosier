@@ -38,13 +38,14 @@ flowchart TD
 
         subgraph ModuloDoc["DosierContext.Doc.cs (Esquema Propietario doc_*)"]
             Pea["doc_pea y unidades/temas/rdas/prácticas"]
-            Expedientes["doc_expedientes_curriculares"]
-            Normativas["doc_normativas y articulos"]
-            Templates["doc_document_templates"]
-            Instances["doc_documentos_instancias"]
+            Expedientes["doc_expedientes_curriculares y doc_perfiles_egreso"]
+            Templates["doc_document_templates y doc_document_template_versions"]
+            Instances["doc_documentos_instancias (SSOT multi-documento)"]
+            Lifecycle["doc_documento_observaciones / trazabilidad / relaciones / colaboradores"]
             Audit["doc_document_audit y doc_audit_admin"]
             Firmas["doc_documentos_firmas y perfiles"]
             Cowork["doc_cowork_documentos"]
+            Calendario["doc_calendario_eventos_normativos y doc_calendario_alertas_enviadas"]
         end
     end
 ```
@@ -157,3 +158,13 @@ flowchart LR
 * **`SignalRDriver.cs`:** Transmisión inmediata vía WebSockets hacia `/hubs/notifications` al grupo del usuario (`User_{idUsuario}`).
 * **`EmailDriver.cs`:** Encola correos en `doc_email_historial` tras renderizar el mensaje con membrete institucional en `EmailMasterLayoutRenderer.cs`.
 * **`EmailBackgroundProcessorService.cs`:** Procesa la cola en segundo plano enviando correos mediante SMTP seguro institucional (`EmailSenderSubservice.cs`).
+
+---
+
+## 8. Persistencia de Calendario y Planificación Documental en Cascada (`Calendario/`)
+
+* **Entidades y Tablas (`DocCalendarioConfigurations.cs`):**
+  - `doc_calendario_eventos_normativos` (`DocCalendarioEventoNormativo`): almacena hitos institucionales, plazos documentales y eventos generales con soporte recursivo en cascada (`idEventoPadre` con `ON DELETE SET NULL`), vinculación opcional a cualquier plantilla (`codigoPlantilla`, `idPeriodo`), alcance explícito (`INSTITUTO`, `COORDINACION`, `CARRERA`, `DOCENTE`) y destinatarios granulares consolidados en `destinatariosJson` (sin tablas adicionales).
+  - `doc_calendario_alertas_enviadas` (`DocCalendarioAlertaEnviada`): trazabilidad de recordatorios enviados por `CalendarioAlertasJob` evitando duplicados.
+* **Servicios (`CalendarioService.cs` y `CalendarioService.Planificacion.cs`):**
+  - Implementa resolución de alcance por rol, validación estricta de fecha techo en cascada (`ValidateParentCeilingAsync`), desglose rápido (`DesglosarEventoAsync`), emisión de notificaciones internas (`doc_notificaciones`) y cruce en tiempo real de cumplimiento contra `doc_peas` y `doc_documentos_instancias` (`GetCumplimientoEventoAsync`).

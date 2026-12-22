@@ -7,6 +7,8 @@ import { notificacionesService, type NotificationDto } from '../../services/noti
 import { useNotifications } from '../../api/NotificationsContext';
 import { stripHtmlToText } from '../../utils/notificationText';
 import { PageHeader } from '../../components/Common/PageHeader';
+import { PageContainer } from '../../components/Common/PageContainer';
+import { SurfaceCard } from '../../components/Common/SurfaceCard';
 import { responderColaboracion, getSolicitudesColaboracionRecibidas } from '../../services/peaService';
 import { ConfirmarRespuestaColaboracionModal } from '../Curriculum/components/ConfirmarRespuestaColaboracionModal';
 
@@ -315,13 +317,14 @@ const NotificationsPage = () => {
     ];
 
     return (
-        <main className="flex-1 bg-[#f8fafc] dark:bg-[#0b0d11] p-6 md:p-8 overflow-y-auto custom-scrollbar">
+        <PageContainer className="custom-scrollbar">
             {/* Header */}
             <PageHeader
                 kicker="Centro de Notificaciones"
                 icon={Bell}
                 title="Historial Completo"
                 description="Historial de alertas del sistema, avisos de investigación y mensajes institucionales."
+                className="mb-0"
             >
                 {unreadCount > 0 && (
                     <button
@@ -340,7 +343,7 @@ const NotificationsPage = () => {
                 {/* Main Content: Left Column */}
                 <div className="lg:col-span-3 space-y-6">
                     {/* Filtros y Búsqueda */}
-                    <div className="bg-surface p-4 mb-6 rounded-lg border border-slate-200/90 dark:border-zinc-800 flex flex-col md:flex-row items-start md:items-center gap-4 animate-fade-up [animation-delay:100ms]">
+                    <SurfaceCard padding="sm" className="mb-6 flex flex-col md:flex-row items-start md:items-center gap-4 animate-fade-up [animation-delay:100ms]">
                         <div className="flex items-center gap-2 overflow-x-auto w-full md:w-auto">
                             {filters.map(f => (
                                 <button
@@ -348,7 +351,7 @@ const NotificationsPage = () => {
                                     onClick={() => setFilter(f.key)}
                                     className={`text-xs font-medium px-3 py-1.5 rounded-md whitespace-nowrap transition-colors cursor-pointer ${filter === f.key
                                             ? 'bg-[#0070f3] text-white border border-[#0070f3]'
-                                            : 'bg-surface border border-slate-200/90 dark:border-zinc-800 text-text-dim hover:text-text-main'
+                                            : 'bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 text-text-dim hover:text-text-main'
                                         }`}
                                 >
                                     {f.label}
@@ -380,17 +383,17 @@ const NotificationsPage = () => {
                                 <span className="text-xs font-medium">Limpiar leídas</span>
                             </button>
                         )}
-                    </div>
+                    </SurfaceCard>
 
                     {/* Contenido */}
                     <div className="animate-fade-up [animation-delay:200ms]">
                         {loadingAll && allNotifications.length === 0 ? (
-                            <div className="bg-surface p-16 rounded-lg border border-slate-200/90 dark:border-zinc-800 text-center">
+                            <div className="bg-white dark:bg-zinc-950 p-16 rounded-xl border border-slate-200 dark:border-zinc-800 text-center">
                                 <div className="animate-spin w-6 h-6 border-2 border-text-dim border-t-transparent rounded-full mx-auto mb-4" />
                                 <p className="text-xs text-text-dim uppercase tracking-wider font-mono">Cargando notificaciones...</p>
                             </div>
                         ) : filtered.length === 0 ? (
-                            <div className="bg-surface p-16 rounded-lg border border-dashed border-slate-200/90 dark:border-zinc-800 text-center">
+                            <div className="bg-white dark:bg-zinc-950 p-16 rounded-xl border border-dashed border-slate-300 dark:border-zinc-800 text-center">
                                 <Inbox size={36} className="mx-auto text-text-dim opacity-30 mb-3" />
                                 <p className="text-sm text-text-main font-semibold">
                                     {search || filter !== 'all' ? 'Sin resultados para este filtro' : 'Todo en orden'}
@@ -404,11 +407,11 @@ const NotificationsPage = () => {
                                 <div key={groupLabel} className="mb-8">
                                     <div className="flex items-center gap-3 mb-3 px-1">
                                         <h3 className="text-xs font-semibold text-text-dim uppercase tracking-wider font-mono">{groupLabel}</h3>
-                                        <div className="flex-1 border-t border-slate-200/90 dark:border-zinc-800" />
+                                        <div className="flex-1 border-t border-slate-200 dark:border-zinc-800" />
                                         <span className="text-xs font-mono text-text-dim">{items.length}</span>
                                     </div>
 
-                                    <div className="rounded-xl border border-slate-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 divide-y divide-slate-100 dark:divide-zinc-800/80 overflow-hidden shadow-2xs">
+                                    <div className="rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 divide-y divide-slate-100 dark:divide-zinc-800/80 overflow-hidden">
                                         {items.map(n => {
                                             const config = getCategoryConfig(n.categoria);
 
@@ -570,12 +573,12 @@ const NotificationsPage = () => {
                 asignaturaNombre={modalRespuestaColab?.asignaturaNombre || 'Asignatura'}
                 isProcessing={respondingUuid !== null}
             />
-        </main>
+        </PageContainer>
     );
 };
 
 const NotificationSummaryCard = ({ title, buttonLabel, onButtonClick, items }: any) => (
-    <div className="p-5 flex flex-col bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 shadow-2xs rounded-xl">
+    <SurfaceCard className="flex flex-col">
         <div className="flex items-center justify-between mb-4">
             <span className="text-sm font-semibold text-slate-900 dark:text-white tracking-tight">{title}</span>
             {buttonLabel && (
@@ -637,7 +640,7 @@ const NotificationSummaryCard = ({ title, buttonLabel, onButtonClick, items }: a
                 );
             })}
         </div>
-    </div>
+    </SurfaceCard>
 );
 
 export default NotificationsPage;

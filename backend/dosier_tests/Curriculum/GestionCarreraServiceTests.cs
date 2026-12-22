@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Moq;
 using Xunit;
 using dosier_api.Controllers;
@@ -18,10 +19,12 @@ namespace dosier_tests.Curriculum
 {
     public class GestionCarreraServiceTests
     {
+        private static readonly InMemoryDatabaseRoot _dbRoot = new();
+
         private static DosierContext CrearContextoEnMemoria(string dbName)
         {
             var options = new DbContextOptionsBuilder<DosierContext>()
-                .UseInMemoryDatabase(databaseName: dbName)
+                .UseInMemoryDatabase(databaseName: dbName, databaseRoot: _dbRoot)
                 .Options;
             return new DosierContext(options);
         }
@@ -793,12 +796,12 @@ namespace dosier_tests.Curriculum
         }
 
         [Fact]
-        public void CarreraCurricularController_AccionesCoordinador_RestringidasAVicerrectorYAdmin()
+        public void CarreraCurricularController_AccionesCoordinador_AutorizaRolesEsperados()
         {
             var buscar = typeof(CarreraCurricularController).GetMethod(nameof(CarreraCurricularController.BuscarCandidatosCoordinador));
             var designar = typeof(CarreraCurricularController).GetMethod(nameof(CarreraCurricularController.DesignarCoordinadorCarrera));
 
-            Assert.Equal("dosier_admin,dosier_vicerrector", buscar?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
+            Assert.Equal("dosier_admin,dosier_vicerrector,dosier_coord_acad", buscar?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
             Assert.Equal("dosier_admin,dosier_vicerrector", designar?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
         }
 
@@ -896,14 +899,14 @@ namespace dosier_tests.Curriculum
         }
 
         [Fact]
-        public void CarreraCurricularController_AccionesAutoridadesPeriodo_RestringidasAVicerrectorYAdmin()
+        public void CarreraCurricularController_AccionesAutoridadesPeriodo_AutorizaRolesEsperados()
         {
             var get = typeof(CarreraCurricularController).GetMethod(nameof(CarreraCurricularController.GetAutoridadesPorPeriodo));
             var put = typeof(CarreraCurricularController).GetMethod(nameof(CarreraCurricularController.DesignarAutoridadPeriodo));
             var clonar = typeof(CarreraCurricularController).GetMethod(nameof(CarreraCurricularController.ClonarAutoridadesPeriodo));
 
-            Assert.Equal("dosier_admin,dosier_vicerrector", get?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
-            Assert.Equal("dosier_admin,dosier_vicerrector", put?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
+            Assert.Equal("dosier_admin,dosier_vicerrector,dosier_coord_acad", get?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
+            Assert.Equal("dosier_admin,dosier_vicerrector,dosier_coord_acad", put?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
             Assert.Equal("dosier_admin,dosier_vicerrector", clonar?.GetCustomAttribute<AuthorizeAttribute>()?.Roles);
         }
 
@@ -1276,9 +1279,10 @@ namespace dosier_tests.Curriculum
             );
             await ctx.SaveChangesAsync();
 
-            var periodoMock = new Moq.Mock<dosier_application.Academico.IPeriodoInstitucionalResolver>();
-            periodoMock.Setup(p => p.GetIdPeriodoActivoAsync(Moq.It.IsAny<System.Threading.CancellationToken>())).ReturnsAsync("ENE2027");
-            var autResolver = new AutoridadCurricularResolver(ctx, periodoMock.Object);
+            var periodoResolver = new dosier_infrastructure.Academico.PeriodoInstitucionalResolver(
+                ctx,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<dosier_infrastructure.Academico.PeriodoInstitucionalResolver>.Instance);
+            var autResolver = new AutoridadCurricularResolver(ctx, periodoResolver);
             var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
             var rbac = new dosier_infrastructure.Security.RbacService(ctx, config, autResolver);
 

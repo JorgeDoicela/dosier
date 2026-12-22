@@ -28,11 +28,11 @@ public partial class DosierContext : DbContext
     // --- Sistema y Seguridad ---
     public virtual DbSet<DocNotificacion>       DocNotificaciones      { get; set; }
     public virtual DbSet<DocEmailTemplate>     DocEmailTemplates      { get; set; }
+    public virtual DbSet<DocEmailGrupo>        DocEmailGrupos         { get; set; }
     public virtual DbSet<DocEmailHistorial>    DocEmailHistorials     { get; set; }
     public virtual DbSet<DocUsuarioMetadata>    DocUsuariosMetadata    { get; set; }
     public virtual DbSet<DocLopdpAuditoriaDatos> DocLopdpAuditoriaDatos  { get; set; }
     public virtual DbSet<DocAuditAdmin>       DocAuditAdmin          { get; set; }
-    public virtual DbSet<DocPasswordRecoveryToken> DocPasswordRecoveryTokens { get; set; }
     public virtual DbSet<DocConfigGeneral>    DocConfigsGenerales    { get; set; }
     public virtual DbSet<DocFeedbackReporte>  DocFeedbackReportes    { get; set; }
 
@@ -42,7 +42,12 @@ public partial class DosierContext : DbContext
 
     // --- DOSIER Document Engine (Persistence & Audit) ---
     public virtual DbSet<Dosier.Domain.Common.Documents.DocumentTemplate> DocumentTemplates { get; set; }
+    public virtual DbSet<Dosier.Domain.Common.Documents.DocDocumentTemplateVersion> DocDocumentTemplateVersions { get; set; }
     public virtual DbSet<Dosier.Domain.Common.Documents.DocumentInstance> DocumentInstances { get; set; }
+    public virtual DbSet<Dosier.Domain.Common.Documents.DocDocumentoObservacion> DocDocumentoObservaciones { get; set; }
+    public virtual DbSet<Dosier.Domain.Common.Documents.DocDocumentoTrazabilidad> DocDocumentoTrazabilidades { get; set; }
+    public virtual DbSet<Dosier.Domain.Common.Documents.DocDocumentoRelacion> DocDocumentoRelaciones { get; set; }
+    public virtual DbSet<Dosier.Domain.Common.Documents.DocDocumentoColaborador> DocDocumentoColaboradores { get; set; }
     public virtual DbSet<Dosier.Domain.Common.Documents.DocumentAuditEntry> DocumentAuditEntries { get; set; }
 
     // --- DOSIER Firma (Módulo de Firma Digital Institucional) ---
@@ -56,9 +61,6 @@ public partial class DosierContext : DbContext
     public virtual DbSet<DocCoworkSesion>    DocCoworkSesiones   { get; set; }
 
     // --- DOSIER Gobernanza Curricular y Antecedentes Institucionales ---
-    public virtual DbSet<dosier_domain.Curriculum.Entities.DocNormativa> DocNormativas { get; set; }
-    public virtual DbSet<dosier_domain.Curriculum.Entities.DocNormativaArticulo> DocNormativaArticulos { get; set; }
-    public virtual DbSet<dosier_domain.Curriculum.Entities.DocModeloEducativo> DocModelosEducativos { get; set; }
     public virtual DbSet<dosier_domain.Curriculum.Entities.DocPerfilEgreso> DocPerfilesEgreso { get; set; }
     public virtual DbSet<dosier_domain.Curriculum.Entities.DocPerfilEgresoResultado> DocPerfilEgresoResultados { get; set; }
     public virtual DbSet<dosier_domain.Curriculum.Entities.DocExpedienteCurricular> DocExpedientesCurriculares { get; set; }

@@ -2,11 +2,10 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
     CheckCircle2, FileText,
-    AlertCircle, Shield, Clock, Scale, ChevronRight
+    AlertCircle, Shield, Clock
 } from 'lucide-react';
 import { documentInstanceService } from '../../../../services/documentInstanceService';
 import { buildWorkspacePath, templateCodeToEditParam } from '../../../../core/documents/templateUrl';
-import { NormativaDrawer } from './NormativaDrawer';
 
 const WorkflowPhases = [
     { id: 'Borrador', label: 'Formulación', icon: FileText },
@@ -50,7 +49,6 @@ export const CacesWorkflow: React.FC<CacesWorkflowProps> = ({
     navigate
 }) => {
     const [asyncProtocoloSigned, setAsyncProtocoloSigned] = useState(false);
-    const [isNormativaDrawerOpen, setIsNormativaDrawerOpen] = useState(false);
 
     const isDocValidlySigned = (doc: any): boolean => {
         if (!doc) return false;
@@ -307,27 +305,6 @@ export const CacesWorkflow: React.FC<CacesWorkflowProps> = ({
                     );
                 })}
             </div>
-
-            {/* Acceso a Marco Normativo y Acreditación (CES / CACES / MED) */}
-            <div className="pt-4 mt-4 border-t border-slate-200/90 dark:border-zinc-800">
-                <button
-                    type="button"
-                    onClick={() => setIsNormativaDrawerOpen(true)}
-                    className="w-full py-2.5 px-3 rounded-md border border-slate-200/90 dark:border-zinc-800 bg-surface hover:bg-slate-50 dark:hover:bg-zinc-850 text-text-main text-xs font-medium flex items-center justify-between transition-colors group/norm cursor-pointer"
-                >
-                    <div className="flex items-center gap-2">
-                        <Scale size={14} className="text-[#0070f3] group-hover/norm:scale-110 transition-transform shrink-0" />
-                        <span className="font-semibold text-text-main">Marco Normativo CES / CACES</span>
-                    </div>
-                    <ChevronRight size={13} className="text-text-dim group-hover/norm:translate-x-0.5 transition-transform" />
-                </button>
-            </div>
-
-            {/* Modal Drawer 100% Sólido sin transparencias */}
-            <NormativaDrawer
-                isOpen={isNormativaDrawerOpen}
-                onClose={() => setIsNormativaDrawerOpen(false)}
-            />
         </div>
     );
 };

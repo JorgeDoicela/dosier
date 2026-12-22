@@ -82,4 +82,26 @@ describe('PeriodoSelect', () => {
         const trigger = screen.getByRole('button');
         expect(trigger).toHaveTextContent('Todos los períodos');
     });
+
+    it('soporta allOptionValue personalizado y prop size="sm"', () => {
+        const onChange = vi.fn();
+        render(
+            <PeriodoSelect
+                value="TODOS"
+                onChange={onChange}
+                periodos={PERIODOS_MOCK}
+                includeAllOption
+                allOptionValue="TODOS"
+                allOptionLabel="Todos los períodos"
+                size="sm"
+            />
+        );
+
+        const trigger = screen.getByRole('button');
+        expect(trigger).toHaveTextContent('Todos los períodos');
+
+        fireEvent.click(trigger);
+        fireEvent.click(screen.getByText('OCTUBRE 2026 - MARZO 2027 (Activo)'));
+        expect(onChange).toHaveBeenCalledWith('OCT2026');
+    });
 });

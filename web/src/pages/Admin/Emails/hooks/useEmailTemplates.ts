@@ -16,6 +16,8 @@ export interface UseEmailTemplatesResult {
     templateForm: {
         codigo: string;
         nombre: string;
+        categoria: string;
+        idCarrera: string;
         descripcion: string;
         asunto: string;
         cuerpoHtml: string;
@@ -24,6 +26,8 @@ export interface UseEmailTemplatesResult {
     setTemplateForm: React.Dispatch<React.SetStateAction<{
         codigo: string;
         nombre: string;
+        categoria: string;
+        idCarrera: string;
         descripcion: string;
         asunto: string;
         cuerpoHtml: string;
@@ -47,6 +51,8 @@ export const useEmailTemplates = ({ setTemplates }: UseEmailTemplatesProps): Use
     const [templateForm, setTemplateForm] = useState({
         codigo: '',
         nombre: '',
+        categoria: 'GENERAL',
+        idCarrera: '',
         descripcion: '',
         asunto: '',
         cuerpoHtml: '',
@@ -60,6 +66,8 @@ export const useEmailTemplates = ({ setTemplates }: UseEmailTemplatesProps): Use
         setTemplateForm({
             codigo: '',
             nombre: '',
+            categoria: 'GENERAL',
+            idCarrera: '',
             descripcion: '',
             asunto: '',
             cuerpoHtml: '<p style="color:#444;font-size:14px;line-height:1.6;">Mensaje principal de la plantilla curricular. El encabezado institucional SISTEMA DOSIER y el pie LOPDP se aplican automáticamente al enviar.</p>\n<p style="color:#444;font-size:14px;line-height:1.6;">Puede usar variables dinámicas como [[pea_asignatura]], [[pea_carrera]] o [[periodo_nombre]].</p>',
@@ -75,6 +83,8 @@ export const useEmailTemplates = ({ setTemplates }: UseEmailTemplatesProps): Use
         setTemplateForm({
             codigo: t.codigo,
             nombre: t.nombre,
+            categoria: t.categoria || 'GENERAL',
+            idCarrera: t.idCarrera ? String(t.idCarrera) : '',
             descripcion: t.descripcion || '',
             asunto: t.asunto,
             cuerpoHtml: t.cuerpoHtml,
@@ -94,12 +104,15 @@ export const useEmailTemplates = ({ setTemplates }: UseEmailTemplatesProps): Use
         }
 
         try {
+            const parsedCarrera = templateForm.idCarrera ? Number(templateForm.idCarrera) : null;
             if (editingTemplate) {
                 const payload = {
                     id_email_template: editingTemplate.idEmailTemplate,
                     uuid: editingTemplate.uuid,
                     codigo: templateForm.codigo.trim(),
                     nombre: templateForm.nombre.trim(),
+                    categoria: (templateForm.categoria || 'GENERAL').trim().toUpperCase(),
+                    id_carrera: parsedCarrera && parsedCarrera > 0 ? parsedCarrera : null,
                     descripcion: templateForm.descripcion.trim(),
                     asunto: templateForm.asunto.trim(),
                     cuerpo_html: templateForm.cuerpoHtml,
@@ -112,6 +125,8 @@ export const useEmailTemplates = ({ setTemplates }: UseEmailTemplatesProps): Use
                 const payload = {
                     codigo: templateForm.codigo.trim(),
                     nombre: templateForm.nombre.trim(),
+                    categoria: (templateForm.categoria || 'GENERAL').trim().toUpperCase(),
+                    id_carrera: parsedCarrera && parsedCarrera > 0 ? parsedCarrera : null,
                     descripcion: templateForm.descripcion.trim(),
                     asunto: templateForm.asunto.trim(),
                     cuerpo_html: templateForm.cuerpoHtml,

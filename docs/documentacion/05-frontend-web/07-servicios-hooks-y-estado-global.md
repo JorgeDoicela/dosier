@@ -61,6 +61,8 @@ Toda la comunicación de red se canaliza a través de las siguientes fachadas ti
     * Compilación en caliente de vistas previas en PDF preliminares o definitivas.
 16. **`documentMaintenanceService.ts` (`/api/documents/instances/maintenance`, `/api/admin/backups`):**
     * Diagnóstico de ocupación en disco, purga de borradores preliminares obsoletos y generación, verificación de hash y descarga de respaldos de base de datos.
+17. **`documentPortfolioService.ts` (`/api/documents/instances/portfolio`, `/api/documents/instances/{uuid}/*`):**
+    * Fachada tipada en `snake_case` para catálogo de plantillas por ámbito, expediente de asignatura (1:1 y 1:N), documentos de ámbito `DOCENTE`/`CARRERA`, creación con herencia y re-sincronización desde padre, capacidades, workflow declarativo, observaciones, trazabilidad, colaboradores, bandeja multi-documento y analíticas CACES por plantilla.
 
 ### 2.6. Soporte Técnico, Solicitudes e Incidencias
 17. **`feedbackService.ts` (`/api/feedback`):**
@@ -164,7 +166,6 @@ Todos los componentes reutilizables implementan estrictamente la regla de **fond
 | **`CommandPalette`** | `CommandPalette.tsx` | Paleta de comandos rápidos (`Ctrl + K` / `Cmd + K`) para navegación inmediata a asignaturas y configuraciones. |
 | **`MemberSearchSelector`** | `MemberSearchSelector.tsx` | Buscador predictivo de co-docentes y revisores institucionales con navegación por teclado. |
 | **`TimedSuccessModal`** | `TimedSuccessModal.tsx` | Modal con temporizador visual opaco para confirmar operaciones exitosas. |
-| **`StickyNotesFloatingButton`** | `StickyNotesFloatingButton.tsx` | Botón flotante para captura rápida de anotaciones docentes de cátedra. |
 | **`ProximosEventosWidget`** | `ProximosEventosWidget.tsx` | Widget de escritorio para visualizar plazos perentorios del cronograma académico. |
 | **`FullscreenLoader`** | `FullscreenLoader.tsx` | Pantalla de carga sobria utilizada como fallback universal de `Suspense`. |
 | **`BentoGrid`** | `BentoGrid.tsx` | Cuadrícula modular para distribución uniforme de indicadores y catálogos. |

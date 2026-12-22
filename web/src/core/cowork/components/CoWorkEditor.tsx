@@ -354,7 +354,8 @@ const InnerCoWorkEditor: React.FC<InnerCoWorkEditorProps> = ({
                 <div className="px-5 py-2.5 bg-indigo-500/10 border-b border-indigo-500/20 flex items-center gap-2 text-indigo-400 text-[10px] font-semibold tracking-wide uppercase select-none">
                     <Lock size={13} className="shrink-0 text-indigo-400" />
                     <span>
-                        {readOnlyReason === 'state' ? 'Documento bloqueado: ya fue firmado digitalmente y no puede modificarse.'
+                        {readOnlyReason === 'period' ? 'Período académico anterior: documento en modo solo lectura para consulta.'
+                        : readOnlyReason === 'state' ? 'Documento bloqueado: ya fue firmado digitalmente y no puede modificarse.'
                         : readOnlyReason === 'review' ? 'Modo lectura: estas visualizando este documento en modo de revision.'
                         : readOnlyReason === 'membership' ? 'Modo lectura: no tienes permisos de escritura en este proyecto.'
                         : 'Documento en modo de solo lectura.'}

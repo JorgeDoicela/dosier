@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck, Loader2, ArrowLeft } from 'lucide-react';
+import { ShieldCheck, Loader2 } from 'lucide-react';
 import { PageHeader } from '../../components/Common/PageHeader';
-import { useNavigate } from 'react-router-dom';
+import { PageContainer } from '../../components/Common/PageContainer';
+import { PageBreadcrumb } from '../../components/Common/PageBreadcrumb';
+import { SurfaceCard } from '../../components/Common/SurfaceCard';
 import { lopdpService, type ConsentimientoDto } from '../../services/lopdpService';
 import { useNotifications } from '../../api/NotificationsContext';
 import { ConsentDetailPanel } from './components/ConsentDetailPanel';
@@ -9,7 +11,6 @@ import { ConsentDetailPanel } from './components/ConsentDetailPanel';
 type ConsentimientoData = ConsentimientoDto;
 
 const LopdpAdminPage: React.FC = () => {
-    const navigate = useNavigate();
     const { addToast } = useNotifications();
 
     // Consentimientos State
@@ -35,19 +36,13 @@ const LopdpAdminPage: React.FC = () => {
     };
 
     return (
-        <div className="min-h-screen bg-[#f8fafc] dark:bg-[#0b0d11] p-6 md:p-8 space-y-8 animate-fade-up">
-            {/* Breadcrumb / Back Button */}
-            <div className="flex items-center gap-2 text-xs select-none">
-                <button
-                    onClick={() => navigate('/auditoria')}
-                    className="flex items-center gap-1.5 text-text-dim hover:text-text-main transition-colors group cursor-pointer bg-transparent border-0"
-                >
-                    <ArrowLeft size={12} className="group-hover:-translate-x-0.5 transition-transform" />
-                    <span>Registro de Auditoría</span>
-                </button>
-                <span className="text-text-dim/30">/</span>
-                <span className="text-text-main/80 font-medium">Panel LOPDP</span>
-            </div>
+        <PageContainer innerClassName="space-y-8 animate-fade-up">
+            <PageBreadcrumb
+                items={[
+                    { label: 'Registro de Auditoría', to: '/auditoria' },
+                    { label: 'Panel LOPDP' },
+                ]}
+            />
 
             <PageHeader
                 kicker="Administración LOPDP"
@@ -56,7 +51,7 @@ const LopdpAdminPage: React.FC = () => {
                 description="Audite el registro histórico de consentimientos otorgados bajo la normativa de protección de datos personales."
             />
 
-            <div className="bg-surface border border-slate-200/90 dark:border-zinc-800 rounded-xl shadow-xs p-6 space-y-6">
+            <SurfaceCard padding="lg" className="space-y-6">
                 <div className="flex items-center justify-between">
                     <h2 className="text-sm font-semibold uppercase tracking-widest text-text-main flex items-center gap-2">
                         <ShieldCheck size={16} />
@@ -127,14 +122,14 @@ const LopdpAdminPage: React.FC = () => {
                         </table>
                     </div>
                 )}
-            </div>
+            </SurfaceCard>
 
             {/* Panel Lateral de Detalle con Portal */}
             <ConsentDetailPanel
                 detailConsent={detailConsent}
                 onClose={() => setDetailConsent(null)}
             />
-        </div>
+        </PageContainer>
     );
 };
 

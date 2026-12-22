@@ -2188,14 +2188,6 @@ namespace dosier_infrastructure.Migrations
                         .HasColumnType("varchar(50)")
                         .HasColumnName("moduloOrigen");
 
-                    b.Property<string>("NotaDetalle")
-                        .HasColumnType("text")
-                        .HasColumnName("notaDetalle");
-
-                    b.Property<int?>("OrdenBandeja")
-                        .HasColumnType("int")
-                        .HasColumnName("ordenBandeja");
-
                     b.Property<string>("Prioridad")
                         .IsRequired()
                         .ValueGeneratedOnAdd()

@@ -16,6 +16,7 @@ namespace dosier_domain.Curriculum.Entities
         public decimal HorasAutonomo { get; set; }
         public int Orden { get; set; } = 1;
 
+        public List<string> RdasRelacionados { get; set; } = new();
         public List<DocPeaTema> Temas { get; set; } = new();
     }
 

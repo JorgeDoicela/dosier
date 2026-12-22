@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { PageHeader } from '../../components/Common/PageHeader';
-import { ShieldCheck, ShieldAlert, FileText, Calendar, User, Loader2, Camera, Upload, X, RefreshCw, ScanLine } from 'lucide-react';
+import { PageContainer } from '../../components/Common/PageContainer';
+import { ShieldCheck, ShieldAlert, Loader2, Camera, Upload, X, RefreshCw, ScanLine } from 'lucide-react';
 import { verificationService } from '../../services/verificationService';
 import { useAuth } from '../../api/AuthContext';
 import { DocenteRecorridoPanel } from './components/DocenteRecorridoPanel';
@@ -293,16 +294,19 @@ const VerifyDocument = () => {
     }, [isAuthenticated, activeTab]);
 
     return (
-        <main className="flex-1 bg-bg-deep p-4 md:p-10 overflow-y-auto">
+        <PageContainer>
             <PageHeader
-                kicker="Verificador Documental y Trazabilidad"
+                kicker="Verificación Documental"
                 icon={ShieldCheck}
                 title="Verificación de autenticidad y recorrido"
                 description={
                     isAuthenticated
-                        ? 'Consulte el recorrido documental por docente según su rol o valide códigos de trazabilidad y firma (DFRM) vía QR.'
-                        : 'Ingrese el código de trazabilidad de documento o de firma (DFRM) impreso o escaneado vía QR para validar su autenticidad.'
+                        ? (isSupervisor
+                            ? 'Consulte el estado e historial documental por docente o valide firmas digitales mediante código o QR.'
+                            : 'Consulte el estado e historial de sus documentos o valide firmas digitales mediante código o QR.')
+                        : 'Ingrese el código de verificación o escanee el código QR del documento para validar su autenticidad.'
                 }
+                className="mb-0"
             />
 
             {isAuthenticated && (
@@ -317,7 +321,7 @@ const VerifyDocument = () => {
                                     : 'border-transparent text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200'
                             }`}
                         >
-                            {isSupervisor ? 'Seguimiento por Docente' : 'Mi Recorrido Documental'}
+                            {isSupervisor ? 'Seguimiento de Personas' : 'Mi Recorrido Documental'}
                         </button>
                         <button
                             type="button"
@@ -359,14 +363,14 @@ const VerifyDocument = () => {
 
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-fade-up [animation-delay:100ms]">
                 {!result && !loading && (
-                    <div className="lg:col-span-5 bento-card static p-6 md:p-8 text-center flex flex-col justify-between">
+                    <div className="lg:col-span-5 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl p-6 md:p-8 text-center flex flex-col justify-between">
                         <div>
-                            <div className="flex justify-center mb-4 text-brand">
-                                <ShieldCheck size={36} strokeWidth={1.5} />
+                            <div className="flex justify-center mb-4 text-[#0070f3]">
+                                <ShieldCheck size={32} strokeWidth={1.5} />
                             </div>
-                            <h3 className="text-xl font-semibold text-text-main tracking-tight mb-1.5">Consultar Autenticidad</h3>
-                            <p className="text-xs text-text-dim mb-6 leading-relaxed">
-                                Ingrese el código impreso o tome una fotografía del código QR del documento.
+                            <h3 className="text-lg font-semibold text-slate-900 dark:text-white tracking-tight mb-1.5">Consultar Autenticidad</h3>
+                            <p className="text-xs text-slate-500 dark:text-zinc-400 mb-6 leading-relaxed">
+                                Ingrese el código impreso o escanee el código QR del documento.
                             </p>
 
                             {/* Modal / Visor de Cámara en vivo */}
@@ -477,13 +481,13 @@ const VerifyDocument = () => {
                 )}
 
                 {error && (
-                    <div className="lg:col-span-5 bento-card static !bg-error-subtle !border-error/30 p-8 md:p-10 text-center animate-fade-in">
-                        <ShieldAlert size={32} className="text-error mx-auto mb-6" />
-                        <h3 className="text-xl font-semibold text-text-main mb-2">Validación Fallida</h3>
-                        <p className="text-sm text-text-dim mb-8">{error}</p>
+                    <div className="lg:col-span-5 bg-white dark:bg-zinc-950 border border-red-200 dark:border-red-900/50 rounded-xl p-8 md:p-10 text-center">
+                        <ShieldAlert size={30} className="text-red-600 dark:text-red-400 mx-auto mb-5" />
+                        <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-2">No se pudo validar el código</h3>
+                        <p className="text-xs text-slate-600 dark:text-zinc-400 mb-6 leading-relaxed">{error}</p>
                         <button
                             onClick={() => { setResult(null); setError(null); }}
-                            className="btn-vercel-secondary"
+                            className="px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-900 transition-colors"
                         >
                             Intentar con otro código
                         </button>
@@ -492,65 +496,73 @@ const VerifyDocument = () => {
 
                 {result && (
                     <>
-                        <div className="lg:col-span-5 bento-card static p-8 md:p-10 overflow-hidden animate-fade-in flex flex-col justify-between">
+                        <div className="lg:col-span-5 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl p-6 md:p-8 overflow-hidden flex flex-col justify-between">
                             <div>
-                                <div className="flex items-center gap-4 mb-6 pb-6 border-b border-border-thin">
-                                    <ShieldCheck size={32} className="text-success shrink-0" />
+                                <div className="flex items-start gap-3.5 mb-6 pb-5 border-b border-slate-200 dark:border-zinc-800">
+                                    <ShieldCheck size={28} className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                                     <div>
-                                        <h3 className="text-xl font-semibold tracking-tight text-text-main">
+                                        <h3 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white">
                                             {result.template_code === 'DFRM-VERIFY' || result.templateCode === 'DFRM-VERIFY' 
                                                 ? 'Firma Auténtica Registrada' 
                                                 : 'Documento Auténtico'}
                                         </h3>
-                                        <div className="flex flex-wrap items-center gap-3 mt-2">
+                                        <div className="flex flex-wrap items-center gap-3 mt-1.5">
                                             <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
                                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                                                 Integridad verificada
                                             </div>
                                             {result.signatures && result.signatures.length > 0 && (
-                                                <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0070f3]">
-                                                    <span className="w-1.5 h-1.5 rounded-full bg-[#0070f3] animate-pulse" />
-                                                    {result.signatures.length} {result.signatures.length === 1 ? 'Firma activa' : 'Firmas activas'}
+                                                <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0070f3] dark:text-blue-400">
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-[#0070f3]" />
+                                                    {result.signatures.length} {result.signatures.length === 1 ? 'firma activa' : 'firmas activas'}
                                                 </div>
                                             )}
                                         </div>
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-1 gap-4 mb-6">
+                                <dl className="grid grid-cols-1 gap-4 mb-6">
                                     <div>
-                                        <label className="section-label text-text-dim mb-1">
-                                            <FileText size={12} /> Tipo de Documento / Registro
-                                        </label>
-                                        <p className="text-sm font-semibold text-text-main">{result.template_name || result.templateName || 'Firma Oficial DOSIER'}</p>
+                                        <dt className="text-[11px] font-mono uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                                            Documento
+                                        </dt>
+                                        <dd className="text-sm font-semibold text-slate-900 dark:text-zinc-100 mt-0.5">
+                                            {result.template_name || result.templateName || 'Documento Oficial DOSIER'}
+                                        </dd>
                                     </div>
                                     <div>
-                                        <label className="section-label text-text-dim mb-1">
-                                            <User size={12} /> Emitido por / Firmante
-                                        </label>
-                                        <p className="text-sm font-semibold text-text-main">{result.generated_by || result.generatedBy || 'Sistema DOSIER'}</p>
+                                        <dt className="text-[11px] font-mono uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                                            Emitido por / Firmante
+                                        </dt>
+                                        <dd className="text-sm font-semibold text-slate-900 dark:text-zinc-100 mt-0.5">
+                                            {result.generated_by || result.generatedBy || 'Instituto Superior Tecnológico Mayor Pedro Traversari'}
+                                        </dd>
                                     </div>
                                     <div>
-                                        <label className="section-label text-text-dim mb-1">
-                                            <Calendar size={12} /> Fecha de Registro / Emisión
-                                        </label>
-                                        <p className="text-sm font-semibold text-text-main">
-                                            {new Date(result.generated_at || result.generatedAt).toLocaleDateString()} - {new Date(result.generated_at || result.generatedAt).toLocaleTimeString()}
-                                        </p>
+                                        <dt className="text-[11px] font-mono uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                                            Fecha de registro
+                                        </dt>
+                                        <dd className="text-sm font-semibold text-slate-900 dark:text-zinc-100 mt-0.5 tabular-nums">
+                                            {new Date(result.generated_at || result.generatedAt).toLocaleDateString('es-EC')} · {new Date(result.generated_at || result.generatedAt).toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })}
+                                        </dd>
                                     </div>
-                                    <div>
-                                        <label className="section-label text-text-dim mb-1">
-                                            <ShieldCheck size={12} /> Hash de trazabilidad (SHA-256)
-                                        </label>
-                                        <p className="text-[10px] font-mono break-all text-text-dim">{result.file_hash || result.fileHash || 'N/A'}</p>
-                                    </div>
-                                </div>
+                                    {(result.file_hash || result.fileHash) && (result.file_hash || result.fileHash) !== 'N/A' && (
+                                        <div>
+                                            <dt className="text-[11px] font-mono uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                                                Huella criptográfica (SHA-256)
+                                            </dt>
+                                            <dd className="text-xs font-mono break-all text-slate-500 dark:text-zinc-400 mt-0.5">
+                                                {result.file_hash || result.fileHash}
+                                            </dd>
+                                        </div>
+                                    )}
+                                </dl>
                             </div>
 
-                            <div className="flex justify-center mt-6">
+                            <div className="mt-4">
                                 <button
                                     onClick={() => { setResult(null); setInputCode(''); }}
-                                    className="btn-vercel-secondary w-full"
+                                    className="w-full px-4 py-2.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-900 transition-colors"
                                 >
                                     Verificar otro código
                                 </button>
@@ -558,50 +570,50 @@ const VerifyDocument = () => {
                         </div>
 
                         {result.signatures && result.signatures.length > 0 && (
-                            <div className="lg:col-span-7 bento-card static p-8 md:p-10 overflow-hidden animate-fade-in">
-                                <h3 className="text-xl font-semibold tracking-tight text-text-main mb-2">Cadena de Custodia Criptográfica</h3>
-                                <p className="text-xs text-text-dim mb-6 leading-relaxed">
-                                    DOSIER implementa un modelo de firmas digitales institucionales consecutivas (en cascada). Cada firmante sella el documento en su estado actual, estampando su bloque visual e incorporando la huella digital criptográfica (hash).
+                            <div className="lg:col-span-7 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl p-6 md:p-8 overflow-hidden">
+                                <h3 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white mb-1">Cadena de Firmas</h3>
+                                <p className="text-xs text-slate-500 dark:text-zinc-400 mb-6 leading-relaxed">
+                                    Registro cronológico de firmas digitales aplicadas sobre este documento.
                                 </p>
                                 
-                                <div className="space-y-6 relative before:absolute before:left-3 before:top-2 before:bottom-2 before:w-[2px] before:bg-border-thin">
+                                <div className="space-y-5 relative before:absolute before:left-3 before:top-2 before:bottom-2 before:w-px before:bg-slate-200 dark:before:bg-zinc-800">
                                     {result.signatures.map((sig: any, index: number) => {
                                         const firmaCode = sig.firmaCode || sig.firma_code;
                                         const firmanteNombre = sig.firmanteNombre || sig.firmante_nombre;
                                         const firmanteRol = sig.firmanteRol || sig.firmante_rol;
                                         const fechaFirma = sig.fechaFirma || sig.fecha_firma;
-                                        const docHash = sig.docHash || sig.doc_hash;
                                         const esValida = sig.esValida !== undefined ? sig.esValida : (sig.es_valida !== undefined ? sig.es_valida : true);
                                         const motivoRevocacion = sig.motivoRevocacion || sig.motivo_revocacion;
 
                                         return (
-                                            <div key={firmaCode || index} className="relative pl-8">
-                                                <span className={`absolute left-1 top-1 w-4 h-4 rounded-full border-2 border-bg-deep flex items-center justify-center ${esValida ? 'bg-success' : 'bg-error'}`} />
-                                                <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
+                                            <div key={firmaCode || index} className="relative pl-9">
+                                                <span className={`absolute left-1.5 top-1.5 w-3 h-3 rounded-full ring-4 ring-white dark:ring-zinc-950 ${esValida ? 'bg-emerald-500' : 'bg-red-500'}`} />
+                                                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 pb-4 border-b border-slate-100 dark:border-zinc-800 last:border-b-0">
                                                     <div>
-                                                        <span className="text-[10px] uppercase tracking-wider font-semibold text-brand-light">
-                                                            {index + 1}ª Firma aplicada ({firmaCode})
-                                                        </span>
-                                                        <h4 className="text-sm font-semibold text-text-main mt-0.5">{firmanteNombre}</h4>
-                                                        <p className="text-xs text-text-dim font-medium">{firmanteRol}</p>
+                                                        <p className="text-xs font-medium text-[#0070f3] dark:text-blue-400">
+                                                            Firma {index + 1}
+                                                        </p>
+                                                        <h4 className="text-sm font-semibold text-slate-900 dark:text-zinc-100 mt-0.5">{firmanteNombre}</h4>
+                                                        {firmanteRol && (
+                                                            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">{firmanteRol}</p>
+                                                        )}
+                                                        {motivoRevocacion && (
+                                                            <p className="text-xs text-red-600 dark:text-red-400 mt-1">
+                                                                Motivo de revocación: {motivoRevocacion}
+                                                            </p>
+                                                        )}
                                                     </div>
-                                                    <div className="text-left md:text-right shrink-0">
-                                                        <span className="text-[10px] text-text-dim block">
-                                                            {fechaFirma ? `${new Date(fechaFirma).toLocaleDateString()} - ${new Date(fechaFirma).toLocaleTimeString()}` : ''}
+                                                    <div className="flex flex-col sm:items-end gap-1 shrink-0 text-xs">
+                                                        <span className={`inline-flex items-center gap-1.5 font-medium ${esValida ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                                                            <span className={`w-1.5 h-1.5 rounded-full ${esValida ? 'bg-emerald-500' : 'bg-red-500'}`} />
+                                                            {esValida ? 'Válida' : 'Revocada'}
                                                         </span>
-                                                        <span className={`inline-block text-[9px] font-semibold px-2 py-0.5 rounded mt-1 ${esValida ? 'bg-success/10 text-success border border-success/20' : 'bg-error/10 text-error border border-error/20'}`}>
-                                                            {esValida ? 'Válida / Activa' : 'Revocada'}
-                                                        </span>
+                                                        {fechaFirma && (
+                                                            <span className="text-slate-500 dark:text-zinc-400 tabular-nums">
+                                                                {new Date(fechaFirma).toLocaleDateString('es-EC')} · {new Date(fechaFirma).toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })}
+                                                            </span>
+                                                        )}
                                                     </div>
-                                                </div>
-                                                {motivoRevocacion && (
-                                                    <p className="text-xs text-error mt-1 italic">
-                                                        Motivo de revocación: {motivoRevocacion}
-                                                    </p>
-                                                )}
-                                                <div className="mt-2 p-2 bg-bg-deep rounded border border-border-thin">
-                                                    <span className="text-[9px] uppercase tracking-wider text-text-dim block font-semibold mb-0.5">Hash del PDF Firmado (SHA-256)</span>
-                                                    <span className="text-[9px] font-mono break-all text-text-main">{docHash}</span>
                                                 </div>
                                             </div>
                                         );
@@ -614,7 +626,7 @@ const VerifyDocument = () => {
             </section>
             </>
             )}
-        </main>
+        </PageContainer>
     );
 };
 

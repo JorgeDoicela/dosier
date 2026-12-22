@@ -17,6 +17,8 @@ export interface PeriodoSelectProps extends FormatPeriodoLabelOptions {
     periodos?: PeriodoAcademicoDto[];
     includeAllOption?: boolean;
     allOptionLabel?: string;
+    allOptionValue?: string;
+    size?: 'sm' | 'md';
     placeholder?: string;
     disabled?: boolean;
     className?: string;
@@ -34,6 +36,8 @@ export const PeriodoSelect: React.FC<PeriodoSelectProps> = ({
     periodos: periodosProp,
     includeAllOption = false,
     allOptionLabel = 'Todos los períodos',
+    allOptionValue = '',
+    size,
     showActiveBadge = true,
     activeBadgeText = 'Activo',
     showCode = false,
@@ -59,11 +63,11 @@ export const PeriodoSelect: React.FC<PeriodoSelectProps> = ({
             }));
 
         if (includeAllOption) {
-            return [{ value: '', label: allOptionLabel }, ...mapped];
+            return [{ value: allOptionValue, label: allOptionLabel }, ...mapped];
         }
 
         return mapped;
-    }, [periodos, includeAllOption, allOptionLabel, showActiveBadge, activeBadgeText, showCode]);
+    }, [periodos, includeAllOption, allOptionLabel, allOptionValue, showActiveBadge, activeBadgeText, showCode]);
 
     return (
         <GeistSelect
@@ -74,6 +78,7 @@ export const PeriodoSelect: React.FC<PeriodoSelectProps> = ({
             options={options}
             placeholder={placeholder}
             disabled={disabled}
+            size={size}
             className={className}
         />
     );

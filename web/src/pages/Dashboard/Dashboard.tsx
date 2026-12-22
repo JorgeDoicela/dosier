@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../../api/AuthContext';
 import { FullscreenLoader } from '../../components/Common/FullscreenLoader';
+import { PageContainer } from '../../components/Common/PageContainer';
 import { RoleFlowBanner, type RolSimulado } from './Roles/Components/RoleFlowBanner';
 import { CoordAcadDashboard } from './Roles/CoordAcadDashboard';
 import { CoordCarreraDashboard } from './Roles/CoordCarreraDashboard';
@@ -13,18 +14,18 @@ const Dashboard: React.FC = () => {
 
     // Determinar el rol por defecto según la sesión activa o el rol seleccionado
     const defaultRol = useMemo<RolSimulado>(() => {
-        if (activeRole === 'dosier_admin') return 'ADMIN';
-        if (activeRole === 'dosier_vicerrector') return 'VICERRECTOR';
-        if (activeRole === 'dosier_coord_acad') return 'COORD_ACAD';
-        if (activeRole === 'dosier_coord_carrera') return 'COORD_CARRERA';
-        if (activeRole === 'dosier_docente') return 'DOCENTE';
+        if (isAdmin && activeRole === 'dosier_admin') return 'ADMIN';
+        if (activeRole === 'dosier_vicerrector' && (isAdmin || isVicerrector)) return 'VICERRECTOR';
+        if (activeRole === 'dosier_coord_acad' && (isAdmin || isCoordAcad)) return 'COORD_ACAD';
+        if (activeRole === 'dosier_coord_carrera' && (isAdmin || isCoordCarrera)) return 'COORD_CARRERA';
+        if (activeRole === 'dosier_docente' && (isAdmin || isDocente)) return 'DOCENTE';
 
         if (isAdmin) return 'ADMIN';
         if (isVicerrector) return 'VICERRECTOR';
         if (isCoordAcad) return 'COORD_ACAD';
         if (isCoordCarrera) return 'COORD_CARRERA';
         if (isDocente) return 'DOCENTE';
-        return 'ADMIN';
+        return 'DOCENTE';
     }, [activeRole, isAdmin, isVicerrector, isCoordAcad, isCoordCarrera, isDocente]);
 
     const [rolSimulado, setRolSimulado] = useState<RolSimulado>(defaultRol);
@@ -40,43 +41,39 @@ const Dashboard: React.FC = () => {
     // Para usuarios regulares (Docentes, Coordinadores, Vicerrector): vista limpia y directa según el rol activo
     if (!isAdmin) {
         return (
-            <main className="flex-1 bg-[#f8fafc] dark:bg-[#0b0d11] transition-colors duration-200">
-                <div className="max-w-[1440px] mx-auto p-4 md:p-8 space-y-6">
-                    {defaultRol === 'VICERRECTOR' && <VicerrectorDashboard />}
-                    {defaultRol === 'COORD_ACAD' && <CoordAcadDashboard />}
-                    {defaultRol === 'COORD_CARRERA' && <CoordCarreraDashboard />}
-                    {defaultRol === 'DOCENTE' && <DocentePeaDashboard />}
-                    {!['VICERRECTOR', 'COORD_ACAD', 'COORD_CARRERA', 'DOCENTE'].includes(defaultRol) && (
-                        isVicerrector ? <VicerrectorDashboard /> :
-                        isCoordAcad ? <CoordAcadDashboard /> :
-                        isCoordCarrera ? <CoordCarreraDashboard /> :
-                        <DocentePeaDashboard />
-                    )}
-                </div>
-            </main>
+            <PageContainer>
+                {defaultRol === 'VICERRECTOR' && <VicerrectorDashboard />}
+                {defaultRol === 'COORD_ACAD' && <CoordAcadDashboard />}
+                {defaultRol === 'COORD_CARRERA' && <CoordCarreraDashboard />}
+                {defaultRol === 'DOCENTE' && <DocentePeaDashboard />}
+                {!['VICERRECTOR', 'COORD_ACAD', 'COORD_CARRERA', 'DOCENTE'].includes(defaultRol) && (
+                    isVicerrector ? <VicerrectorDashboard /> :
+                    isCoordAcad ? <CoordAcadDashboard /> :
+                    isCoordCarrera ? <CoordCarreraDashboard /> :
+                    <DocentePeaDashboard />
+                )}
+            </PageContainer>
         );
     }
 
     // Para el Superadministrador / Desarrollador: consola con selector de flujo de roles para auditar y verificar el sistema
     return (
-        <main className="flex-1 bg-[#f8fafc] dark:bg-[#0b0d11] transition-colors duration-200">
-            <div className="max-w-[1440px] mx-auto p-4 md:p-8 space-y-6">
-                {/* Selector Segmentado de Roles Exclusivo para Superadministrador */}
-                <RoleFlowBanner
-                    rolActivo={rolSimulado}
-                    onCambiarRol={setRolSimulado}
-                />
+        <PageContainer>
+            {/* Selector de Roles Exclusivo para Superadministrador */}
+            <RoleFlowBanner
+                rolActivo={rolSimulado}
+                onCambiarRol={setRolSimulado}
+            />
 
-                {/* Vistas Limpias de Gestión por Rol Simulado */}
-                <div>
-                    {rolSimulado === 'COORD_ACAD' && <CoordAcadDashboard />}
-                    {rolSimulado === 'COORD_CARRERA' && <CoordCarreraDashboard />}
-                    {rolSimulado === 'DOCENTE' && <DocentePeaDashboard />}
-                    {rolSimulado === 'VICERRECTOR' && <VicerrectorDashboard />}
-                    {rolSimulado === 'ADMIN' && <AdminPeaDashboard onCambiarRol={setRolSimulado} />}
-                </div>
+            {/* Vistas Limpias de Gestión por Rol Simulado */}
+            <div>
+                {rolSimulado === 'COORD_ACAD' && <CoordAcadDashboard />}
+                {rolSimulado === 'COORD_CARRERA' && <CoordCarreraDashboard />}
+                {rolSimulado === 'DOCENTE' && <DocentePeaDashboard />}
+                {rolSimulado === 'VICERRECTOR' && <VicerrectorDashboard />}
+                {rolSimulado === 'ADMIN' && <AdminPeaDashboard onCambiarRol={setRolSimulado} />}
             </div>
-        </main>
+        </PageContainer>
     );
 };
 

@@ -376,128 +376,75 @@ export const DocumentTemplateRegistry: Record<string, DocumentSchema> = {
             HorarioTutoria: '',
             EmailDocente: '',
             ObjetivoGeneral: '',
-            ResultadosAprendizaje: []
+            ResultadosAprendizaje: [],
+            HorasDocencia: 0,
+            HorasPractico: 0,
+            HorasAutonomo: 0,
+            TotalHoras: 0,
+            HorasDocenciaSemana: '0',
+            HorasPracticoSemana: '0',
+            HorasAutonomoSemana: '0',
+            Unidades: [],
+            AdaptacionCurricular: 'no_aplica',
+            AdaptacionAplicaX: '',
+            AdaptacionNoAplicaX: 'X',
+            AdaptacionDetalle: '',
+            RecursosDidacticos: '',
+            MatrizEvaluacion: [
+                { id: 'eval-1', notaLabel: 'NOTA PARCIAL 1', tipoEvaluacion: 'ACTIVIDADES AUTÓNOMAS Y PRÁCTICO EXPERIMENTALES (FRECUENTES)', calificacion: '10.00' },
+                { id: 'eval-2', notaLabel: 'NOTA PARCIAL 2', tipoEvaluacion: 'EVALUACIONES SUMATIVAS DE LAS UNIDADES DE ESTUDIO (PARCIAL)', calificacion: '10.00' },
+                { id: 'eval-3', notaLabel: 'NOTA EXAMEN FINAL', tipoEvaluacion: 'EVALUACIÓN FINAL DE LA ASIGNATURA (EXAMEN)', calificacion: '10.00' }
+            ],
+            FirmaElaboradoDocente: '',
+            FirmaRevisadoCoord: '',
+            FirmaAprobadoAcad: '',
+            FirmaElaboradoFecha: '',
+            FirmaRevisadoFecha: '',
+            FirmaAprobadoFecha: ''
         },
-        lists: ['ResultadosAprendizaje'],
+        lists: ['ResultadosAprendizaje', 'Unidades', 'MatrizEvaluacion'],
         sections: [
             {
-                id: 'plan_analitico_datos_informativos',
+                id: 'plan_analitico_general_section',
                 label: '1. Datos Informativos',
                 iconName: 'GraduationCap',
-                componentName: 'AgnosticSection',
-                config: {
-                    fields: [
-                        { name: 'CodigoCarrera', label: 'Código de Carrera', type: 'text', collaborative: true },
-                        { name: 'NombreAsignatura', label: 'Asignatura', type: 'text', collaborative: true },
-                        { name: 'Carrera', label: 'Carrera', type: 'text', collaborative: true },
-                        { name: 'PeriodoAcademico', label: 'Periodo Académico', type: 'text', collaborative: true },
-                        { name: 'Modalidad', label: 'Modalidad', type: 'text', collaborative: true },
-                        { name: 'Nivel', label: 'Nivel', type: 'text', collaborative: true },
-                        { name: 'Creditos', label: 'Créditos', type: 'text', collaborative: true },
-                        { name: 'ProfesorResponsable', label: 'Profesor Responsable de la Asignatura', type: 'text', collaborative: true },
-                        { name: 'HorarioTutoria', label: 'Horario de tutoría académica', type: 'text', collaborative: true },
-                        { name: 'EmailDocente', label: 'E-mail del docente', type: 'text', collaborative: true }
-                    ]
-                }
+                componentName: 'PlanAnaliticoGeneralSection'
             },
             {
-                id: 'plan_analitico_objetivo_general',
+                id: 'plan_analitico_objective_section',
                 label: '2. Objetivo General',
                 iconName: 'Target',
-                componentName: 'AgnosticSection',
-                config: {
-                    fields: [
-                        { name: 'ObjetivoGeneral', label: 'Objetivo General de la Asignatura', type: 'rich-text', collaborative: true }
-                    ]
-                }
+                componentName: 'PlanAnaliticoObjectiveSection'
             },
             {
-                id: 'plan_analitico_rdas',
-                label: '3. Resultados de Aprendizaje de la Asignatura',
+                id: 'plan_analitico_outcomes_section',
+                label: '3. Resultados de Aprendizaje',
                 iconName: 'CheckSquare',
-                componentName: 'AgnosticSection',
-                config: {
-                    fields: [
-                        {
-                            name: 'ResultadosAprendizaje',
-                            label: 'Resultados de Aprendizaje de la Asignatura',
-                            type: 'table',
-                            collaborative: true,
-                            config: {
-                                columns: ['ID', 'Al finalizar el curso, el/la estudiante estará en capacidad de', 'Nivel de desarrollo de los resultados de aprendizaje (Inicial / Medio / Alto)'],
-                                allowDynamicRows: true,
-                                headerStyle: 'blue'
-                            }
-                        }
-                    ]
-                }
+                componentName: 'PlanAnaliticoOutcomesSection'
             },
             {
-                id: 'plan_analitico_metodologia_matriz',
-                label: '4. Metodología, Contenidos, Resultados de Aprendizaje',
+                id: 'plan_analitico_methodology_matrix_section',
+                label: '4. Metodología y Contenidos (19 Semanas)',
                 iconName: 'Layers',
-                componentName: 'AgnosticSection',
-                config: {
-                    fields: [
-                        {
-                            name: 'MatrizAprendizaje19Semanas',
-                            label: 'Matriz Semanal de Organización del Aprendizaje (19 Semanas)',
-                            type: 'table',
-                            collaborative: true,
-                            config: {
-                                columns: ['Contenidos (Unidades y Temas)', 'Semana', 'Docencia', 'Práctico Experimental', 'Actividades Autónomas', 'ID RDAs', 'Calificación'],
-                                allowDynamicRows: true,
-                                headerStyle: 'blue'
-                            }
-                        }
-                    ]
-                }
+                componentName: 'PlanAnaliticoMatrixSection'
             },
             {
-                id: 'plan_analitico_recursos',
-                label: '5. Recursos Didácticos / Informatización del Aprendizaje',
+                id: 'plan_analitico_resources_section',
+                label: '5. Recursos y Adaptación Curricular',
                 iconName: 'Lightbulb',
-                componentName: 'AgnosticSection',
-                config: {
-                    fields: [
-                        { name: 'AdaptacionCurricular', label: 'Adaptación Curricular', type: 'select', options: ['Aplica', 'No aplica'], collaborative: true },
-                        { name: 'RecursosDidacticos', label: 'Recursos Didácticos e Informatización', type: 'rich-text', collaborative: true }
-                    ]
-                }
+                componentName: 'PlanAnaliticoResourcesSection'
             },
             {
-                id: 'plan_analitico_evaluacion',
+                id: 'plan_analitico_evaluation_section',
                 label: '6. Evaluación',
                 iconName: 'CheckSquare',
-                componentName: 'AgnosticSection',
-                config: {
-                    fields: [
-                        {
-                            name: 'MatrizEvaluacion',
-                            label: 'Matriz Oficial de Evaluación',
-                            type: 'table',
-                            collaborative: true,
-                            config: {
-                                columns: ['Notas', 'Tipo de Evaluación', 'Calificación'],
-                                allowDynamicRows: false,
-                                headerStyle: 'blue'
-                            }
-                        }
-                    ]
-                }
+                componentName: 'PlanAnaliticoEvaluationSection'
             },
             {
-                id: 'plan_analitico_firmas',
+                id: 'plan_analitico_signatures_section',
                 label: '7. Firmas de Responsabilidad',
                 iconName: 'ShieldCheck',
-                componentName: 'AgnosticSection',
-                config: {
-                    fields: [
-                        { name: 'FirmaElaboradoDocente', label: 'Docente (Elaborado)', type: 'text', collaborative: true },
-                        { name: 'FirmaRevisadoCoord', label: 'Coordinador de Carrera (Revisado)', type: 'text', collaborative: true },
-                        { name: 'FirmaAprobadoAcad', label: 'Coordinador Académico (Aprobado)', type: 'text', collaborative: true }
-                    ]
-                }
+                componentName: 'PlanAnaliticoSignaturesSection'
             }
         ]
     },

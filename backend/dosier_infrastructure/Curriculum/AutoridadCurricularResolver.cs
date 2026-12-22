@@ -59,18 +59,16 @@ namespace dosier_infrastructure.Curriculum
             Dictionary<string, DateOnly?>? fechasPeriodos = null;
             if (periodosIds.Count > 0)
             {
-                var periodosDb = await _context.Periodos
-                    .AsNoTracking()
-                    .Where(p => periodosIds.Contains(p.IdPeriodo))
-                    .Select(p => new { p.IdPeriodo, p.FechaInicial })
-                    .ToListAsync(cancellationToken);
-
-                if (periodosDb.Count > 0)
+                var periodosMap = await _periodoResolver.GetPeriodosMapAsync(cancellationToken);
+                if (periodosMap != null && periodosMap.Count > 0)
                 {
                     fechasPeriodos = new Dictionary<string, DateOnly?>(StringComparer.OrdinalIgnoreCase);
-                    foreach (var p in periodosDb)
+                    foreach (var pid in periodosIds)
                     {
-                        fechasPeriodos[p.IdPeriodo.Trim()] = p.FechaInicial;
+                        if (!string.IsNullOrWhiteSpace(pid) && periodosMap.TryGetValue(pid, out var pDto))
+                        {
+                            fechasPeriodos[pid] = pDto.FechaInicial;
+                        }
                     }
                 }
             }
@@ -142,6 +140,15 @@ namespace dosier_infrastructure.Curriculum
                     .ThenByDescending(a => a.IdAutoridad)
                     .First())
                 .ToList();
+        }
+
+        public async Task<DocAutoridadCurricular?> GetRectorAsync(
+            string? idPeriodo = null,
+            CancellationToken cancellationToken = default)
+        {
+            var autoridades = await GetAutoridadesVigentesAsync(idPeriodo, cancellationToken);
+            return autoridades.FirstOrDefault(a =>
+                string.Equals(a.CargoCurricular, "RECTOR", StringComparison.OrdinalIgnoreCase));
         }
 
         public async Task<DocAutoridadCurricular?> GetVicerrectorAsync(

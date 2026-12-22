@@ -37,7 +37,7 @@ export const ObsoleteVersionsTab: React.FC<ObsoleteVersionsTabProps> = ({
 }) => {
     return (
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
-            <div className="lg:col-span-3 bg-surface border border-slate-200/90 dark:border-zinc-800 rounded-xl shadow-xs p-6 space-y-6">
+            <div className="lg:col-span-3 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl p-6 space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="relative flex-1 max-w-md">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-text-dim" size={14} />
@@ -168,7 +168,7 @@ export const ObsoleteVersionsTab: React.FC<ObsoleteVersionsTabProps> = ({
             </div>
 
             {/* Resumen lateral */}
-            <div className="bg-surface border border-slate-200/90 dark:border-zinc-800 rounded-xl shadow-xs p-5 space-y-4 lg:col-span-1">
+            <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl p-5 space-y-4 lg:col-span-1">
                 <div className="flex items-center gap-2 pb-3 border-b border-border-thin/60">
                     <FileText size={16} className="text-text-dim shrink-0" />
                     <h3 className="font-semibold text-text-main text-sm">Resumen de Borradores</h3>

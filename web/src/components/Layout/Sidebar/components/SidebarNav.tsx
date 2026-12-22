@@ -118,7 +118,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
 
     const renderMenuItem = (item: MenuItem) => {
         const isActive = item === activeItem;
-        const isDocumentacion = item.name === 'Revisión Curricular' || item.name === 'Documentación' || item.name === 'Mis Instrumentos PEA' || item.path.startsWith('/documentacion');
+        const isDocumentacion = item.name === 'Revisión Curricular' || item.name === 'Documentación' || item.name === 'Portafolio Docente' || item.name === 'Mis Instrumentos PEA' || item.path.startsWith('/documentacion');
 
         if (isDocumentacion) {
             const isMenuOpen = item.path === '/documentacion' ? isInvestigacionOpen : isMisProyectosOpen;
@@ -143,7 +143,11 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
             const targetBasePath = item.path;
 
             const isAnySubActive = relevantProjects.some(p =>
-                (isRevision && location.pathname.includes(`/revision-tecnica/${p.uuid}`)) ||
+                (isRevision && (
+                    (p.id_expediente && location.pathname === `/documentacion/expediente/${p.id_expediente}` && location.search.includes('mode=revision')) ||
+                    location.pathname.includes(`/revision/${p.uuid}`) ||
+                    location.pathname.includes(`/revision-tecnica/${p.uuid}`)
+                )) ||
                 location.pathname.includes(`/workspace/`) && (
                     location.pathname.toLowerCase().includes(p.uuid.toLowerCase()) ||
                     (p.id_pea && location.pathname.includes(String(p.id_pea))) ||
@@ -220,15 +224,24 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                                             const tCode = (p.template_code || p.templateCode || 'PEA_OFICIAL').toLowerCase().replace(/_/g, '-');
                                             const basePath = item.path.includes('/mis-proyectos') ? '/documentacion/mis-proyectos/workspace' : '/documentacion/workspace';
                                             const projectPath = isRevision
-                                                ? `/documentacion/revision-tecnica/${p.uuid}`
-                                                : `${basePath}/${tCode}/${p.uuid}`;
+                                                ? (p.id_expediente
+                                                    ? `/documentacion/expediente/${p.id_expediente}?mode=revision`
+                                                    : `/documentacion/revision/${p.uuid}`)
+                                                : (!isRevision && p.id_expediente)
+                                                    ? `/documentacion/expediente/${p.id_expediente}`
+                                                    : `${basePath}/${tCode}/${p.uuid}`;
 
                                             const isSubActive = isRevision
-                                                ? location.pathname.includes(`/revision-tecnica/${p.uuid}`) || location.pathname.toLowerCase().includes(p.uuid.toLowerCase())
-                                                : location.pathname.includes(`/workspace/`) && (
-                                                    location.pathname.toLowerCase().includes(p.uuid.toLowerCase()) ||
-                                                    (p.id_pea && location.pathname.includes(String(p.id_pea))) ||
-                                                    (p.id_asignacion && location.pathname.includes(String(p.id_asignacion)))
+                                                ? (Boolean(p.id_expediente) && location.pathname === `/documentacion/expediente/${p.id_expediente}` && location.search.includes('mode=revision'))
+                                                    || location.pathname.includes(`/revision/${p.uuid}`)
+                                                    || location.pathname.includes(`/revision-tecnica/${p.uuid}`)
+                                                    || location.pathname.toLowerCase().includes(p.uuid.toLowerCase())
+                                                : (p.id_expediente && location.pathname === `/documentacion/expediente/${p.id_expediente}`) || (
+                                                    location.pathname.includes(`/workspace/`) && (
+                                                        location.pathname.toLowerCase().includes(p.uuid.toLowerCase()) ||
+                                                        (p.id_pea && location.pathname.includes(String(p.id_pea))) ||
+                                                        (p.id_asignacion && location.pathname.includes(String(p.id_asignacion)))
+                                                    )
                                                 );
 
                                             return (

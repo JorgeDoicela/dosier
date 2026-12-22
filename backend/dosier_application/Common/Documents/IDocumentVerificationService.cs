@@ -37,8 +37,10 @@ namespace Dosier.Application.Common.Documents
         public string NombreCompleto { get; set; } = string.Empty;
         public string? Email { get; set; }
         public string? Titulo { get; set; }
+        public string? RolPrincipal { get; set; }
         public int TotalAsignaturas { get; set; }
         public int TotalDocumentos { get; set; }
+        public int TotalFirmas { get; set; }
         public List<string> Carreras { get; set; } = new();
     }
 
@@ -58,7 +60,9 @@ namespace Dosier.Application.Common.Documents
     {
         public string TipoOrigen { get; set; } = "PEA";
         public string DocumentoUuid { get; set; } = string.Empty;
+        public string? EntityUuid { get; set; }
         public string Titulo { get; set; } = string.Empty;
+        public string? Asignatura { get; set; }
         public string CodigoPlantilla { get; set; } = string.Empty;
         public string Estado { get; set; } = string.Empty;
         public string? Carrera { get; set; }

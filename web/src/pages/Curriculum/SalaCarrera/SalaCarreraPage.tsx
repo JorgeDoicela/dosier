@@ -5,7 +5,7 @@ import DOSIERBuilderShell, { type BuilderSection } from '../../../components/DOS
 import { useCoWork, coworkUserFromAuth } from '../../../core/cowork';
 import { salaCarreraService, type SalaCarreraEstadoDto } from '../../../services/salaCarreraService';
 import { curriculumProjectService, type DocenteCarreraDto } from '../../../services/curriculumProjectService';
-import { docenteAsignaturasService, type PeriodoAcademicoDto } from '../../../services/docenteAsignaturasService';
+import { usePeriodosAcademicos } from '../../../hooks/usePeriodosAcademicos';
 import { GeistSelect } from '../../../components/Common/GeistSelect';
 import { PerfilEgresoPopover } from './components/PerfilEgresoPopover';
 import { MallaDocentesPopover } from './components/MallaDocentesPopover';
@@ -31,7 +31,7 @@ export const SalaCarreraPage: React.FC = () => {
     }, [isVicerrectorMode, navigate]);
 
     const [carrerasDisponibles, setCarrerasDisponibles] = useState<DocenteCarreraDto[]>([]);
-    const [periodosDisponibles, setPeriodosDisponibles] = useState<PeriodoAcademicoDto[]>([]);
+    const { periodos: periodosDisponibles, periodoActivo, loading: loadingPeriodos } = usePeriodosAcademicos();
     const [isResolvingContext, setIsResolvingContext] = useState(true);
 
     // Estado institucional de la carrera y materias
@@ -44,25 +44,15 @@ export const SalaCarreraPage: React.FC = () => {
         return !!(user?.administrador || user?.roles?.includes('dosier_admin'));
     }, [user]);
 
-    const resolverPeriodoDefecto = (periodos: PeriodoAcademicoDto[]): string => {
-        const pActivo = periodos.find((p) => {
-            const raw = p as unknown as Record<string, unknown>;
-            const activo = raw.es_activo ?? raw.esActivo;
-            return activo === true || activo === 1 || activo === '1' || p.id_periodo === 'OCT2026';
-        });
-        return pActivo?.id_periodo || periodos[0]?.id_periodo || 'OCT2026';
-    };
-
     const periodoQueryInicial = searchParams.get('periodo');
 
-    // 1. Cargar contexto institucional (carreras y períodos)
+    // 1. Cargar contexto institucional de carreras (períodos provienen del SSOT usePeriodosAcademicos)
     useEffect(() => {
         let isMounted = true;
         Promise.all([
             curriculumProjectService.getDocenteCarreras().catch(() => []),
             esAdmin ? curriculumProjectService.getCarrerasInstitucionales().catch(() => []) : Promise.resolve([]),
-            docenteAsignaturasService.getPeriodosAcademicos().catch(() => []),
-        ]).then(([misCarrerasList, todasCarrerasList, periodosList]) => {
+        ]).then(([misCarrerasList, todasCarrerasList]) => {
             if (!isMounted) return;
 
             const listaCarreras = (misCarrerasList.length > 0)
@@ -70,21 +60,22 @@ export const SalaCarreraPage: React.FC = () => {
                 : (todasCarrerasList.length > 0 ? todasCarrerasList : misCarrerasList);
 
             setCarrerasDisponibles(listaCarreras);
-            setPeriodosDisponibles(periodosList);
-
-            const periodoDefecto = resolverPeriodoDefecto(periodosList);
-            const periodoQuery = periodoQueryInicial || periodoDefecto;
-
-            if (!idCarreraParam && listaCarreras.length > 0) {
-                const primerCarreraId = listaCarreras[0].id_carrera ?? listaCarreras[0].idCarrera ?? 9;
-                navigate(`/salas-curriculares/${primerCarreraId}?periodo=${encodeURIComponent(periodoQuery)}`, { replace: true });
-            }
         }).finally(() => {
             if (isMounted) setIsResolvingContext(false);
         });
 
         return () => { isMounted = false; };
-    }, [idCarreraParam, esAdmin, navigate, periodoQueryInicial]);
+    }, [esAdmin]);
+
+    useEffect(() => {
+        if (isResolvingContext || loadingPeriodos) return;
+        if (!idCarreraParam && carrerasDisponibles.length > 0) {
+            const primerCarreraId = carrerasDisponibles[0].id_carrera ?? carrerasDisponibles[0].idCarrera ?? 9;
+            const periodoDefecto = periodoQueryInicial || periodoActivo?.id_periodo || periodosDisponibles[0]?.id_periodo || '';
+            const query = periodoDefecto ? `?periodo=${encodeURIComponent(periodoDefecto)}` : '';
+            navigate(`/salas-curriculares/${primerCarreraId}${query}`, { replace: true });
+        }
+    }, [isResolvingContext, loadingPeriodos, idCarreraParam, carrerasDisponibles, periodoQueryInicial, periodoActivo, periodosDisponibles, navigate]);
 
     const idCarrera = useMemo(() => {
         if (idCarreraParam) return Number(idCarreraParam);
@@ -97,8 +88,8 @@ export const SalaCarreraPage: React.FC = () => {
     const periodoActual = useMemo(() => {
         const queryP = searchParams.get('periodo');
         if (queryP) return queryP;
-        return resolverPeriodoDefecto(periodosDisponibles);
-    }, [searchParams, periodosDisponibles]);
+        return periodoActivo?.id_periodo || periodosDisponibles[0]?.id_periodo || '';
+    }, [searchParams, periodoActivo, periodosDisponibles]);
 
     const salaEntityUuid = useMemo(() => {
         return `sala_carrera_${idCarrera}_${periodoActual}`;
@@ -229,17 +220,6 @@ export const SalaCarreraPage: React.FC = () => {
             return { value: cId, label: cNom };
         });
     }, [carrerasDisponibles]);
-
-    const opcionesPeriodo = useMemo(() => {
-        return periodosDisponibles.map((p) => {
-            const detalle = p.detalle?.trim();
-            const nombre = detalle || p.nombre_periodo || p.nombrePeriodo || p.id_periodo;
-            return {
-                value: p.id_periodo,
-                label: nombre,
-            };
-        });
-    }, [periodosDisponibles]);
 
     if (isResolvingContext) {
         return (

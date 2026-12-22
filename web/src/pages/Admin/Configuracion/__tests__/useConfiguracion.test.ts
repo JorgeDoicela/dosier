@@ -8,7 +8,46 @@
  *  - Restricción de edición para parámetros de solo lectura
  *  - Filtrado de configuraciones por nombre o categoría
  */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import React from "react";
+import { renderHook, act, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { useConfiguracion } from "../useConfiguracion";
+
+const mockConfirm = vi.fn();
+const mockAddToast = vi.fn();
+const mockAuth = { isAdmin: true, isVicerrector: false };
+const mockGetPeriodos = vi.fn();
+const mockGetPeriodosVisibilidadConfig = vi.fn();
+const mockUpdatePeriodosVisibilidadConfig = vi.fn();
+const mockGetEventosNormativos = vi.fn();
+
+vi.mock("../../../../api/ConfirmContext", () => ({
+    useConfirm: () => mockConfirm,
+}));
+
+vi.mock("../../../../api/AuthContext", () => ({
+    useAuth: () => mockAuth,
+}));
+
+vi.mock("../../../../api/NotificationsContext", () => ({
+    useNotifications: () => ({ addToast: mockAddToast }),
+}));
+
+vi.mock("../../../../services/configuracionService", () => ({
+    configuracionService: {
+        getPeriodos: (...args: any[]) => mockGetPeriodos(...args),
+        getPeriodosVisibilidadConfig: (...args: any[]) => mockGetPeriodosVisibilidadConfig(...args),
+        updatePeriodosVisibilidadConfig: (...args: any[]) => mockUpdatePeriodosVisibilidadConfig(...args),
+        getEventosNormativos: (...args: any[]) => mockGetEventosNormativos(...args),
+        createPeriodo: vi.fn(),
+        updatePeriodo: vi.fn(),
+        deletePeriodo: vi.fn(),
+        createEventoNormativo: vi.fn(),
+        updateEventoNormativo: vi.fn(),
+        deleteEventoNormativo: vi.fn(),
+    },
+}));
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 

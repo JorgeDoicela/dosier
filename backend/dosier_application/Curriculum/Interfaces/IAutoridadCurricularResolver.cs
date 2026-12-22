@@ -15,6 +15,10 @@ namespace dosier_application.Curriculum.Interfaces
             string? idPeriodo = null,
             CancellationToken cancellationToken = default);
 
+        Task<DocAutoridadCurricular?> GetRectorAsync(
+            string? idPeriodo = null,
+            CancellationToken cancellationToken = default);
+
         Task<DocAutoridadCurricular?> GetVicerrectorAsync(
             string? idPeriodo = null,
             CancellationToken cancellationToken = default);

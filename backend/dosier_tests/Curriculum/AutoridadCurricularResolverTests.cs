@@ -189,7 +189,10 @@ namespace dosier_tests.Curriculum
             );
             await ctx.SaveChangesAsync();
 
-            var resolver = new AutoridadCurricularResolver(ctx, CrearMockPeriodoActivo("OCT2026").Object);
+            var periodoResolver = new dosier_infrastructure.Academico.PeriodoInstitucionalResolver(
+                ctx,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<dosier_infrastructure.Academico.PeriodoInstitucionalResolver>.Instance);
+            var resolver = new AutoridadCurricularResolver(ctx, periodoResolver);
 
             // ABR2025 es anterior a OCT2026 y ENE2027: no debe heredar autoridades de períodos futuros
             var viceHistorico = await resolver.GetVicerrectorAsync("ABR2025");
@@ -198,6 +201,103 @@ namespace dosier_tests.Curriculum
             // ENE2027 (futuro) sí devuelve su propio Vicerrector
             var viceFuturo = await resolver.GetVicerrectorAsync("ENE2027");
             Assert.Equal("1800000099", viceFuturo?.IdSigafi);
+        }
+
+        [Fact]
+        [Trait("Category", "Unit")]
+        [Trait("Feature", "AutoridadesPorPeriodo")]
+        public async Task GetRectorAsync_Y_PermisosCoordAcademicoEnDesignacion()
+        {
+            await using var ctx = CrearContexto(nameof(GetRectorAsync_Y_PermisosCoordAcademicoEnDesignacion));
+
+            ctx.Periodos.Add(new Periodo
+            {
+                IdPeriodo = "OCT2026",
+                Detalle = "OCTUBRE 2026 - MARZO 2027",
+                EsInstituto = 1,
+                EsConduccion = 0,
+                Periodoactivoinstituto = 1,
+                FechaInicial = new DateOnly(2026, 10, 1)
+            });
+
+            var roleCoordAcad = new dosier_domain.Identity.Entities.Role
+            {
+                IdRol = 50,
+                CodigoRol = "dosier_coord_acad",
+                Nombre = "Coordinador Académico",
+                EsActivo = true
+            };
+            ctx.Roles.Add(roleCoordAcad);
+
+            var userCoordAcad = new dosier_domain.Identity.Entities.User
+            {
+                IdUsuario = 500,
+                Nombre = "Coord Acad Actual",
+                IdSigafi = "1700000500",
+                Activo = true,
+                Administrador = false
+            };
+            ctx.Users.Add(userCoordAcad);
+            ctx.UserRoles.Add(new dosier_domain.Identity.Entities.UserRole
+            {
+                IdUsuario = 500,
+                IdRol = 50,
+                Role = roleCoordAcad,
+                EsActivo = true
+            });
+
+            ctx.DocAutoridadesCurriculares.Add(new DocAutoridadCurricular
+            {
+                Uuid = Guid.NewGuid().ToString(),
+                IdSigafi = "1800000001",
+                NombreCompleto = "RECTOR ISTPET",
+                CargoCurricular = "RECTOR",
+                IdPeriodo = "OCT2026",
+                EsActivo = true,
+                FechaDesignacion = new DateOnly(2026, 10, 1)
+            });
+            await ctx.SaveChangesAsync();
+
+            var periodoResolver = new dosier_infrastructure.Academico.PeriodoInstitucionalResolver(
+                ctx,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<dosier_infrastructure.Academico.PeriodoInstitucionalResolver>.Instance);
+            var resolver = new AutoridadCurricularResolver(ctx, periodoResolver);
+
+            var rector = await resolver.GetRectorAsync("OCT2026");
+            Assert.NotNull(rector);
+            Assert.Equal("RECTOR ISTPET", rector!.NombreCompleto);
+
+            var gestion = new GestionCarreraService(ctx, periodoResolver: periodoResolver, autoridadResolver: resolver);
+
+            // Coord. Académico NO puede designar VICERRECTOR ni RECTOR
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                gestion.DesignarAutoridadPeriodoAsync(new dosier_application.Curriculum.Dtos.DesignarAutoridadPeriodoRequest
+                {
+                    IdPeriodo = "OCT2026",
+                    CargoCurricular = "VICERRECTOR",
+                    IdSigafi = "1700000501",
+                    NombreCompleto = "INTENTO VICERRECTOR"
+                }, idUsuario: 500));
+
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                gestion.DesignarAutoridadPeriodoAsync(new dosier_application.Curriculum.Dtos.DesignarAutoridadPeriodoRequest
+                {
+                    IdPeriodo = "OCT2026",
+                    CargoCurricular = "RECTOR",
+                    IdSigafi = "1700000502",
+                    NombreCompleto = "INTENTO RECTOR"
+                }, idUsuario: 500));
+
+            // Coord. Académico SÍ puede designar COORD_ACADEMICO
+            var okAcad = await gestion.DesignarAutoridadPeriodoAsync(new dosier_application.Curriculum.Dtos.DesignarAutoridadPeriodoRequest
+            {
+                IdPeriodo = "OCT2026",
+                CargoCurricular = "COORD_ACADEMICO",
+                IdSigafi = "1700000503",
+                NombreCompleto = "NUEVO COORD ACADEMICO"
+            }, idUsuario: 500);
+            Assert.Equal("COORD_ACADEMICO", okAcad.CargoCurricular);
+            Assert.Equal("1700000503", okAcad.IdSigafi);
         }
     }
 }

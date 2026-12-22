@@ -10,6 +10,12 @@ interface PeriodosTabProps {
 
 export const PeriodosTab: React.FC<PeriodosTabProps> = ({ hook, setDetailItem }) => {
     const {
+        canManagePeriodos,
+        periodosConfig,
+        setPeriodosConfig,
+        savingPeriodosConfig,
+        handleSavePeriodosConfig,
+        handleTogglePeriodoVisibilidad,
         filteredPeriodos,
         isPeriodoModalOpen,
         setIsPeriodoModalOpen,
@@ -23,7 +29,53 @@ export const PeriodosTab: React.FC<PeriodosTabProps> = ({ hook, setDetailItem })
 
     return (
         <div className="w-full">
-            <table className="w-full text-left border-collapse min-w-[700px]">
+            {canManagePeriodos && (
+                <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+                    <div className="flex flex-wrap items-end gap-5">
+                        <div className="space-y-1">
+                            <label
+                                htmlFor="max-periodos-visibles"
+                                className="block text-[11px] font-mono uppercase tracking-wider text-slate-500 dark:text-zinc-400"
+                            >
+                                Límite visible en selectores (0 = sin límite)
+                            </label>
+                            <input
+                                id="max-periodos-visibles"
+                                type="number"
+                                min={0}
+                                max={50}
+                                value={periodosConfig.maxPeriodosVisibles}
+                                onChange={(e) => {
+                                    const val = Math.max(0, Math.min(50, Number(e.target.value) || 0));
+                                    setPeriodosConfig({ ...periodosConfig, maxPeriodosVisibles: val });
+                                }}
+                                className="w-28 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-lg px-3 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-[#0070f3]"
+                            />
+                        </div>
+
+                        <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-zinc-300 pb-1.5 cursor-pointer select-none">
+                            <input
+                                type="checkbox"
+                                checked={periodosConfig.mostrarFuturos}
+                                onChange={(e) => setPeriodosConfig({ ...periodosConfig, mostrarFuturos: e.target.checked })}
+                                className="rounded border-slate-300 dark:border-zinc-700 text-[#0070f3] focus:ring-[#0070f3]"
+                            />
+                            <span>Mostrar períodos futuros en selectores</span>
+                        </label>
+                    </div>
+
+                    <button
+                        type="button"
+                        disabled={savingPeriodosConfig}
+                        onClick={() => handleSavePeriodosConfig()}
+                        className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-[#005bb5] transition-colors disabled:opacity-40 cursor-pointer self-start lg:self-auto"
+                    >
+                        {savingPeriodosConfig ? 'Guardando...' : 'Guardar visibilidad'}
+                    </button>
+                </div>
+            )}
+
+            <table className="w-full text-left border-collapse min-w-[780px]">
                 <thead>
                     <tr className="bg-surface/50 border-b border-border-thin text-[10px] font-mono text-text-dim uppercase">
                         <th className="p-4 font-semibold tracking-widest">ID Período</th>
@@ -31,6 +83,7 @@ export const PeriodosTab: React.FC<PeriodosTabProps> = ({ hook, setDetailItem })
                         <th className="p-4 font-semibold tracking-widest">Fecha Inicial</th>
                         <th className="p-4 font-semibold tracking-widest">Fecha Final</th>
                         <th className="p-4 font-semibold tracking-widest">Estado</th>
+                        <th className="p-4 font-semibold tracking-widest">Selectores</th>
                         <th className="p-4 font-semibold tracking-widest text-right">Acciones</th>
                     </tr>
                 </thead>
@@ -62,29 +115,56 @@ export const PeriodosTab: React.FC<PeriodosTabProps> = ({ hook, setDetailItem })
                                     </span>
                                 )}
                             </td>
+                            <td className="p-4">
+                                {p.habilitadoEnSelectores !== false ? (
+                                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                        Visible
+                                    </span>
+                                ) : (
+                                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                        Oculto
+                                    </span>
+                                )}
+                            </td>
                             <td className="p-4 text-right" onClick={(e) => e.stopPropagation()}>
-                                <div className="flex justify-end gap-2">
-                                    <button 
-                                        onClick={() => handleOpenPeriodoModal(p)}
-                                        className="p-2 hover:bg-surface border border-transparent hover:border-border-thin rounded-md text-text-dim hover:text-text-main transition-all"
-                                        title="Editar Período"
-                                    >
-                                        <Edit2 size={14} />
-                                    </button>
-                                    <button 
-                                        onClick={() => handleTogglePeriodo(p)}
-                                        className="p-2 hover:bg-surface border border-transparent hover:border-border-thin rounded-md text-text-dim hover:text-error transition-all"
-                                        title="Activar/Desactivar"
-                                    >
-                                        <Trash2 size={14} />
-                                    </button>
-                                </div>
+                                {canManagePeriodos ? (
+                                    <div className="flex justify-end items-center gap-2">
+                                        {!p.activo && (
+                                            <button
+                                                type="button"
+                                                disabled={savingPeriodosConfig}
+                                                onClick={() => handleTogglePeriodoVisibilidad(p)}
+                                                className="px-2.5 py-1 text-xs font-medium rounded-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer disabled:opacity-40"
+                                            >
+                                                {p.habilitadoEnSelectores !== false ? 'Ocultar' : 'Habilitar'}
+                                            </button>
+                                        )}
+                                        <button
+                                            onClick={() => handleOpenPeriodoModal(p)}
+                                            className="p-2 hover:bg-surface border border-transparent hover:border-border-thin rounded-md text-text-dim hover:text-text-main transition-all"
+                                            title="Editar Período"
+                                        >
+                                            <Edit2 size={14} />
+                                        </button>
+                                        <button
+                                            onClick={() => handleTogglePeriodo(p)}
+                                            className="p-2 hover:bg-surface border border-transparent hover:border-border-thin rounded-md text-text-dim hover:text-error transition-all"
+                                            title="Activar/Desactivar"
+                                        >
+                                            <Trash2 size={14} />
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <span className="text-xs text-slate-400 dark:text-zinc-500">Solo lectura</span>
+                                )}
                             </td>
                         </tr>
                     ))}
                     {filteredPeriodos.length === 0 && (
                         <tr>
-                            <td colSpan={6} className="py-20 text-center text-text-dim text-xs font-mono uppercase">
+                            <td colSpan={7} className="py-20 text-center text-text-dim text-xs font-mono uppercase">
                                 No se encontraron períodos académicos registrados
                             </td>
                         </tr>

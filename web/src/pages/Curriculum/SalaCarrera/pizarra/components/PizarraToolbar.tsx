@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect, useRef } from 'react';
+import React from 'react';
 import {
     StickyNote,
     CheckCircle2,
@@ -10,8 +10,8 @@ import {
 } from 'lucide-react';
 import type { PizarraColor } from '../types';
 import { PIZARRA_COLORS } from '../types';
-import { GeistSelect } from '../../../../../components/Common/GeistSelect';
-import type { PeriodoAcademicoDto } from '../../../../../services/docenteAsignaturasService';
+import { PeriodoSelect } from '../../../../../components/Common/PeriodoSelect';
+import type { PeriodoAcademicoDto } from '../../../../../services/periodosService';
 
 export interface PizarraCollabUser {
     id: string | number;
@@ -56,18 +56,6 @@ export const PizarraToolbar: React.FC<PizarraToolbarProps> = ({
     onCambiarPeriodo,
 }) => {
     const isSaving = saveStatus === 'saving';
-
-    const opcionesPeriodo = useMemo(() => {
-        if (!periodosDisponibles || periodosDisponibles.length === 0) return [];
-        return periodosDisponibles.map((p) => {
-            const detalle = p.detalle?.trim();
-            const nombre = detalle || p.nombre_periodo || (p as any).nombrePeriodo || p.id_periodo;
-            return {
-                value: p.id_periodo,
-                label: nombre,
-            };
-        });
-    }, [periodosDisponibles]);
 
     return (
         <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-border-thin bg-surface shadow-xs select-none">
@@ -197,14 +185,15 @@ export const PizarraToolbar: React.FC<PizarraToolbarProps> = ({
             </div>
 
             {/* Selector de Período al lado del control de zoom */}
-            {opcionesPeriodo.length > 0 && onCambiarPeriodo && (
+            {periodosDisponibles.length > 0 && onCambiarPeriodo && (
                 <>
                     <div className="h-4 w-px bg-border-thin" />
                     <div className="w-52">
-                        <GeistSelect
-                            value={periodoActual}
-                            options={opcionesPeriodo}
-                            onChange={(val) => onCambiarPeriodo(String(val))}
+                        <PeriodoSelect
+                            value={periodoActual ?? ''}
+                            periodos={periodosDisponibles}
+                            showActiveBadge={false}
+                            onChange={(nuevoP) => onCambiarPeriodo(nuevoP)}
                             size="sm"
                             className="w-full text-[11px]"
                         />

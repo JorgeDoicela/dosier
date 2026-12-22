@@ -51,11 +51,26 @@ public class DocenteAsignaturaDto
     // Prerrequisitos de la asignatura
     public List<string> Prerrequisitos { get; set; } = new();
 
-    // Estado del PEA oficial de la asignatura
+    // Estado del PEA oficial y expediente curricular de la asignatura
     public string EstadoPea { get; set; } = "NoIniciado";
     public int? IdPea { get; set; }
     public string? UuidPea { get; set; }
     public int? VersionPea { get; set; }
+    public int? IdExpediente { get; set; }
+
+    // Métricas y estado agregado del portafolio documental completo de la asignatura
+    public string EstadoPortafolio { get; set; } = "SinIniciar";
+    public int DocumentosRequeridos { get; set; }
+    public int DocumentosCreados { get; set; }
+    public int DocumentosAprobados { get; set; }
+    public int DocumentosObservados { get; set; }
+    public int DocumentosEnRevision { get; set; }
+
+    // Consulta histórica y modo solo lectura para períodos concluidos
+    public bool EsPeriodoHistorico { get; set; }
+    public bool EsReferenciaHistorica { get; set; }
+    public string? NombreDocenteTitular { get; set; }
+
     public List<string> AdvertenciasContexto { get; set; } = new();
 }
 
