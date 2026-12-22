@@ -676,7 +676,7 @@ CREATE TABLE IF NOT EXISTS doc_perfiles_egreso (
     descripcionGeneral      TEXT            NOT NULL,
     activo                  TINYINT(1)      NOT NULL DEFAULT 1,
     fechaRegistro           TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    
+
     INDEX idx_perfil_carrera_malla (idCarrera, idMalla),
     FOREIGN KEY (idCarrera) REFERENCES carreras(idCarrera) ON DELETE RESTRICT,
     FOREIGN KEY (idMalla) REFERENCES mallas(idMalla) ON DELETE RESTRICT
@@ -694,7 +694,7 @@ CREATE TABLE IF NOT EXISTS doc_perfil_egreso_resultados (
     codigo                  VARCHAR(50)     NOT NULL COMMENT 'Ej: RDA-SOF-01',
     descripcion             TEXT            NOT NULL,
     orden                   INT             NOT NULL DEFAULT 1,
-    
+
     INDEX idx_res_perfil (idPerfilEgreso),
     FOREIGN KEY (idPerfilEgreso) REFERENCES doc_perfiles_egreso(idPerfilEgreso) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Resultados de aprendizaje del perfil de egreso (RDA oficiales de carrera)';
@@ -730,7 +730,7 @@ CREATE TABLE IF NOT EXISTS doc_expedientes_curriculares (
     fechaApertura           TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
     fechaCierre             DATETIME        NULL,
     activo                  TINYINT(1)      NOT NULL DEFAULT 1,
-    
+
     INDEX idx_exp_periodo_asig (idPeriodo, idAsignatura),
     INDEX idx_exp_asignacion (idAsignacion),
     FOREIGN KEY (idCarrera) REFERENCES carreras(idCarrera) ON DELETE RESTRICT,
@@ -758,7 +758,7 @@ CREATE TABLE IF NOT EXISTS doc_autoridades_curriculares (
     esActivo            TINYINT(1) NOT NULL DEFAULT 1,
     fechaDesignacion    DATE NOT NULL,
     fechaRegistro       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    
+
     INDEX idx_aut_sigafi (idSigafi, esActivo),
     INDEX idx_aut_cargo (cargoCurricular, esActivo),
     INDEX idx_aut_carrera (idCarrera),
@@ -809,24 +809,24 @@ CREATE TABLE IF NOT EXISTS doc_pea (
     semestreNivel           VARCHAR(20)     NULL,
     totalHorasAsignatura    DECIMAL(6,2)    NOT NULL DEFAULT 0.00,
     creditos                DECIMAL(4,2)    NOT NULL DEFAULT 0.00,
-    
+
     -- Componentes pedagógicos globales (Sección a)
     horasContactoDocente    DECIMAL(6,2)    NOT NULL DEFAULT 0.00 COMMENT 'CD - Contacto Docente',
     horasPracticoExperimental DECIMAL(6,2)  NOT NULL DEFAULT 0.00 COMMENT 'APE - Práctico Experimental',
     horasAutonomo           DECIMAL(6,2)    NOT NULL DEFAULT 0.00 COMMENT 'AA - Aprendizaje Autónomo',
-    
+
     -- Secciones descriptivas pedagógicas
     objetivoAsignatura      TEXT            NULL COMMENT 'Sección b) Objetivo de la asignatura',
     metodologiaEnsenanza    TEXT            NULL COMMENT 'Sección g) Estrategias metodológicas',
     recursosDidacticos      TEXT            NULL COMMENT 'Sección g) Recursos didácticos e informatización',
     evaluacionAprendizaje   TEXT            NULL COMMENT 'Sección i) Evaluación del aprendizaje y ponderaciones',
-    
+
     estado                  ENUM('Borrador', 'EnRevision', 'RevisadoCoord', 'RevisadoAcad', 'Observado', 'Corregido', 'Aprobado', 'Publicado', 'Rechazado') NOT NULL DEFAULT 'Borrador',
     version                 INT             NOT NULL DEFAULT 1,
     activo                  TINYINT(1)      NOT NULL DEFAULT 1,
     fechaCreacion           TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
     fechaModificacion       TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    
+
     -- Firmas institucionales de responsabilidad (Sección k — Ley 67 Ecuador)
     firmaElaboradoDocente   VARCHAR(255)    NULL COMMENT 'Código oficial DFRM de firma digital (Ley 67) del Docente Elaborador',
     fechaElaborado          DATETIME        NULL,
@@ -836,7 +836,7 @@ CREATE TABLE IF NOT EXISTS doc_pea (
     fechaRevisadoAcad       DATETIME        NULL,
     firmaAprobadoVicerrector VARCHAR(255)   NULL COMMENT 'Código oficial DFRM de firma digital (Ley 67) del Vicerrector Académico',
     fechaAprobado           DATETIME        NULL,
-    
+
     INDEX idx_pea_carrera_asig (idCarrera, idAsignatura, idPeriodo),
     INDEX idx_pea_asignacion_version (idAsignacion, version),
     INDEX idx_pea_colaborador (idDocenteColaborador, estadoColaboracion),
@@ -868,7 +868,7 @@ CREATE TABLE IF NOT EXISTS doc_pea_observaciones (
     respuestaDocente        TEXT            NULL,
     fechaObservacion        TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
     fechaResolucion         DATETIME        NULL,
-    
+
     INDEX idx_obs_pea (idPea),
     FOREIGN KEY (idPea) REFERENCES doc_pea(idPea) ON DELETE CASCADE,
     FOREIGN KEY (idUsuarioObservador) REFERENCES usuarios(idUsuario) ON DELETE SET NULL
@@ -889,7 +889,7 @@ CREATE TABLE IF NOT EXISTS doc_pea_trazabilidad (
     motivo                  TEXT            NULL,
     hashIntegridadSha256    VARCHAR(64)     NULL COMMENT 'Hash SHA-256 de la versión en el momento de la transición',
     fechaTransicion         TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    
+
     INDEX idx_traza_pea (idPea),
     FOREIGN KEY (idPea) REFERENCES doc_pea(idPea) ON DELETE CASCADE,
     FOREIGN KEY (idUsuario) REFERENCES usuarios(idUsuario) ON DELETE SET NULL
