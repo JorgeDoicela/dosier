@@ -2,6 +2,11 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versionado semántico.
 
+## [0.3.1] - 2026-12-22
+
+### Corregido
+- Resolución automática de `/apiDosier/api` en `axios_config.ts` cuando el portal se despliega bajo `/appDosier` en IIS (#8).
+
 ## [0.3.0] - 2026-12-22
 
 ### Agregado
