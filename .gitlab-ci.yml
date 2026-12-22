@@ -40,7 +40,7 @@ variables:
 
   # --- Backend .NET ---
   DOTNET_IMAGE: "mcr.microsoft.com/dotnet/sdk:8.0"
-  SOLUCION: "backend/Dosier.sln"
+  SOLUCION: "backend/dosier.sln"
   ARRANQUE: "backend/dosier_api"
   API_DLL: "dosier_api.dll"
   BACKEND_FILTRO_PRUEBAS: ""                   # p. ej. "Categoria!=Integracion"; vacío = todas
