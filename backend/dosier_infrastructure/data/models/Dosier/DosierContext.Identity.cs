@@ -216,29 +216,6 @@ public partial class DosierContext
                 .HasForeignKey(d => d.IdUsuarioAfectado).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_audit_afectado");
         });
 
-        modelBuilder.Entity<DocPasswordRecoveryToken>(entity =>
-        {
-            entity.HasKey(e => e.IdToken).HasName("PRIMARY");
-            entity.ToTable("doc_password_recovery_tokens");
-            entity.Property(e => e.IdToken).HasColumnName("id_token");
-            entity.Property(e => e.IdUsuario).HasColumnName("id_usuario");
-            entity.Property(e => e.TokenHash).HasColumnName("token_hash").HasMaxLength(64).IsRequired();
-            entity.Property(e => e.FechaCreacion).HasColumnName("fecha_creacion").HasDefaultValueSql("CURRENT_TIMESTAMP");
-            entity.Property(e => e.FechaExpiracion).HasColumnName("fecha_expiracion");
-            entity.Property(e => e.Utilizado).HasColumnName("utilizado").HasColumnType("tinyint(1)");
-            entity.Property(e => e.FechaUtilizado).HasColumnName("fecha_utilizado");
-            entity.Property(e => e.IpCreacion).HasColumnName("ip_creacion").HasMaxLength(45);
-            entity.Property(e => e.IpUtilizado).HasColumnName("ip_utilizado").HasMaxLength(45);
-            entity.Property(e => e.Proposito).HasColumnName("proposito").HasMaxLength(30).HasDefaultValue("PASSWORD_RECOVERY");
-
-            entity.HasIndex(e => e.TokenHash).IsUnique();
-
-            entity.HasOne(d => d.Usuario).WithMany()
-                .HasForeignKey(d => d.IdUsuario)
-                .OnDelete(DeleteBehavior.Cascade)
-                .HasConstraintName("fk_pwd_recovery_usuario");
-        });
-
         modelBuilder.Entity<DocConfigGeneral>(entity =>
         {
             entity.HasKey(e => new { e.IdSistema, e.Clave }).HasName("PRIMARY");

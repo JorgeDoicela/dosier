@@ -32,9 +32,6 @@ public partial class DosierContext
         modelBuilder.ApplyConfiguration(new DocFeedbackReporteConfiguration());
 
         // Gobernanza Curricular y Antecedentes Institucionales
-        modelBuilder.ApplyConfiguration(new DocNormativaConfiguration());
-        modelBuilder.ApplyConfiguration(new DocNormativaArticuloConfiguration());
-        modelBuilder.ApplyConfiguration(new DocModeloEducativoConfiguration());
         modelBuilder.ApplyConfiguration(new DocPerfilEgresoConfiguration());
         modelBuilder.ApplyConfiguration(new DocPerfilEgresoResultadoConfiguration());
         modelBuilder.ApplyConfiguration(new DocExpedienteCurricularConfiguration());

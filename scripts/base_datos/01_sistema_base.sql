@@ -53,7 +53,6 @@ DROP TABLE IF EXISTS
     doc_email_templates,
     doc_email_grupos,
     doc_email_historial,
-    doc_password_recovery_tokens,
 
     -- DOSIER Document Engine (Plantillas, Instancias Multi-Documento y Auditoría)
     doc_document_audit,
@@ -180,21 +179,6 @@ SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
 CREATE TRIGGER trg_doc_lopdp_auditoria_uuid BEFORE INSERT ON doc_lopdp_auditoria_datos FOR EACH ROW
 SET NEW.uuid = IFNULL(NULLIF(NEW.uuid, ''), UUID());
 
-CREATE TABLE doc_password_recovery_tokens (
-    id_token              INT          AUTO_INCREMENT PRIMARY KEY,
-    id_usuario            INT(11)      NOT NULL,
-    token_hash            VARCHAR(64)  NOT NULL,
-    fecha_creacion        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    fecha_expiracion      DATETIME     NOT NULL,
-    utilizado             TINYINT(1)   NOT NULL DEFAULT 0,
-    fecha_utilizado       DATETIME     NULL,
-    ip_creacion           VARCHAR(45)  NULL,
-    ip_utilizado          VARCHAR(45)  NULL,
-    proposito             VARCHAR(30)  NOT NULL DEFAULT 'PASSWORD_RECOVERY' COMMENT 'PASSWORD_RECOVERY | PASSWORD_SECURITY_ALERT',
-    UNIQUE KEY uk_recovery_token_hash (token_hash),
-    FOREIGN KEY (id_usuario) REFERENCES usuarios(idUsuario) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='[SISTEMA] Token pool: tokens de recuperación y seguridad de contraseña';
-
 
 -- CONFIGURACIÓN GENERAL (Llave-Valor multi-sistema)
 CREATE TABLE doc_config_general (
@@ -249,6 +233,7 @@ CREATE TABLE doc_document_templates (
     theme_config_json       LONGTEXT      NULL COMMENT 'JSON que define los Design Tokens de tematización (colores, márgenes, tipografías)',
     version                 INT           NOT NULL DEFAULT 1,
     regulatory_code         VARCHAR(100)  NULL COMMENT 'Código normativo oficial CACES/ISTPET',
+    code_prefix             VARCHAR(20)   NULL COMMENT 'Prefijo de codificación institucional (ej. PROY, F-ISTPET)',
     category                INT           NOT NULL COMMENT 'Enum DocumentCategory',
     requires_lopdp          TINYINT(1)    NOT NULL DEFAULT 1,
     supports_blind_mode     TINYINT(1)    NOT NULL DEFAULT 0,

@@ -74,8 +74,6 @@ export const CalendarioPage: React.FC = () => {
         docentesCatalogo,
         selectedCarreraId,
         setSelectedCarreraId,
-        selectedPlantillaCode,
-        setSelectedPlantillaCode,
         canPublishInstituto,
         canCreateCoordinacion,
         canAssignDocentes,
@@ -166,9 +164,6 @@ export const CalendarioPage: React.FC = () => {
                         carrerasUsuario={carrerasUsuario}
                         selectedCarreraId={selectedCarreraId}
                         setSelectedCarreraId={setSelectedCarreraId}
-                        plantillasCatalogo={plantillasCatalogo}
-                        selectedPlantillaCode={selectedPlantillaCode}
-                        setSelectedPlantillaCode={setSelectedPlantillaCode}
                         canPublishInstituto={canPublishInstituto}
                         canCreateCoordinacion={canCreateCoordinacion}
                         canAssignDocentes={canAssignDocentes}

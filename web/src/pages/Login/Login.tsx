@@ -272,15 +272,6 @@ const Login = ({ currentTheme = 'dark', toggleTheme }: LoginProps) => {
                                 placeholder="Contraseña de SIGAFI"
                                 autoComplete="current-password"
                             />
-                            <div className="flex justify-end px-1">
-                                <Link
-                                    to="/auth/recuperar-contrasenia"
-                                    className="text-[9px] sm:text-[10px] text-text-dim hover:text-text-main transition-colors font-medium no-underline"
-                                    tabIndex={-1}
-                                >
-                                    ¿Olvidaste tu contraseña?
-                                </Link>
-                            </div>
                             {errors.password && <p className="text-[10px] text-error font-mono mt-1 ml-1">{(errors.password as any).message}</p>}
                         </div>
 

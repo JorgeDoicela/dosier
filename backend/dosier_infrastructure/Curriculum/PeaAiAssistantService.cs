@@ -463,13 +463,6 @@ namespace dosier_infrastructure.Curriculum
                 .Select(r => $"{r.Codigo}: {r.Descripcion}")
                 .ToListAsync(ct);
 
-            var modeloEducativo = await _context.DocModelosEducativos
-                .AsNoTracking()
-                .Where(m => m.Activo)
-                .OrderByDescending(m => m.FechaVigenciaDesde)
-                .Select(m => m.Descripcion)
-                .FirstOrDefaultAsync(ct);
-
             var peaContenido = pea.ObtenerContenidoEstructurado();
 
             string rdaCarreraDb = string.Join("\n\n", peaContenido.ResultadosAprendizaje
@@ -498,7 +491,6 @@ namespace dosier_infrastructure.Curriculum
                 TotalHoras = totalHoras,
                 SigafiPrerequisites = sigafiPrerrequisitos,
                 RdasPerfilEgreso = rdasPerfil,
-                ModeloEducativoResumen = modeloEducativo,
                 ExistingObjetivo = pea.ObjetivoAsignatura,
                 ExistingRdaCarrera = rdaCarreraDb,
                 ExistingResultadosAprendizaje = rdaAsigDb,

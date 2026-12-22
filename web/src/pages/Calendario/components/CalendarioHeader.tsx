@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import type { View } from 'react-big-calendar';
 import { Calendar as CalendarIcon, Layers, Plus, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
 import type { CalendarViewMode } from '../types/calendarioTypes';
-import type { CalendarioCarrera, CalendarioPlantilla } from '../../../services/calendarioService';
+import type { CalendarioCarrera } from '../../../services/calendarioService';
 import type { EventoAlcance } from '../hooks/useCalendarioEvents';
 import { EventoAlcanceMenu } from './EventoAlcanceMenu';
 
@@ -17,9 +17,6 @@ interface CalendarioHeaderProps {
     carrerasUsuario?: CalendarioCarrera[];
     selectedCarreraId?: number | null;
     setSelectedCarreraId?: (id: number | null) => void;
-    plantillasCatalogo?: CalendarioPlantilla[];
-    selectedPlantillaCode?: string;
-    setSelectedPlantillaCode?: (code: string) => void;
     canPublishInstituto?: boolean;
     canCreateCoordinacion?: boolean;
     canAssignDocentes?: boolean;
@@ -36,9 +33,6 @@ export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
     carrerasUsuario = [],
     selectedCarreraId = null,
     setSelectedCarreraId,
-    plantillasCatalogo = [],
-    selectedPlantillaCode = '',
-    setSelectedPlantillaCode,
     canPublishInstituto = false,
     canCreateCoordinacion = false,
     canAssignDocentes = false,
@@ -95,23 +89,6 @@ export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
                 </nav>
 
                 <div className="flex flex-wrap items-center gap-2.5 pb-2 shrink-0">
-                    {setSelectedPlantillaCode && (
-                        <select
-                            value={selectedPlantillaCode}
-                            onChange={(e) => setSelectedPlantillaCode(e.target.value)}
-                            aria-label="Filtrar por documento"
-                            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 focus:outline-none focus:border-[#0070f3] cursor-pointer min-w-[180px] max-w-[260px]"
-                        >
-                            <option value="">Todos los documentos</option>
-                            <option value="GENERAL">Solo actividades generales</option>
-                            {plantillasCatalogo.map((p) => (
-                                <option key={p.codigo} value={p.codigo}>
-                                    {p.nombre}
-                                </option>
-                            ))}
-                        </select>
-                    )}
-
                     {carrerasUsuario.length > 1 && setSelectedCarreraId && (
                         <select
                             value={selectedCarreraId ?? ''}

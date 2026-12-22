@@ -18,20 +18,17 @@ namespace dosier_infrastructure.Curriculum
     {
         private readonly DosierContext _context;
         private readonly IAcademicContextResolver _academicContextResolver;
-        private readonly INormativaService _normativaService;
         private readonly IPerfilEgresoService _perfilEgresoService;
         private readonly IDocumentEngine _documentEngine;
 
         public ExpedienteCurricularService(
             DosierContext context,
             IAcademicContextResolver academicContextResolver,
-            INormativaService normativaService,
             IPerfilEgresoService perfilEgresoService,
             IDocumentEngine documentEngine)
         {
             _context = context;
             _academicContextResolver = academicContextResolver;
-            _normativaService = normativaService;
             _perfilEgresoService = perfilEgresoService;
             _documentEngine = documentEngine;
         }
@@ -40,7 +37,6 @@ namespace dosier_infrastructure.Curriculum
         {
             var exp = await _context.DocExpedientesCurriculares
                 .AsNoTracking()
-                .Include(e => e.ModeloEducativo)
                 .Include(e => e.Peas.Where(p => p.Activo))
                 .FirstOrDefaultAsync(e => e.IdExpediente == idExpediente);
 
@@ -53,7 +49,6 @@ namespace dosier_infrastructure.Curriculum
         {
             var exp = await _context.DocExpedientesCurriculares
                 .AsNoTracking()
-                .Include(e => e.ModeloEducativo)
                 .Include(e => e.PerfilEgreso)
                 .Include(e => e.Peas.Where(p => p.Activo))
                 .FirstOrDefaultAsync(e => e.IdExpediente == idExpediente);
@@ -83,8 +78,6 @@ namespace dosier_infrastructure.Curriculum
                 IdDocenteResponsable = baseDto.IdDocenteResponsable,
                 NombreDocenteResponsable = baseDto.NombreDocenteResponsable,
                 IdPerfilEgreso = baseDto.IdPerfilEgreso,
-                IdModeloEducativo = baseDto.IdModeloEducativo,
-                NombreModeloEducativo = baseDto.NombreModeloEducativo,
                 EstadoGeneral = baseDto.EstadoGeneral,
                 FechaApertura = baseDto.FechaApertura,
                 FechaCierre = baseDto.FechaCierre,
@@ -99,12 +92,6 @@ namespace dosier_infrastructure.Curriculum
                 detalle.PerfilEgreso = await _perfilEgresoService.GetPerfilByCarreraMallaAsync(exp.IdCarrera, exp.IdMalla.Value);
             }
 
-            // Modelo Educativo
-            detalle.ModeloEducativo = await _normativaService.GetModeloEducativoVigenteAsync();
-
-            // Checklist Normativo
-            detalle.ChecklistNormativo = await _normativaService.GetChecklistCurricularAsync("CES");
-
             return detalle;
         }
 
@@ -112,7 +99,6 @@ namespace dosier_infrastructure.Curriculum
         {
             var exp = await _context.DocExpedientesCurriculares
                 .AsNoTracking()
-                .Include(e => e.ModeloEducativo)
                 .Include(e => e.Peas.Where(p => p.Activo))
                 .FirstOrDefaultAsync(e => e.IdAsignacion == idAsignacion && e.Activo);
 
@@ -124,7 +110,6 @@ namespace dosier_infrastructure.Curriculum
         {
             var exp = await _context.DocExpedientesCurriculares
                 .AsNoTracking()
-                .Include(e => e.ModeloEducativo)
                 .Include(e => e.Peas.Where(p => p.Activo))
                 .FirstOrDefaultAsync(e => e.IdAsignatura == idAsignatura && e.IdPeriodo == idPeriodo && e.Activo);
 
@@ -135,7 +120,6 @@ namespace dosier_infrastructure.Curriculum
         public async Task<ExpedienteCurricularDto> ObtenerOCrearExpedienteAsync(int idAsignacion, string? idProfesor)
         {
             var existente = await _context.DocExpedientesCurriculares
-                .Include(e => e.ModeloEducativo)
                 .Include(e => e.Peas.Where(p => p.Activo))
                 .FirstOrDefaultAsync(e => e.IdAsignacion == idAsignacion && e.Activo);
 
@@ -154,13 +138,6 @@ namespace dosier_infrastructure.Curriculum
             int? idMalla = academicContext.IdMalla;
             int? idDetalleMalla = academicContext.IdDetalleMalla;
             string idDocente = academicContext.IdProfesor;
-
-            // Consultar Modelo Educativo Vigente
-            var modeloEducativo = await _context.DocModelosEducativos
-                .AsNoTracking()
-                .Where(m => m.Activo)
-                .OrderByDescending(m => m.FechaVigenciaDesde)
-                .FirstOrDefaultAsync();
 
             // Consultar Perfil de Egreso
             var perfilEgreso = await _context.DocPerfilesEgreso
@@ -188,7 +165,6 @@ namespace dosier_infrastructure.Curriculum
                 Paralelo = academicContext.Paralelo,
                 IdDocenteResponsable = idDocente,
                 IdPerfilEgreso = perfilEgreso?.IdPerfilEgreso,
-                IdModeloEducativo = modeloEducativo?.IdModelo,
                 EstadoGeneral = "Abierto",
                 FechaApertura = DateTime.UtcNow,
                 Activo = true
@@ -204,7 +180,6 @@ namespace dosier_infrastructure.Curriculum
         {
             var query = _context.DocExpedientesCurriculares
                 .AsNoTracking()
-                .Include(e => e.ModeloEducativo)
                 .Include(e => e.Peas.Where(p => p.Activo))
                 .Where(e => e.IdPeriodo == idPeriodo && e.Activo);
 
@@ -262,8 +237,6 @@ namespace dosier_infrastructure.Curriculum
                 IdDocenteResponsable = exp.IdDocenteResponsable,
                 NombreDocenteResponsable = nombreDocente,
                 IdPerfilEgreso = exp.IdPerfilEgreso,
-                IdModeloEducativo = exp.IdModeloEducativo,
-                NombreModeloEducativo = exp.ModeloEducativo?.Nombre,
                 EstadoGeneral = exp.EstadoGeneral,
                 FechaApertura = exp.FechaApertura,
                 FechaCierre = exp.FechaCierre,

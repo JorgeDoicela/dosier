@@ -23,7 +23,6 @@ namespace dosier_domain.Curriculum.Entities
         public string? Paralelo { get; set; }
         public string? IdDocenteResponsable { get; set; }
         public int? IdPerfilEgreso { get; set; }
-        public int? IdModeloEducativo { get; set; }
         public string EstadoGeneral { get; set; } = "Abierto"; // 'Abierto', 'EnRevision', 'Aprobado', 'Cerrado'
         public string? SnapshotCurricularJson { get; set; }
         public bool SalaColaborativaActiva { get; set; } = false;
@@ -34,7 +33,6 @@ namespace dosier_domain.Curriculum.Entities
 
         // Navegación
         public virtual DocPerfilEgreso? PerfilEgreso { get; set; }
-        public virtual DocModeloEducativo? ModeloEducativo { get; set; }
         public virtual ICollection<DocPea> Peas { get; set; } = new List<DocPea>();
     }
 }

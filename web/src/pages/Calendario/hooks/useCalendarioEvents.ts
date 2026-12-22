@@ -65,7 +65,6 @@ export const useCalendarioEvents = () => {
     const [periodoActivo, setPeriodoActivo] = useState<{ id: string | null; nombre: string | null }>({ id: null, nombre: null });
 
     const [selectedCarreraId, setSelectedCarreraId] = useState<number | null>(null);
-    const [selectedPlantillaCode, setSelectedPlantillaCode] = useState<string>('');
     const [currentDate, setCurrentDate] = useState<Date>(new Date());
     const [view, setView] = useState<View>('month');
 
@@ -736,16 +735,10 @@ export const useCalendarioEvents = () => {
         ev?.tipo_entidad_origen === 'PEA' || ev?.tipo_entidad_origen === 'DOCUMENTO_ACTIVIDAD';
 
     // El calendario muestra únicamente eventos, hitos institucionales y plazos reales programados
-    const filteredEventos = useMemo(() => {
-        const planificados = eventos.filter(ev => !isDocumentActivity(ev.resource));
-        if (!selectedPlantillaCode) return planificados;
-        if (selectedPlantillaCode === 'GENERAL') {
-            return planificados.filter(ev => !ev.resource?.codigo_plantilla);
-        }
-        return planificados.filter(ev =>
-            ev.resource?.codigo_plantilla?.toUpperCase() === selectedPlantillaCode.toUpperCase()
-        );
-    }, [eventos, selectedPlantillaCode]);
+    const filteredEventos = useMemo(
+        () => eventos.filter(ev => !isDocumentActivity(ev.resource)),
+        [eventos]
+    );
 
     const eventCountsByDate = useMemo(() => {
         const counts: Record<string, number> = {};
@@ -898,8 +891,6 @@ export const useCalendarioEvents = () => {
         periodoActivo,
         selectedCarreraId,
         setSelectedCarreraId,
-        selectedPlantillaCode,
-        setSelectedPlantillaCode,
         canPublishInstituto,
         canCreateCoordinacion,
         canAssignDocentes,

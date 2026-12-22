@@ -38,8 +38,7 @@ flowchart TD
 
         subgraph ModuloDoc["DosierContext.Doc.cs (Esquema Propietario doc_*)"]
             Pea["doc_pea y unidades/temas/rdas/prácticas"]
-            Expedientes["doc_expedientes_curriculares"]
-            Normativas["doc_normativas y articulos"]
+            Expedientes["doc_expedientes_curriculares y doc_perfiles_egreso"]
             Templates["doc_document_templates y doc_document_template_versions"]
             Instances["doc_documentos_instancias (SSOT multi-documento)"]
             Lifecycle["doc_documento_observaciones / trazabilidad / relaciones / colaboradores"]

@@ -11,13 +11,6 @@ namespace dosier_application.Curriculum.Interfaces
         Task<List<PeriodoAcademicoDto>> GetPeriodosAcademicosAsync();
     }
 
-    public interface INormativaService
-    {
-        Task<List<NormativaDto>> GetNormativasVigentesAsync(string? organismo = null);
-        Task<List<NormativaArticuloDto>> GetChecklistCurricularAsync(string? organismo = null);
-        Task<ModeloEducativoDto?> GetModeloEducativoVigenteAsync();
-    }
-
     public interface IPerfilEgresoService
     {
         Task<PerfilEgresoDto?> GetPerfilByCarreraMallaAsync(int idCarrera, int idMalla);

@@ -140,20 +140,6 @@ Gestión del Expediente Curricular Maestro por Asignatura y Período, y soporte 
 
 ---
 
-### 3.4. `NormativasController` (`/api/normativas`)
-Repositorio inalterable de normativas externas y catálogos curriculares.
-
-| Método | Ruta | Autorización | Descripción |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/` | Autenticado | Lista normativas vigentes (CES, CACES, SENESCYT). |
-| `GET` | `/checklist` | Autenticado | Checklist de artículos normativos para validación pedagógica del PEA. |
-| `GET` | `/modelo-educativo` | Autenticado | Versión oficial del Modelo Educativo Institucional (MED) vigente. |
-| `GET` | `/perfil-egreso` | Autenticado | Perfil de egreso formal por carrera y malla (`idCarrera`, `idMalla`). |
-| `GET` | `/tributacion-asignatura`| Autenticado | Matriz de articulación curricular entre asignatura y resultados del perfil. |
-| `GET` | `/proyecto-curricular` | Autenticado | Proyecto curricular aprobado por el CES para la carrera. |
-
----
-
 ### 3.5. `CurriculumCatalogController` (`/api/curriculum`)
 Catálogos académicos filtrados para la elaboración del PEA.
 
@@ -277,10 +263,6 @@ Gestión de autenticación, JIT provisioning, SSO Microsoft y ciclo de vida de c
 | `POST`| `/logout` | Autenticado | Invalida la sesión activa y purga la cookie `dosier_auth`. |
 | `GET` | `/me` | Autenticado | Ficha completa del usuario autenticado con roles curriculares y permisos. |
 | `GET` / `POST` | `/validate-sso` | Autenticado | Validación de vigencia del token de sesión federada. |
-| `POST`| `/recuperar-contrasenia` | **Público** | Emite solicitud de recuperación de clave institucional (cédula o correo). |
-| `POST`| `/ver-contrasenia` | **Público** | Valida el token de un solo uso para recuperación. |
-| `POST`| `/revertir-contrasenia-alerta`| **Público** | Reversión de emergencia ante sospecha de compromiso de cuenta institucional. |
-| `POST`| `/restablecer-contrasenia-recuperacion` | **Público** | Establecimiento definitivo de nueva contraseña mediante token de recuperación. |
 
 ---
 
