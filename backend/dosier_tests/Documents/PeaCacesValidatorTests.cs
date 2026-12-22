@@ -10,6 +10,8 @@ namespace dosier_tests.Documents;
 
 public class PeaCacesValidatorTests
 {
+    private static readonly string[] TemasUnidad1 = ["Tema 1", "Tema 2"];
+
     private static DosierContext CreateContext()
     {
         var options = new DbContextOptionsBuilder<DosierContext>()
@@ -38,7 +40,7 @@ public class PeaCacesValidatorTests
                 new
                 {
                     titulo = "Unidad 1: Fundamentos",
-                    contenidos = new[] { "Tema 1", "Tema 2" },
+                    contenidos = TemasUnidad1,
                     horasCD = "24",
                     horasAPE = 16,
                     horasTA = 32

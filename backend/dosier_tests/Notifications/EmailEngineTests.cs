@@ -19,6 +19,8 @@ namespace dosier_tests.Notifications
 {
     public class EmailEngineTests
     {
+        private static readonly string[] ExpectedBroadcastRoleDocente = ["dosier_docente"];
+        private static readonly int[] ExpectedCarrera10 = [10];
         private static DosierContext CreateInMemoryContext()
         {
             var options = new DbContextOptionsBuilder<DosierContext>()
@@ -254,8 +256,8 @@ namespace dosier_tests.Notifications
             Assert.False(scope.CanManageTemplates);
             Assert.False(scope.CanDeleteTemplates);
             Assert.False(scope.CanViewAllHistory);
-            Assert.Equal(new[] { "dosier_docente" }, scope.AllowedBroadcastRoles);
-            Assert.Equal(new[] { 10 }, scope.AllowedCarreraIds);
+            Assert.Equal(ExpectedBroadcastRoleDocente, scope.AllowedBroadcastRoles);
+            Assert.Equal(ExpectedCarrera10, scope.AllowedCarreraIds);
         }
 
         [Fact]

@@ -10,6 +10,8 @@ namespace dosier_tests.Documents;
 
 public class DocumentPortfolioServiceExtendedTests
 {
+    private static readonly int[] Carrera51120 = [51120];
+
     private static DosierContext CreateContext()
     {
         var options = new DbContextOptionsBuilder<DosierContext>()
@@ -175,13 +177,13 @@ public class DocumentPortfolioServiceExtendedTests
         Assert.Equal(1, planDoc.ColaboradoresPendientes);
 
         Assert.Empty(await sut.GetPortfolioTrayAsync(allowedCarreraIds: Array.Empty<int>()));
-        var tray = await sut.GetPortfolioTrayAsync("PLAN_ANALITICO", "2026A", 51120, "EnRevision", new[] { 51120 });
+        var tray = await sut.GetPortfolioTrayAsync("PLAN_ANALITICO", "2026A", 51120, "EnRevision", Carrera51120);
         Assert.Single(tray);
         Assert.Equal("Quinto", tray[0].Nivel);
         Assert.Equal("Docente Arquitectura", tray[0].NombreDocente);
 
         Assert.Empty(await sut.GetSupervisionExpedientesAsync(allowedCarreraIds: Array.Empty<int>()));
-        var sup = await sut.GetSupervisionExpedientesAsync("2026A", 51120, null, new[] { 51120 });
+        var sup = await sut.GetSupervisionExpedientesAsync("2026A", 51120, null, Carrera51120);
         var expSup = Assert.Single(sup);
         Assert.Equal(2, expSup.TotalDocumentos); // Plan Analítico + PEA clásico conciliado
         Assert.Equal(1, expSup.Observados);

@@ -23,6 +23,7 @@ namespace dosier_tests.Curriculum
 {
     public class PeaAiAssistantServiceTests
     {
+        private static readonly string[] ExpectedObjectivesSection = ["pea_objectives_section"];
         private sealed class StubHttpMessageHandler : HttpMessageHandler
         {
             private readonly Func<HttpRequestMessage, int, CancellationToken, Task<HttpResponseMessage>> _responder;
@@ -442,7 +443,7 @@ Nota adicional para el docente: verifica el formato {oficial}.";
             Assert.Contains("Implementar arquitecturas limpias", draft.ObjetivoAsignatura);
             Assert.Empty(draft.Bibliografias);
             Assert.Empty(draft.ActividadesPracticas);
-            Assert.Equal(new[] { "pea_objectives_section" }, draft.ValidationSummary.GeneratedSections);
+            Assert.Equal(ExpectedObjectivesSection, draft.ValidationSummary.GeneratedSections);
         }
 
         [Fact]
@@ -802,7 +803,7 @@ Nota adicional para el docente: verifica el formato {oficial}.";
             Assert.Empty(draft.Unidades);
             Assert.Empty(draft.Bibliografias);
             Assert.Equal(string.Empty, draft.BibliografiaBasica);
-            Assert.Equal(new[] { "pea_objectives_section" }, draft.ValidationSummary.GeneratedSections);
+            Assert.Equal(ExpectedObjectivesSection, draft.ValidationSummary.GeneratedSections);
         }
 
         [Fact]

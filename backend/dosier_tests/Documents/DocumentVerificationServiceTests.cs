@@ -14,6 +14,12 @@ namespace dosier_tests.Documents;
 
 public class DocumentVerificationServiceTests
 {
+    private static readonly string[] RoleAdmin = ["dosier_admin"];
+    private static readonly string[] RoleCoordCarrera = ["dosier_coord_carrera"];
+    private static readonly string[] RoleDocente = ["dosier_docente"];
+    private static readonly string[] RoleVicerrector = ["dosier_vicerrector"];
+    private static readonly string[] RoleCoordAcad = ["dosier_coord_acad"];
+
     private static DosierContext CreateContext()
     {
         var options = new DbContextOptionsBuilder<DosierContext>()
@@ -273,26 +279,26 @@ public class DocumentVerificationServiceTests
         var sut = CreateSut(db, autoridadResolver: autoridadMock);
 
         // 1. Admin global sin filtros: incluye docentes y autoridad sin ficha de profesor, excluye usuario inactivo/sin rol ni actividad
-        var globalAll = await sut.BuscarDocentesConAlcanceAsync(null, "2026A", null, "1700000099", 50099, new[] { "dosier_admin" });
+        var globalAll = await sut.BuscarDocentesConAlcanceAsync(null, "2026A", null, "1700000099", 50099, RoleAdmin);
         Assert.Contains(globalAll, x => x.IdProfesor == "1700000001" && x.TotalAsignaturas == 1 && x.TotalDocumentos >= 2 && x.TotalFirmas == 1);
         Assert.Contains(globalAll, x => x.IdProfesor == "USR-50099" && x.RolPrincipal == "Administrador");
         Assert.DoesNotContain(globalAll, x => x.IdProfesor == "USR-50098");
 
         // 2. Admin global con búsqueda por texto (coincide con profesor y con autoridad sin ficha)
-        var byQuery = await sut.BuscarDocentesConAlcanceAsync("ejemplo", null, null, "1700000099", 50099, new[] { "dosier_admin" });
+        var byQuery = await sut.BuscarDocentesConAlcanceAsync("ejemplo", null, null, "1700000099", 50099, RoleAdmin);
         Assert.NotEmpty(byQuery);
 
         // 3. Admin global filtrado por carrera
-        var byCarrera = await sut.BuscarDocentesConAlcanceAsync(null, "2026A", 50001, "1700000099", 50099, new[] { "dosier_admin" });
+        var byCarrera = await sut.BuscarDocentesConAlcanceAsync(null, "2026A", 50001, "1700000099", 50099, RoleAdmin);
         Assert.All(byCarrera, d => Assert.Contains("Desarrollo de Software", d.Carreras));
 
         // 4. Coordinador de carrera: ve docentes de su carrera y a sí mismo, excluye docentes de otra carrera
-        var coordRes = await sut.BuscarDocentesConAlcanceAsync(null, "2026A", null, "1700000002", 50002, new[] { "dosier_coord_carrera" });
+        var coordRes = await sut.BuscarDocentesConAlcanceAsync(null, "2026A", null, "1700000002", 50002, RoleCoordCarrera);
         Assert.Contains(coordRes, x => x.IdProfesor == "1700000001");
         Assert.DoesNotContain(coordRes, x => x.IdProfesor == "1700000003");
 
         // 5. Docente solo se ve a sí mismo
-        var docenteRes = await sut.BuscarDocentesConAlcanceAsync(null, "2026A", null, "1700000001", 50001, new[] { "dosier_docente" });
+        var docenteRes = await sut.BuscarDocentesConAlcanceAsync(null, "2026A", null, "1700000001", 50001, RoleDocente);
         Assert.Single(docenteRes);
         Assert.Equal("1700000001", docenteRes[0].IdProfesor);
     }
@@ -312,19 +318,19 @@ public class DocumentVerificationServiceTests
         var sut = CreateSut(db, autoridadResolver: autoridadMock);
 
         // Target vacío o inexistente
-        Assert.Null(await sut.ObtenerRecorridoDocenteAsync("", "2026A", "1700000099", 50099, new[] { "dosier_admin" }));
-        Assert.Null(await sut.ObtenerRecorridoDocenteAsync("1799999999", "2026A", "1700000099", 50099, new[] { "dosier_admin" }));
+        Assert.Null(await sut.ObtenerRecorridoDocenteAsync("", "2026A", "1700000099", 50099, RoleAdmin));
+        Assert.Null(await sut.ObtenerRecorridoDocenteAsync("1799999999", "2026A", "1700000099", 50099, RoleAdmin));
 
         // Docente intentando consultar a otro docente -> UnauthorizedAccessException
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            sut.ObtenerRecorridoDocenteAsync("1700000003", "2026A", "1700000001", 50001, new[] { "dosier_docente" }));
+            sut.ObtenerRecorridoDocenteAsync("1700000003", "2026A", "1700000001", 50001, RoleDocente));
 
         // Coordinador intentando consultar docente de otra carrera -> UnauthorizedAccessException
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            sut.ObtenerRecorridoDocenteAsync("1700000003", "2026A", "1700000002", 50002, new[] { "dosier_coord_carrera" }));
+            sut.ObtenerRecorridoDocenteAsync("1700000003", "2026A", "1700000002", 50002, RoleCoordCarrera));
 
         // Recorrido completo del docente 1700000001
-        var recorrido = await sut.ObtenerRecorridoDocenteAsync("1700000001", "2026A", "1700000001", 50001, new[] { "dosier_docente" });
+        var recorrido = await sut.ObtenerRecorridoDocenteAsync("1700000001", "2026A", "1700000001", 50001, RoleDocente);
         Assert.NotNull(recorrido);
         Assert.Equal("1700000001", recorrido.Docente.IdProfesor);
         Assert.Equal("Docente", recorrido.Docente.RolPrincipal);
@@ -338,7 +344,7 @@ public class DocumentVerificationServiceTests
         Assert.Contains(recorrido.Recorrido, e => e.Tipo == "AUDITORIA_DOC" && e.Accion == "Emisión documental");
 
         // Recorrido de autoridad sin ficha en Profesores vía USR-{id}
-        var recAdmin = await sut.ObtenerRecorridoDocenteAsync("USR-50099", null, "1700000099", 50099, new[] { "dosier_admin" });
+        var recAdmin = await sut.ObtenerRecorridoDocenteAsync("USR-50099", null, "1700000099", 50099, RoleAdmin);
         Assert.NotNull(recAdmin);
         Assert.Equal("USR-50099", recAdmin.Docente.IdProfesor);
         Assert.Equal("Administrador", recAdmin.Docente.RolPrincipal);
@@ -372,13 +378,13 @@ public class DocumentVerificationServiceTests
         await db.SaveChangesAsync();
 
         var sut = CreateSut(db);
-        var recVice = await sut.ObtenerRecorridoDocenteAsync("USR-50021", null, "1700000099", 50099, new[] { "dosier_vicerrector" });
+        var recVice = await sut.ObtenerRecorridoDocenteAsync("USR-50021", null, "1700000099", 50099, RoleVicerrector);
         Assert.NotNull(recVice);
         Assert.Equal("Vicerrector", recVice.Docente.RolPrincipal);
         Assert.Contains(recVice.Documentos, d => d.Estado == "Publicado" && d.Titulo == "MI PLANTILLA CUSTOM");
         Assert.Contains(recVice.Documentos, d => d.Estado == "Archivado" && d.Titulo == "Plan Analítico");
 
-        var recAcad = await sut.ObtenerRecorridoDocenteAsync("USR-50022", null, "1700000099", 50099, new[] { "dosier_coord_acad" });
+        var recAcad = await sut.ObtenerRecorridoDocenteAsync("USR-50022", null, "1700000099", 50099, RoleCoordAcad);
         Assert.NotNull(recAcad);
         Assert.Equal("Coordinador Académico", recAcad.Docente.RolPrincipal);
         Assert.Contains(recAcad.Documentos, d => d.Estado == "Finalizado" && d.Titulo == "Seguimiento de Tutorías Académicas");

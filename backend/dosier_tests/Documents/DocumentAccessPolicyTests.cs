@@ -12,6 +12,12 @@ namespace dosier_tests.Documents;
 
 public class DocumentAccessPolicyTests
 {
+    private static readonly string[] RoleAdmin = ["dosier_admin"];
+    private static readonly string[] RoleDocente = ["dosier_docente"];
+    private static readonly string[] RoleVicerrector = ["dosier_vicerrector"];
+    private static readonly string[] RoleCoordAcad = ["dosier_coord_acad"];
+    private static readonly string[] RoleCoordCarrera = ["dosier_coord_carrera"];
+
     private static DosierContext CreateContext()
     {
         var options = new DbContextOptionsBuilder<DosierContext>()
@@ -27,10 +33,10 @@ public class DocumentAccessPolicyTests
         await using var db = CreateContext();
         var sut = new DocumentAccessPolicy(db);
 
-        Assert.Equal(DocumentAccessRole.Revisor, await sut.ResolveAccessRoleAsync("no-existe", 1, "1700000001", new[] { "dosier_admin" }));
-        Assert.Equal(DocumentAccessRole.SinAcceso, await sut.ResolveAccessRoleAsync("no-existe", 1, "1700000001", new[] { "dosier_docente" }));
-        Assert.False(await sut.CanReadAsync("no-existe", 1, "1700000001", new[] { "dosier_docente" }));
-        Assert.False(await sut.CanEditAsync("no-existe", 1, "1700000001", new[] { "dosier_admin" }));
+        Assert.Equal(DocumentAccessRole.Revisor, await sut.ResolveAccessRoleAsync("no-existe", 1, "1700000001", RoleAdmin));
+        Assert.Equal(DocumentAccessRole.SinAcceso, await sut.ResolveAccessRoleAsync("no-existe", 1, "1700000001", RoleDocente));
+        Assert.False(await sut.CanReadAsync("no-existe", 1, "1700000001", RoleDocente));
+        Assert.False(await sut.CanEditAsync("no-existe", 1, "1700000001", RoleAdmin));
     }
 
     [Fact]
@@ -75,16 +81,16 @@ public class DocumentAccessPolicyTests
 
         var sut = new DocumentAccessPolicy(db, periodoMock.Object);
 
-        Assert.Equal(DocumentAccessRole.Propietario, await sut.ResolveAccessRoleAsync(inst.Uuid, 1, "1700000301", new[] { "dosier_docente" }));
-        Assert.Equal(DocumentAccessRole.Propietario, await sut.ResolveAccessRoleAsync(inst.Uuid, 999, "1700000399", new[] { "dosier_docente" }));
-        Assert.Equal(DocumentAccessRole.Colaborador, await sut.ResolveAccessRoleAsync(inst.Uuid, 2, "1700000302", new[] { "dosier_docente" }));
-        Assert.Equal(DocumentAccessRole.Propietario, await sut.ResolveAccessRoleAsync(inst.Uuid, 3, "1700000303", new[] { "dosier_docente" }));
-        Assert.Equal(DocumentAccessRole.Colaborador, await sut.ResolveAccessRoleAsync(inst.Uuid, 4, "1700000304", new[] { "dosier_docente" }));
-        Assert.Equal(DocumentAccessRole.Colaborador, await sut.ResolveAccessRoleAsync(inst.Uuid, 5, "1700000305", new[] { "dosier_docente" }));
+        Assert.Equal(DocumentAccessRole.Propietario, await sut.ResolveAccessRoleAsync(inst.Uuid, 1, "1700000301", RoleDocente));
+        Assert.Equal(DocumentAccessRole.Propietario, await sut.ResolveAccessRoleAsync(inst.Uuid, 999, "1700000399", RoleDocente));
+        Assert.Equal(DocumentAccessRole.Colaborador, await sut.ResolveAccessRoleAsync(inst.Uuid, 2, "1700000302", RoleDocente));
+        Assert.Equal(DocumentAccessRole.Propietario, await sut.ResolveAccessRoleAsync(inst.Uuid, 3, "1700000303", RoleDocente));
+        Assert.Equal(DocumentAccessRole.Colaborador, await sut.ResolveAccessRoleAsync(inst.Uuid, 4, "1700000304", RoleDocente));
+        Assert.Equal(DocumentAccessRole.Colaborador, await sut.ResolveAccessRoleAsync(inst.Uuid, 5, "1700000305", RoleDocente));
 
-        Assert.True(await sut.CanEditAsync(inst.Uuid, 1, "1700000301", new[] { "dosier_docente" }));
-        Assert.True(await sut.CanEditAsync(inst.Uuid, 2, "1700000302", new[] { "dosier_docente" }));
-        Assert.True(await sut.CanEditAsync(inst.Uuid, 99, null, new[] { "dosier_admin" }));
+        Assert.True(await sut.CanEditAsync(inst.Uuid, 1, "1700000301", RoleDocente));
+        Assert.True(await sut.CanEditAsync(inst.Uuid, 2, "1700000302", RoleDocente));
+        Assert.True(await sut.CanEditAsync(inst.Uuid, 99, null, RoleAdmin));
     }
 
     [Fact]
@@ -135,25 +141,25 @@ public class DocumentAccessPolicyTests
         var sut = new DocumentAccessPolicy(db, periodoMock.Object);
 
         // Autoridades globales
-        Assert.Equal(DocumentAccessRole.Revisor, await sut.ResolveAccessRoleAsync(instHistDraft.Uuid, 1, null, new[] { "dosier_vicerrector" }));
-        Assert.Equal(DocumentAccessRole.Revisor, await sut.ResolveAccessRoleAsync(instHistDraft.Uuid, 1, null, new[] { "dosier_coord_acad" }));
+        Assert.Equal(DocumentAccessRole.Revisor, await sut.ResolveAccessRoleAsync(instHistDraft.Uuid, 1, null, RoleVicerrector));
+        Assert.Equal(DocumentAccessRole.Revisor, await sut.ResolveAccessRoleAsync(instHistDraft.Uuid, 1, null, RoleCoordAcad));
 
         // Coord carrera: propia carrera y documento sin carrera
-        Assert.Equal(DocumentAccessRole.Revisor, await sut.ResolveAccessRoleAsync(instHistDraft.Uuid, 2, "1700000310", new[] { "dosier_coord_carrera" }));
-        Assert.Equal(DocumentAccessRole.Revisor, await sut.ResolveAccessRoleAsync(instSinCarrera.Uuid, 3, "1700000311", new[] { "dosier_coord_carrera" }));
+        Assert.Equal(DocumentAccessRole.Revisor, await sut.ResolveAccessRoleAsync(instHistDraft.Uuid, 2, "1700000310", RoleCoordCarrera));
+        Assert.Equal(DocumentAccessRole.Revisor, await sut.ResolveAccessRoleAsync(instSinCarrera.Uuid, 3, "1700000311", RoleCoordCarrera));
 
         // Histórico aprobado -> cualquier docente tiene Lector, pero CanEdit es false
-        Assert.Equal(DocumentAccessRole.Lector, await sut.ResolveAccessRoleAsync(instHistAprob.Uuid, 4, "1700000390", new[] { "dosier_docente" }));
-        Assert.False(await sut.CanEditAsync(instHistAprob.Uuid, 1, "1700000399", new[] { "dosier_admin" }));
+        Assert.Equal(DocumentAccessRole.Lector, await sut.ResolveAccessRoleAsync(instHistAprob.Uuid, 4, "1700000390", RoleDocente));
+        Assert.False(await sut.CanEditAsync(instHistAprob.Uuid, 1, "1700000399", RoleAdmin));
 
         // Histórico borrador -> docente que dicta la asignatura en período activo tiene Lector, otro SinAcceso
-        Assert.Equal(DocumentAccessRole.Lector, await sut.ResolveAccessRoleAsync(instHistDraft.Uuid, 5, "1700000320", new[] { "dosier_docente" }));
-        Assert.Equal(DocumentAccessRole.SinAcceso, await sut.ResolveAccessRoleAsync(instHistDraft.Uuid, 6, "1700000391", new[] { "dosier_docente" }));
-        Assert.False(await sut.CanEditAsync(instHistDraft.Uuid, 5, "1700000399", new[] { "dosier_docente" }));
+        Assert.Equal(DocumentAccessRole.Lector, await sut.ResolveAccessRoleAsync(instHistDraft.Uuid, 5, "1700000320", RoleDocente));
+        Assert.Equal(DocumentAccessRole.SinAcceso, await sut.ResolveAccessRoleAsync(instHistDraft.Uuid, 6, "1700000391", RoleDocente));
+        Assert.False(await sut.CanEditAsync(instHistDraft.Uuid, 5, "1700000399", RoleDocente));
 
         // Estado EnRevision en período activo -> CanEdit es false
         instSinCarrera.SetWorkflowState("EnRevision");
         await db.SaveChangesAsync();
-        Assert.False(await sut.CanEditAsync(instSinCarrera.Uuid, 1, "1700000399", new[] { "dosier_docente" }));
+        Assert.False(await sut.CanEditAsync(instSinCarrera.Uuid, 1, "1700000399", RoleDocente));
     }
 }

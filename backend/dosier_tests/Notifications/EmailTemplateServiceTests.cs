@@ -10,6 +10,9 @@ namespace dosier_tests.Notifications;
 
 public class EmailTemplateServiceTests
 {
+    private static readonly int[] Carrera50710 = [50710];
+    private static readonly int[] Carrera50711 = [50711];
+
     private static DosierContext CreateContext()
     {
         var options = new DbContextOptionsBuilder<DosierContext>()
@@ -103,7 +106,7 @@ public class EmailTemplateServiceTests
 
         // Fuera de carreras coordinadas -> UnauthorizedAccessException
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            sut.CreateGroupAsync(new SaveEmailGrupoRequest { Nombre = "G1", IdCarrera = 50711 }, 1, new[] { 50710 }));
+            sut.CreateGroupAsync(new SaveEmailGrupoRequest { Nombre = "G1", IdCarrera = 50711 }, 1, Carrera50710));
 
         // Miembro fuera de carrera coordinada -> UnauthorizedAccessException
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
@@ -112,7 +115,7 @@ public class EmailTemplateServiceTests
                 Nombre = "G1",
                 IdCarrera = 50710,
                 MiembrosUserIds = new List<int> { 50711 }
-            }, 1, new[] { 50710 }));
+            }, 1, Carrera50710));
 
         // Creación válida dentro del alcance
         var created = await sut.CreateGroupAsync(new SaveEmailGrupoRequest
@@ -123,7 +126,7 @@ public class EmailTemplateServiceTests
             SoloElegibles = true,
             Activo = true,
             MiembrosUserIds = new List<int> { 50710 }
-        }, 1, new[] { 50710 });
+        }, 1, Carrera50710);
 
         Assert.Equal("Comisión Software", created.Nombre);
         Assert.Equal("Software", created.NombreCarrera);
@@ -139,7 +142,7 @@ public class EmailTemplateServiceTests
         await Assert.ThrowsAsync<KeyNotFoundException>(() =>
             sut.UpdateGroupAsync(999999, new SaveEmailGrupoRequest { Nombre = "X" }));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            sut.UpdateGroupAsync(created.IdGrupo, new SaveEmailGrupoRequest { Nombre = "X", IdCarrera = 50711 }, new[] { 50710 }));
+            sut.UpdateGroupAsync(created.IdGrupo, new SaveEmailGrupoRequest { Nombre = "X", IdCarrera = 50711 }, Carrera50710));
 
         // Update válido
         var updated = await sut.UpdateGroupAsync(created.IdGrupo, new SaveEmailGrupoRequest
@@ -148,17 +151,17 @@ public class EmailTemplateServiceTests
             IdCarrera = 50710,
             Activo = true,
             MiembrosUserIds = new List<int> { 50710 }
-        }, new[] { 50710 });
+        }, Carrera50710);
         Assert.Equal("Comisión Software V2", updated.Nombre);
 
         // Delete fuera de alcance -> UnauthorizedAccessException
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            sut.DeleteGroupAsync(created.IdGrupo, new[] { 50711 }));
+            sut.DeleteGroupAsync(created.IdGrupo, Carrera50711));
 
         // Delete válido y delete inexistente (no lanza)
-        await sut.DeleteGroupAsync(created.IdGrupo, new[] { 50710 });
-        await sut.DeleteGroupAsync(created.IdGrupo, new[] { 50710 });
-        Assert.Empty(await sut.GetGroupsAsync(new[] { 50710 }));
+        await sut.DeleteGroupAsync(created.IdGrupo, Carrera50710);
+        await sut.DeleteGroupAsync(created.IdGrupo, Carrera50710);
+        Assert.Empty(await sut.GetGroupsAsync(Carrera50710));
     }
 
     [Fact]

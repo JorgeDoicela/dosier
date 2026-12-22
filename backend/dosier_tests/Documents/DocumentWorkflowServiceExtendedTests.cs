@@ -13,6 +13,12 @@ namespace dosier_tests.Documents;
 
 public class DocumentWorkflowServiceExtendedTests
 {
+    private static readonly string[] RoleDocente = ["dosier_docente"];
+    private static readonly string[] RoleCoordCarrera = ["dosier_coord_carrera"];
+    private static readonly string[] RoleCoordAcad = ["dosier_coord_acad"];
+    private static readonly string[] RoleVicerrector = ["dosier_vicerrector"];
+    private static readonly string[] RoleAdmin = ["dosier_admin"];
+
     private static DosierContext CreateContext()
     {
         var options = new DbContextOptionsBuilder<DosierContext>()
@@ -74,10 +80,10 @@ public class DocumentWorkflowServiceExtendedTests
         var sut = CreateSut(db);
 
         // Capabilities y Validate
-        Assert.Null(await sut.GetCapabilitiesAsync("no-existe", 50901, "1700000901", new[] { "dosier_docente" }));
+        Assert.Null(await sut.GetCapabilitiesAsync("no-existe", 50901, "1700000901", RoleDocente));
         Assert.Null(await sut.ValidateInstanceAsync("no-existe"));
 
-        var caps1 = await sut.GetCapabilitiesAsync(inst.Uuid, 50901, "1700000901", new[] { "dosier_docente" });
+        var caps1 = await sut.GetCapabilitiesAsync(inst.Uuid, 50901, "1700000901", RoleDocente);
         Assert.NotNull(caps1);
         Assert.True(caps1.PuedeEditar);
         Assert.True(caps1.PuedeEnviarRevision);
@@ -87,41 +93,41 @@ public class DocumentWorkflowServiceExtendedTests
         Assert.True(val.IsValid);
 
         // Errores de entrada en TransitionState
-        Assert.False((await sut.TransitionStateAsync(inst.Uuid, new TransitionWorkflowRequest(""), 50901, "1700000901", new[] { "dosier_docente" })).Success);
-        Assert.False((await sut.TransitionStateAsync("no-existe", new TransitionWorkflowRequest("EnRevision"), 50901, "1700000901", new[] { "dosier_docente" })).Success);
-        Assert.False((await sut.TransitionStateAsync(inst.Uuid, new TransitionWorkflowRequest("Corregido"), 50901, "1700000901", new[] { "dosier_docente" })).Success);
-        Assert.False((await sut.TransitionStateAsync(inst.Uuid, new TransitionWorkflowRequest("EstadoInexistente"), 50901, "1700000901", new[] { "dosier_docente" })).Success);
+        Assert.False((await sut.TransitionStateAsync(inst.Uuid, new TransitionWorkflowRequest(""), 50901, "1700000901", RoleDocente)).Success);
+        Assert.False((await sut.TransitionStateAsync("no-existe", new TransitionWorkflowRequest("EnRevision"), 50901, "1700000901", RoleDocente)).Success);
+        Assert.False((await sut.TransitionStateAsync(inst.Uuid, new TransitionWorkflowRequest("Corregido"), 50901, "1700000901", RoleDocente)).Success);
+        Assert.False((await sut.TransitionStateAsync(inst.Uuid, new TransitionWorkflowRequest("EstadoInexistente"), 50901, "1700000901", RoleDocente)).Success);
 
         // 1. Docente envía a revisión
-        Assert.True((await sut.TransitionStateAsync(inst.Uuid, new TransitionWorkflowRequest("EnRevision"), 50901, "1700000901", new[] { "dosier_docente" })).Success);
+        Assert.True((await sut.TransitionStateAsync(inst.Uuid, new TransitionWorkflowRequest("EnRevision"), 50901, "1700000901", RoleDocente)).Success);
 
         // 2. Docente no puede observar ni agregar observación
-        Assert.False((await sut.TransitionStateAsync(inst.Uuid, new TransitionWorkflowRequest("Observado"), 50901, "1700000901", new[] { "dosier_docente" })).Success);
-        Assert.Null(await sut.AddObservacionAsync(inst.Uuid, new CreateObservacionRequest("Sec1", "Falta detalle"), 50901, "1700000901", new[] { "dosier_docente" }));
+        Assert.False((await sut.TransitionStateAsync(inst.Uuid, new TransitionWorkflowRequest("Observado"), 50901, "1700000901", RoleDocente)).Success);
+        Assert.Null(await sut.AddObservacionAsync(inst.Uuid, new CreateObservacionRequest("Sec1", "Falta detalle"), 50901, "1700000901", RoleDocente));
 
         // 3. Coord agrega observación y devuelve a Observado
-        var obs = await sut.AddObservacionAsync(inst.Uuid, new CreateObservacionRequest("Sec1", "Falta bibliografía"), 50902, "1700000902", new[] { "dosier_coord_carrera" });
+        var obs = await sut.AddObservacionAsync(inst.Uuid, new CreateObservacionRequest("Sec1", "Falta bibliografía"), 50902, "1700000902", RoleCoordCarrera);
         Assert.NotNull(obs);
         Assert.Single(await sut.GetObservacionesAsync(inst.Uuid));
 
-        Assert.True((await sut.TransitionStateAsync(inst.Uuid, new TransitionWorkflowRequest("Observado", "Corregir"), 50902, "1700000902", new[] { "dosier_coord_carrera" })).Success);
+        Assert.True((await sut.TransitionStateAsync(inst.Uuid, new TransitionWorkflowRequest("Observado", "Corregir"), 50902, "1700000902", RoleCoordCarrera)).Success);
 
         // 4. Docente subsana observación y pasa a Corregido
-        Assert.True(await sut.SubsanarObservacionAsync(inst.Uuid, obs.Uuid, new SubsanarObservacionRequest("Bibliografía agregada"), 50901, "1700000901", new[] { "dosier_docente" }));
-        Assert.False(await sut.SubsanarObservacionAsync(inst.Uuid, "no-existe", new SubsanarObservacionRequest("X"), 50901, "1700000901", new[] { "dosier_docente" }));
-        Assert.True((await sut.TransitionStateAsync(inst.Uuid, new TransitionWorkflowRequest("Corregido"), 50901, "1700000901", new[] { "dosier_docente" })).Success);
+        Assert.True(await sut.SubsanarObservacionAsync(inst.Uuid, obs.Uuid, new SubsanarObservacionRequest("Bibliografía agregada"), 50901, "1700000901", RoleDocente));
+        Assert.False(await sut.SubsanarObservacionAsync(inst.Uuid, "no-existe", new SubsanarObservacionRequest("X"), 50901, "1700000901", RoleDocente));
+        Assert.True((await sut.TransitionStateAsync(inst.Uuid, new TransitionWorkflowRequest("Corregido"), 50901, "1700000901", RoleDocente)).Success);
 
         // 5. Eliminar observación (docente sin permiso -> false, autor -> true)
-        Assert.False(await sut.DeleteObservacionAsync(inst.Uuid, obs.IdObservacion, 50901, "1700000901", new[] { "dosier_docente" }));
-        Assert.True(await sut.DeleteObservacionAsync(inst.Uuid, obs.IdObservacion, 50902, "1700000902", new[] { "dosier_coord_carrera" }));
+        Assert.False(await sut.DeleteObservacionAsync(inst.Uuid, obs.IdObservacion, 50901, "1700000901", RoleDocente));
+        Assert.True(await sut.DeleteObservacionAsync(inst.Uuid, obs.IdObservacion, 50902, "1700000902", RoleCoordCarrera));
 
         // 6. Flujo hasta Aprobado sincronizando DocPea
-        Assert.True((await sut.TransitionStateAsync(inst.Uuid, new TransitionWorkflowRequest("RevisadoCoord"), 50902, "1700000902", new[] { "dosier_coord_carrera" })).Success);
-        Assert.True((await sut.TransitionStateAsync(inst.Uuid, new TransitionWorkflowRequest("RevisadoAcad"), 50999, null, new[] { "dosier_coord_acad" })).Success);
-        Assert.True((await sut.TransitionStateAsync(inst.Uuid, new TransitionWorkflowRequest("Aprobado"), 50998, null, new[] { "dosier_vicerrector" })).Success);
+        Assert.True((await sut.TransitionStateAsync(inst.Uuid, new TransitionWorkflowRequest("RevisadoCoord"), 50902, "1700000902", RoleCoordCarrera)).Success);
+        Assert.True((await sut.TransitionStateAsync(inst.Uuid, new TransitionWorkflowRequest("RevisadoAcad"), 50999, null, RoleCoordAcad)).Success);
+        Assert.True((await sut.TransitionStateAsync(inst.Uuid, new TransitionWorkflowRequest("Aprobado"), 50998, null, RoleVicerrector)).Success);
 
         // Ya aprobado -> rechaza nueva transición
-        Assert.False((await sut.TransitionStateAsync(inst.Uuid, new TransitionWorkflowRequest("Observado"), 50998, null, new[] { "dosier_admin" })).Success);
+        Assert.False((await sut.TransitionStateAsync(inst.Uuid, new TransitionWorkflowRequest("Observado"), 50998, null, RoleAdmin)).Success);
 
         var peaDb = await db.DocPeas.FirstAsync(p => p.IdPea == 50901);
         Assert.Equal("Aprobado", peaDb.Estado);
@@ -153,12 +159,12 @@ public class DocumentWorkflowServiceExtendedTests
         var sut = CreateSut(db, periodoActivo: "2026A");
 
         // Período histórico bloquea transición
-        var resHist = await sut.TransitionStateAsync(instHist.Uuid, new TransitionWorkflowRequest("EnRevision"), 50910, "1700000910", new[] { "dosier_admin" });
+        var resHist = await sut.TransitionStateAsync(instHist.Uuid, new TransitionWorkflowRequest("EnRevision"), 50910, "1700000910", RoleAdmin);
         Assert.False(resHist.Success);
         Assert.Contains("período académico anterior", resHist.Error);
 
         // Plantilla con allowCollaboration:false bloquea invitación
-        var invDenied = await sut.InviteColaboradorAsync(instHist.Uuid, new InviteColaboradorRequest("1700000911"), 50910, "1700000910", new[] { "dosier_docente" });
+        var invDenied = await sut.InviteColaboradorAsync(instHist.Uuid, new InviteColaboradorRequest("1700000911"), 50910, "1700000910", RoleDocente);
         Assert.Null(invDenied);
 
         // Directorio de docentes excluye al solicitante y filtra por query

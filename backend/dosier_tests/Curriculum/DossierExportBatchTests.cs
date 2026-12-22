@@ -15,6 +15,10 @@ namespace dosier_tests.Curriculum;
 
 public class DossierExportBatchTests
 {
+    private static readonly int[] Carrera10 = [10];
+    private static readonly int[] Carrera51001 = [51001];
+    private static readonly int[] Carrera51002 = [51002];
+
     private static DosierContext CreateContext()
     {
         var options = new DbContextOptionsBuilder<DosierContext>()
@@ -50,7 +54,7 @@ public class DossierExportBatchTests
             sut.ExportarLoteAsync(new DescargaLotePeaRequestDto(), "Coord", allowedCarreraIds: Array.Empty<int>()));
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            sut.ExportarLoteAsync(new DescargaLotePeaRequestDto { IdCarrera = 99 }, "Coord", allowedCarreraIds: new[] { 10 }));
+            sut.ExportarLoteAsync(new DescargaLotePeaRequestDto { IdCarrera = 99 }, "Coord", allowedCarreraIds: Carrera10));
     }
 
     [Fact]
@@ -95,7 +99,7 @@ public class DossierExportBatchTests
             Search = "algoritmos",
             Formato = "zip"
         };
-        var zipRes = await sut.ExportarLoteAsync(reqZip, "Admin Ejemplo", new[] { 51001 });
+        var zipRes = await sut.ExportarLoteAsync(reqZip, "Admin Ejemplo", Carrera51001);
         Assert.Equal("application/zip", zipRes.ContentType);
         Assert.Equal(1, zipRes.TotalDocumentos);
         Assert.True(zipRes.FileBytes.Length > 0);
@@ -106,7 +110,7 @@ public class DossierExportBatchTests
             Uuids = new List<string> { inst.Uuid },
             Formato = "pdf_consolidado"
         };
-        var pdfRes = await sut.ExportarLoteAsync(reqPdf, "Admin Ejemplo", new[] { 51001 });
+        var pdfRes = await sut.ExportarLoteAsync(reqPdf, "Admin Ejemplo", Carrera51001);
         Assert.Equal("application/pdf", pdfRes.ContentType);
         Assert.Equal(1, pdfRes.TotalDocumentos);
         Assert.True(pdfRes.FileBytes.Length > 0);
@@ -162,7 +166,7 @@ public class DossierExportBatchTests
             IdDocente = "1700001002",
             Search = "enrutamiento",
             Formato = "pdf_consolidado"
-        }, "Admin Ejemplo", new[] { 51002 });
+        }, "Admin Ejemplo", Carrera51002);
 
         Assert.Equal("application/pdf", res.ContentType);
         Assert.Equal(1, res.TotalDocumentos);
