@@ -80,7 +80,7 @@ export const EmailTemplateModal: React.FC<EmailTemplateModalProps> = ({ template
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             {/* Categoría */}
                             <div className="space-y-1.5">
-                                <label className="text-[11px] font-mono text-text-dim uppercase tracking-wider">Categoría</label>
+                                <span className="block text-[11px] font-mono text-text-dim uppercase tracking-wider">Categoría</span>
                                 <GeistSelect
                                     value={templateForm.categoria || 'GENERAL'}
                                     onChange={val => setTemplateForm(prev => ({ ...prev, categoria: val || 'GENERAL' }))}
@@ -90,7 +90,7 @@ export const EmailTemplateModal: React.FC<EmailTemplateModalProps> = ({ template
 
                             {/* Carrera asociada */}
                             <div className="space-y-1.5">
-                                <label className="text-[11px] font-mono text-text-dim uppercase tracking-wider">Carrera asociada (opcional)</label>
+                                <span className="block text-[11px] font-mono text-text-dim uppercase tracking-wider">Carrera asociada (opcional)</span>
                                 <GeistSelect
                                     value={templateForm.idCarrera || ''}
                                     onChange={val => setTemplateForm(prev => ({ ...prev, idCarrera: val }))}

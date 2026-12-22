@@ -32,7 +32,10 @@ const KNOWN_TEMPLATE_NAMES: Record<string, string> = {
 export const cleanDocumentTitle = (rawTitle: string, codigoPlantilla?: string): string => {
     let text = (rawTitle || '').trim();
     text = text.replace(/^[A-Z]{2,5}-\d{2,4}(?:-\d{2,4})?\s*[·\-—]\s*/i, '').trim();
-    text = text.replace(/[\s·\-—]+$/, '').trim();
+    while (text.length > 0 && (' \t\r\n·-—').includes(text[text.length - 1])) {
+        text = text.slice(0, -1);
+    }
+    text = text.trim();
 
     const upperKey = text.toUpperCase();
     const tplKey = (codigoPlantilla || '').trim().toUpperCase();

@@ -256,9 +256,9 @@ export const SignatureProfileCard: React.FC = () => {
                     </div>
 
                     <div className="space-y-2 pt-2">
-                        <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300 block">
+                        <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300 block">
                             Estilo de firma
-                        </label>
+                        </span>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             {/* Opción 1: Firma y Sello Oficial (Los 2 Combinados) - Solo autoridades/coordinaciones */}
