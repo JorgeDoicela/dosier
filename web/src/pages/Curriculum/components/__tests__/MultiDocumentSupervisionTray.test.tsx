@@ -145,4 +145,63 @@ describe('MultiDocumentSupervisionTray', () => {
         await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' })));
         expect(screen.getByText('No existen documentos registrados para los filtros seleccionados.')).toBeInTheDocument();
     });
+
+    it('formatea todos los ámbitos en la matriz, filtra por búsqueda de texto y permite seleccionar filas individuales', async () => {
+        (documentPortfolioService.getPortfolioAnalytics as ReturnType<typeof vi.fn>).mockResolvedValue([
+            { template_code: 'T_DOC', template_name: 'Informe Docente', scope_type: 'DOCENTE', total: 1, borrador: 1, en_revision: 0, observado: 0, aprobado: 0 },
+            { template_code: 'T_CAR', template_name: 'Informe Carrera', scope_type: 'CARRERA', total: 1, borrador: 0, en_revision: 1, observado: 0, aprobado: 0 },
+            { template_code: 'T_INS', template_name: 'Plan Institucional', scope_type: 'INSTITUCIONAL', total: 1, borrador: 0, en_revision: 0, observado: 0, aprobado: 1 },
+            { template_code: 'T_OTR', template_name: 'Documento Especial', scope_type: 'PERSONALIZADO', total: 1, borrador: 0, en_revision: 0, observado: 1, aprobado: 0 },
+        ]);
+        (documentPortfolioService.getPortfolioTray as ReturnType<typeof vi.fn>).mockResolvedValue([
+            {
+                uuid: 'u-alpha',
+                template_code: 'T_DOC',
+                template_name: 'Informe Docente',
+                title: 'Informe Alfa',
+                scope_type: 'DOCENTE',
+                workflow_state: 'Borrador',
+                sequence_number: 1,
+                firmas_completadas: 0,
+                firmas_requeridas: 1,
+                nombre_docente: 'Ana Pérez',
+            },
+            {
+                uuid: 'u-beta',
+                template_code: 'T_CAR',
+                template_name: 'Informe Carrera',
+                title: 'Informe Beta',
+                scope_type: 'CARRERA',
+                workflow_state: 'EnRevision',
+                sequence_number: 1,
+                firmas_completadas: 1,
+                firmas_requeridas: 2,
+                nombre_carrera: 'Software',
+            },
+        ]);
+
+        render(
+            <MemoryRouter>
+                <MultiDocumentSupervisionTray />
+            </MemoryRouter>
+        );
+
+        await waitFor(() => expect(screen.getByText('Informe Alfa')).toBeInTheDocument());
+        expect(screen.getByText('Docente')).toBeInTheDocument();
+        expect(screen.getByText('Carrera')).toBeInTheDocument();
+        expect(screen.getByText('Institucional')).toBeInTheDocument();
+        expect(screen.getByText('PERSONALIZADO')).toBeInTheDocument();
+
+        // Filtrar por texto de búsqueda
+        const searchInput = screen.getByPlaceholderText('Buscar por documento, asignatura, docente o carrera...');
+        fireEvent.change(searchInput, { target: { value: 'Ana Pérez' } });
+
+        expect(screen.getByText('Informe Alfa')).toBeInTheDocument();
+        expect(screen.queryByText('Informe Beta')).not.toBeInTheDocument();
+
+        // Seleccionar checkbox individual
+        const rowCheckbox = screen.getByLabelText('Seleccionar Informe Docente');
+        fireEvent.click(rowCheckbox);
+        expect(rowCheckbox).toBeChecked();
+    });
 });

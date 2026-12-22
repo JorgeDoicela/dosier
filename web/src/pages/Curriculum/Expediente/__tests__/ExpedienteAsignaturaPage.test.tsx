@@ -24,12 +24,14 @@ vi.mock('../../../../services/documentPortfolioService', () => ({
         getExpedientePortfolio: vi.fn(),
         createPortfolioInstance: vi.fn(),
         syncFromParent: vi.fn(),
+        getColaboradores: vi.fn().mockResolvedValue([]),
+        getDocentesDirectorio: vi.fn().mockResolvedValue([]),
     },
 }));
 
-const renderWithId = (id: string) =>
+const renderWithId = (id: string, query = '') =>
     render(
-        <MemoryRouter initialEntries={[`/documentacion/expediente/${id}`]}>
+        <MemoryRouter initialEntries={[`/documentacion/expediente/${id}${query}`]}>
             <Routes>
                 <Route path="/documentacion/expediente/:idExpediente" element={<ExpedienteAsignaturaPage />} />
             </Routes>
@@ -163,6 +165,15 @@ describe('ExpedienteAsignaturaPage', () => {
         fireEvent.click(screen.getByRole('button', { name: /Sílabo/i }));
         fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
 
+        // Abrir modal de colaboradores y cerrarlo
+        fireEvent.click(screen.getByRole('button', { name: 'Colaboradores' }));
+        await waitFor(() => expect(screen.getByText('Colaboradores del documento')).toBeInTheDocument());
+        fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
+
+        // Navegar pasos con Siguiente y Anterior
+        fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Anterior' }));
+
         // Seleccionar Guía de Estudio (sin iniciar) -> Elaborar (éxito con herencia)
         fireEvent.click(screen.getByRole('button', { name: /Guía de Estudio/i }));
         fireEvent.click(screen.getByRole('button', { name: 'Elaborar' }));
@@ -183,5 +194,49 @@ describe('ExpedienteAsignaturaPage', () => {
         // Volver a Portafolio Docente
         fireEvent.click(screen.getByRole('button', { name: 'Volver a Portafolio Docente' }));
         expect(mockNavigate).toHaveBeenCalledWith('/documentacion/mis-proyectos');
+    });
+
+    it('en modo revision selecciona el primer documento en revisión, navega a revisión y vuelve por breadcrumb', async () => {
+        (documentPortfolioService.getExpedientePortfolio as ReturnType<typeof vi.fn>).mockResolvedValue({
+            id_expediente: 42,
+            id_periodo: '2026-1',
+            id_carrera: 9,
+            id_asignatura: 101,
+            id_asignacion: 77,
+            nombre_asignatura: 'Base de Datos',
+            nombre_carrera: 'Desarrollo de Software',
+            documentos: [
+                {
+                    uuid: 'doc-pea-rev',
+                    template_code: 'PEA_OFICIAL',
+                    workflow_state: 'Aprobado',
+                    firmas_completadas: 3,
+                    firmas_requeridas: 3,
+                    sequence_number: 1,
+                },
+                {
+                    uuid: 'doc-sil-rev',
+                    template_code: 'SILABO',
+                    workflow_state: 'EnRevision',
+                    firmas_completadas: 1,
+                    firmas_requeridas: 2,
+                    sequence_number: 1,
+                },
+            ],
+            plantillas_disponibles: [
+                { code: 'PEA_OFICIAL', name: 'PEA Oficial', cardinality: 'SINGLE', has_inheritance: false },
+                { code: 'SILABO', name: 'Sílabo', cardinality: 'SINGLE', has_inheritance: false },
+            ],
+        });
+
+        renderWithId('42', '?mode=revision');
+
+        await waitFor(() => expect(screen.getByText('Base de Datos')).toBeInTheDocument());
+
+        fireEvent.click(screen.getByRole('button', { name: 'Revisar documento' }));
+        expect(mockNavigate).toHaveBeenCalledWith('/documentacion/revision/doc-sil-rev');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Revisión Curricular' }));
+        expect(mockNavigate).toHaveBeenCalledWith('/documentacion');
     });
 });

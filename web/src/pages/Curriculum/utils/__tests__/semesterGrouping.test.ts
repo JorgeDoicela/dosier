@@ -69,4 +69,26 @@ describe('semesterGrouping', () => {
         expect(matchesSemesterFilter('1', 'PRIMERO')).toBe(true);
         expect(matchesSemesterFilter('1', 'SEGUNDO')).toBe(false);
     });
+
+    it('normaliza etiquetas personalizadas no canónicas con TitleCase y las ordena alfabéticamente al empatar order', () => {
+        expect(normalizeSemesterInfo('  MODULO ESPECIAL  ')).toEqual({
+            key: 'modulo_especial',
+            label: 'Modulo Especial',
+            shortLabel: 'Modulo Especial',
+            badgeNumber: '--',
+            order: 90,
+        });
+
+        const customItems = [
+            { id: 1, nivel: 'ZONA PRACTICA' },
+            { id: 2, nivel: 'AULA ABIERTA' },
+            { id: 3, nivel: 'PRIMERO' },
+        ];
+
+        const options = extractSemesterOptions(customItems, (i) => ({ raw: i.nivel }));
+        expect(options.map((o) => o.label)).toEqual(['Primer Semestre', 'Aula Abierta', 'Zona Practica']);
+
+        const groups = groupItemsBySemester(customItems, (i) => ({ raw: i.nivel }));
+        expect(groups.map((g) => g.label)).toEqual(['Primer Semestre', 'Aula Abierta', 'Zona Practica']);
+    });
 });
