@@ -4,6 +4,9 @@ namespace Dosier.Application.Common.Documents;
 
 public sealed class WorkflowConfigModel
 {
+    [JsonPropertyName("allowCollaboration")]
+    public bool AllowCollaboration { get; set; } = true;
+
     [JsonPropertyName("steps")]
     public List<WorkflowStepDefinition> Steps { get; set; } = new();
 }
@@ -161,10 +164,34 @@ public sealed record RespondColaboracionRequest(
     bool Aceptar
 );
 
+public sealed record DocumentColaboracionInvitacionDto(
+    int IdColaborador,
+    string InstanceUuid,
+    string TemplateCode,
+    string TemplateName,
+    string? Title,
+    int? IdExpediente,
+    string? NombreAsignatura,
+    string? NombreCarrera,
+    string? IdPeriodo,
+    string? NombrePropietario,
+    string RolColaboracion,
+    string EstadoInvitacion,
+    DateTime FechaInvitacion,
+    string? WorkflowState = null
+);
+
+public sealed record DocenteDirectorioItemDto(
+    string IdSigafi,
+    string NombreCompleto,
+    string? Correo
+);
+
 public enum DocumentAccessRole
 {
     SinAcceso = 0,
     Propietario = 1,
     Colaborador = 2,
-    Revisor = 3
+    Revisor = 3,
+    Lector = 4
 }

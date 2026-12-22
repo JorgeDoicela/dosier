@@ -246,7 +246,7 @@ function buildStaticItems(
             category: canEditTemplates ? 'Administración' : 'Navegación',
             icon: canEditTemplates ? FileCode2 : FileText,
             path: '/plantillas',
-            roles: ['ANY'],
+            roles: ['dosier_admin', 'dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector'],
             keywords: ['plantillas', 'templates', 'formatos', 'editor', 'documentos', 'formatos oficiales', 'oficiales', 'descargar', 'pea'],
             boost: canEditTemplates ? 6 : 4
         },

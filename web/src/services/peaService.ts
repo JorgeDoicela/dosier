@@ -286,6 +286,7 @@ export interface PeaBandejaItemDto {
     id_pea: number;
     uuid: string;
     id_asignacion?: number;
+    id_expediente?: number | null;
     id_carrera: number;
     nombre_carrera: string;
     id_asignatura: number;
@@ -411,5 +412,45 @@ export const descargarDossierInstitucionalPdf = async (params?: {
     const fallback = `DOSSIER_INSTITUCIONAL_PEA_${params?.idPeriodo || 'PERIODO'}.pdf`;
     const filename = parseFilenameFromDisposition(response.headers?.['content-disposition'], fallback);
     return { blob, filename };
+};
+
+export type BatchExportFormat = 'zip' | 'pdf_consolidado';
+
+export interface DescargaLotePeaPayload {
+    formato: BatchExportFormat;
+    all_matching_filter: boolean;
+    uuids: string[];
+    id_periodo?: string | null;
+    id_carrera?: number | null;
+    estado?: string | null;
+    modalidad?: string | null;
+    id_docente?: string | null;
+    search?: string | null;
+    template_code?: string | null;
+}
+
+export const descargarLotePeas = async (
+    payload: DescargaLotePeaPayload
+): Promise<{ fileName: string; totalDocumentos: number }> => {
+    const response = await api.post('/pea/descarga-lote', payload, {
+        responseType: 'blob'
+    });
+    const isPdf = payload.formato === 'pdf_consolidado';
+    const contentType = isPdf ? 'application/pdf' : 'application/zip';
+    const fallback = `DOSIER_LOTE_${payload.id_periodo || 'FILTRO'}.${isPdf ? 'pdf' : 'zip'}`;
+    const fileName = parseFilenameFromDisposition(response.headers?.['content-disposition'], fallback);
+    const totalDocumentos = Number(response.headers?.['x-batch-total-documents'] ?? 0);
+
+    const blob = new Blob([response.data], { type: contentType });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', fileName);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+
+    return { fileName, totalDocumentos };
 };
 

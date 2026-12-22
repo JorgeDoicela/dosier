@@ -23,6 +23,7 @@ interface DesignarCoordinadorModalProps {
 }
 
 const CARGO_LABELS: Record<CargoCurricularTipo, string> = {
+    RECTOR: 'Rector',
     VICERRECTOR: 'Vicerrector Académico',
     COORD_ACADEMICO: 'Coordinador Académico',
     COORD_CARRERA: 'Coordinador de Carrera'
@@ -122,7 +123,7 @@ export const DesignarCoordinadorModal: React.FC<DesignarCoordinadorModalProps> =
     const selectedConflictoSoD = getConflictoSoD(selected);
 
     const requiereConfirmacionVicerrector =
-        cargoCurricular === 'VICERRECTOR' &&
+        (cargoCurricular === 'VICERRECTOR' || cargoCurricular === 'COORD_ACADEMICO') &&
         esPeriodoActivo &&
         Boolean(selected) &&
         Boolean(coordinadorActualSigafi) &&
@@ -148,7 +149,7 @@ export const DesignarCoordinadorModal: React.FC<DesignarCoordinadorModalProps> =
                 confirmar_reemplazo_propio: requiereConfirmacionVicerrector ? confirmarTransferencia : false
             });
 
-            if (esPeriodoActivo && cargoCurricular === 'VICERRECTOR') {
+            if (esPeriodoActivo && (cargoCurricular === 'VICERRECTOR' || cargoCurricular === 'COORD_ACADEMICO')) {
                 await refreshUser().catch(() => {});
             }
 
@@ -343,7 +344,7 @@ export const DesignarCoordinadorModal: React.FC<DesignarCoordinadorModalProps> =
                                     className="mt-0.5 w-4 h-4 rounded border-amber-400 accent-[#0070f3] cursor-pointer"
                                 />
                                 <span>
-                                    Confirmo la transferencia del cargo de Vicerrector Académico en el período activo. Esto revocará inmediatamente el rol del titular anterior y lo asignará al nuevo designado.
+                                    Confirmo la transferencia del cargo de {CARGO_LABELS[cargoCurricular]} en el período activo. Esto revocará inmediatamente el rol del titular anterior y lo asignará al nuevo designado.
                                 </span>
                             </label>
                         )}

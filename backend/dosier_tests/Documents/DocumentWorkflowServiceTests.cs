@@ -213,4 +213,187 @@ public class DocumentWorkflowServiceTests
 
         Assert.True(await sut.HasCompletedAllRequiredSignaturesAsync(inst.Uuid));
     }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "MultiDocumentWorkflow")]
+    public async Task ColaboradoresMultiDocumento_ListaInvitacionesYPermiteRetirarSoloAlPropietario()
+    {
+        await using var db = CreateContext(nameof(ColaboradoresMultiDocumento_ListaInvitacionesYPermiteRetirarSoloAlPropietario));
+
+        db.DocumentTemplates.Add(DocumentTemplate.Create(
+            code: "PLAN_ANALITICO",
+            name: "Plan Analítico 2026",
+            htmlContent: "<html></html>",
+            category: DocumentCategory.PeaCurricular
+        ));
+
+        var inst = DocumentInstance.Create(
+            templateCode: "PLAN_ANALITICO",
+            templateVersion: 1,
+            entityUuid: "exp-55",
+            createdBy: "10",
+            title: "Plan Analítico Matemáticas",
+            idCarrera: 3,
+            idDocentePropietario: "PROF-10",
+            idExpediente: 55
+        );
+        db.DocumentInstances.Add(inst);
+        await db.SaveChangesAsync();
+
+        var sut = CreateSut(db);
+
+        var invited = await sut.InviteColaboradorAsync(
+            inst.Uuid,
+            new InviteColaboradorRequest("PROF-77", "COAUTOR"),
+            idUsuario: 10,
+            idSigafi: "PROF-10",
+            roles: new[] { "dosier_docente" });
+        Assert.NotNull(invited);
+
+        var pendientes = await sut.GetMisInvitacionesColaboracionAsync("PROF-77");
+        Assert.Single(pendientes);
+        Assert.Equal("PLAN_ANALITICO", pendientes[0].TemplateCode);
+        Assert.Equal(55, pendientes[0].IdExpediente);
+
+        // Un tercero no puede retirar al colaborador
+        var removedByThird = await sut.RemoveColaboradorAsync(
+            inst.Uuid, invited!.IdColaborador, idUsuario: 88, idSigafi: "PROF-88", roles: new[] { "dosier_docente" });
+        Assert.False(removedByThird);
+
+        // El propietario sí puede retirarlo
+        var removedByOwner = await sut.RemoveColaboradorAsync(
+            inst.Uuid, invited.IdColaborador, idUsuario: 10, idSigafi: "PROF-10", roles: new[] { "dosier_docente" });
+        Assert.True(removedByOwner);
+
+        var pendientesDespues = await sut.GetMisInvitacionesColaboracionAsync("PROF-77");
+        Assert.Empty(pendientesDespues);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "MultiDocumentWorkflow")]
+    public async Task ColaboradoresMultiDocumento_AceptarPasaAColaboracionesActivasYRespetaAllowCollaboration()
+    {
+        await using var db = CreateContext(nameof(ColaboradoresMultiDocumento_AceptarPasaAColaboracionesActivasYRespetaAllowCollaboration));
+
+        db.DocumentTemplates.Add(DocumentTemplate.Create(
+            code: "PLAN_ANALITICO",
+            name: "Plan Analítico 2026",
+            htmlContent: "<html></html>",
+            category: DocumentCategory.PeaCurricular
+        ));
+
+        db.DocumentTemplates.Add(DocumentTemplate.Create(
+            code: "INFORME_INDIVIDUAL",
+            name: "Informe Individual",
+            htmlContent: "<html></html>",
+            category: DocumentCategory.PeaCurricular,
+            workflowConfigJson: "{\"allowCollaboration\":false,\"steps\":[]}"
+        ));
+
+        var instColab = DocumentInstance.Create(
+            templateCode: "PLAN_ANALITICO",
+            templateVersion: 1,
+            entityUuid: "exp-60",
+            createdBy: "10",
+            title: "Plan Analítico",
+            idCarrera: 3,
+            idDocentePropietario: "PROF-10",
+            idExpediente: 60
+        );
+        var instIndividual = DocumentInstance.Create(
+            templateCode: "INFORME_INDIVIDUAL",
+            templateVersion: 1,
+            entityUuid: "exp-60",
+            createdBy: "10",
+            title: "Informe Individual",
+            idCarrera: 3,
+            idDocentePropietario: "PROF-10",
+            idExpediente: 60
+        );
+        db.DocumentInstances.AddRange(instColab, instIndividual);
+        await db.SaveChangesAsync();
+
+        var sut = CreateSut(db);
+
+        // Plantilla con allowCollaboration: false rechaza invitaciones
+        var blocked = await sut.InviteColaboradorAsync(
+            instIndividual.Uuid,
+            new InviteColaboradorRequest("PROF-77", "COAUTOR"),
+            idUsuario: 10,
+            idSigafi: "PROF-10",
+            roles: new[] { "dosier_docente" });
+        Assert.Null(blocked);
+
+        // Plantilla colaborativa permite invitar y aceptar -> pasa a colaboraciones activas
+        var invited = await sut.InviteColaboradorAsync(
+            instColab.Uuid,
+            new InviteColaboradorRequest("PROF-77", "COAUTOR"),
+            idUsuario: 10,
+            idSigafi: "PROF-10",
+            roles: new[] { "dosier_docente" });
+        Assert.NotNull(invited);
+
+        var accepted = await sut.RespondColaboracionAsync(
+            instColab.Uuid,
+            new RespondColaboracionRequest(true),
+            idSigafi: "PROF-77");
+        Assert.True(accepted);
+
+        Assert.Empty(await sut.GetMisInvitacionesColaboracionAsync("PROF-77"));
+
+        var activas = await sut.GetMisColaboracionesActivasAsync("PROF-77");
+        Assert.Single(activas);
+        Assert.Equal(instColab.Uuid, activas[0].InstanceUuid);
+        Assert.Equal("Aceptado", activas[0].EstadoInvitacion);
+        Assert.Equal("Borrador", activas[0].WorkflowState);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "MultiDocumentWorkflow")]
+    public async Task ObservacionesMultiDocumento_PermiteCrearYEliminarYValidaInstancia()
+    {
+        await using var db = CreateContext(nameof(ObservacionesMultiDocumento_PermiteCrearYEliminarYValidaInstancia));
+
+        db.DocumentTemplates.Add(DocumentTemplate.Create(
+            code: "PLAN_ANALITICO",
+            name: "Plan Analítico 2026",
+            htmlContent: "<html></html>",
+            category: DocumentCategory.PeaCurricular));
+
+        var inst = DocumentInstance.Create("PLAN_ANALITICO", 1, "exp-88", "10", idCarrera: 5, idExpediente: 88);
+        inst.SetWorkflowState("EnRevision");
+        db.DocumentInstances.Add(inst);
+        await db.SaveChangesAsync();
+
+        var sut = CreateSut(db);
+
+        var created = await sut.AddObservacionAsync(
+            inst.Uuid,
+            new CreateObservacionRequest("matriz_unidades", "Ajustar horas de la unidad 1"),
+            idUsuario: 99,
+            idSigafi: "COORD-1",
+            roles: new[] { "dosier_admin" });
+        Assert.NotNull(created);
+
+        var listBefore = await sut.GetObservacionesAsync(inst.Uuid);
+        Assert.Single(listBefore);
+
+        var deleted = await sut.DeleteObservacionAsync(
+            inst.Uuid,
+            created!.IdObservacion,
+            idUsuario: 99,
+            idSigafi: "COORD-1",
+            roles: new[] { "dosier_admin" });
+        Assert.True(deleted);
+
+        var listAfter = await sut.GetObservacionesAsync(inst.Uuid);
+        Assert.Empty(listAfter);
+
+        var validation = await sut.ValidateInstanceAsync(inst.Uuid);
+        Assert.NotNull(validation);
+        Assert.True(validation!.IsValid);
+    }
 }

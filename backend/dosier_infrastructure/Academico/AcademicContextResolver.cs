@@ -11,19 +11,27 @@ public class AcademicContextResolver : IAcademicContextResolver
     private readonly DosierContext _context;
     private readonly ILogger<AcademicContextResolver> _logger;
     private readonly ICatalogoAcademicoResolver? _catalogoResolver;
+    private readonly IPeriodoInstitucionalResolver? _periodoResolver;
 
     public AcademicContextResolver(
         DosierContext context,
         ILogger<AcademicContextResolver> logger,
-        ICatalogoAcademicoResolver? catalogoResolver = null)
+        ICatalogoAcademicoResolver? catalogoResolver = null,
+        IPeriodoInstitucionalResolver? periodoResolver = null)
     {
         _context = context;
         _logger = logger;
         _catalogoResolver = catalogoResolver;
+        _periodoResolver = periodoResolver;
     }
 
     private ICatalogoAcademicoResolver GetCatalogoResolver() =>
         _catalogoResolver ?? new CatalogoAcademicoResolver(_context);
+
+    private IPeriodoInstitucionalResolver GetPeriodoResolver() =>
+        _periodoResolver ?? new PeriodoInstitucionalResolver(
+            _context,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<PeriodoInstitucionalResolver>.Instance);
 
     public async Task<AcademicContextDto?> ResolveByAssignmentAsync(
         int idAsignacion,
@@ -118,15 +126,14 @@ public class AcademicContextResolver : IAcademicContextResolver
                 modalidadesMapExtra.TryGetValue(assignment.IdModalidad, out var extraModality);
                 var extraSection = await _context.Secciones.AsNoTracking()
                     .FirstOrDefaultAsync(s => s.IdSeccion == assignment.IdSeccion, cancellationToken);
-                var extraPeriod = await _context.Periodos.AsNoTracking()
-                    .FirstOrDefaultAsync(p => p.IdPeriodo == assignment.IdPeriodo, cancellationToken);
+                var extraPeriodNombre = await GetPeriodoResolver().GetNombrePeriodoAsync(assignment.IdPeriodo, cancellationToken);
 
                 return new AcademicContextDto
                 {
                     IdAsignacion = assignment.IdAsignacion,
                     IdProfesor = assignment.IdProfesor,
                     IdPeriodo = assignment.IdPeriodo,
-                    NombrePeriodo = !string.IsNullOrWhiteSpace(extraPeriod?.Detalle) ? extraPeriod.Detalle : assignment.IdPeriodo,
+                    NombrePeriodo = extraPeriodNombre ?? assignment.IdPeriodo,
                     IdCarrera = career.IdCarrera,
                     NombreCarrera = career.Nombre,
                     CodigoCarrera = !string.IsNullOrWhiteSpace(career.AliasCarrera) ? career.AliasCarrera : career.CodigoCases,
@@ -224,8 +231,7 @@ public class AcademicContextResolver : IAcademicContextResolver
             autonomousHours = Math.Max(0m, (decimal)totalHours - teachingHours - practicalHours);
         }
 
-        var period = await _context.Periodos.AsNoTracking()
-            .FirstOrDefaultAsync(p => p.IdPeriodo == assignment.IdPeriodo, cancellationToken);
+        var periodNombre = await GetPeriodoResolver().GetNombrePeriodoAsync(assignment.IdPeriodo, cancellationToken);
 
         _logger.LogDebug(
             "Contexto academico resuelto para asignacion {AssignmentId} mediante {GridSource}",
@@ -237,7 +243,7 @@ public class AcademicContextResolver : IAcademicContextResolver
             IdAsignacion = assignment.IdAsignacion,
             IdProfesor = assignment.IdProfesor,
             IdPeriodo = assignment.IdPeriodo,
-            NombrePeriodo = !string.IsNullOrWhiteSpace(period?.Detalle) ? period.Detalle : assignment.IdPeriodo,
+            NombrePeriodo = periodNombre ?? assignment.IdPeriodo,
             IdCarrera = career.IdCarrera,
             NombreCarrera = career.Nombre,
             CodigoCarrera = !string.IsNullOrWhiteSpace(career.AliasCarrera) ? career.AliasCarrera : career.CodigoCases,

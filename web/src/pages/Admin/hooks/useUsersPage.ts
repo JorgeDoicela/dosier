@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { usersService, type ManagedUserDto, type RoleDto } from '../../../services/usersService';
-import type { UsersTabMode } from '../components/UsersPage/UsersHeader';
+import type { UsersTabMode, FiltroElegibleMode } from '../components/UsersPage/UsersHeader';
 
 export type ManagedUser = ManagedUserDto;
 export type Role = RoleDto;
@@ -33,6 +33,7 @@ export const useUsersPage = () => {
     const typeParam = searchParams.get('type')?.toUpperCase();
     const activeTab: UsersTabMode = 
         typeParam === 'CARRERAS' ? 'CARRERAS' :
+        typeParam === 'GRUPOS' ? 'GRUPOS' :
         typeParam === 'ADMINISTRATIVO' ? 'ADMINISTRATIVOS' : 'DOCENTES';
     const userType: 'DOCENTE' | 'ADMINISTRATIVO' = 
         (typeParam === 'ADMINISTRATIVO') ? 'ADMINISTRATIVO' : 'DOCENTE';
@@ -40,6 +41,7 @@ export const useUsersPage = () => {
 
     // Subfiltros de segmentación
     const [filtroDocente, setFiltroDocente] = useState<'CON_DOCENCIA' | 'TODOS'>('CON_DOCENCIA');
+    const [filtroElegible, setFiltroElegible] = useState<FiltroElegibleMode>('TODOS');
     const soloConHoras = filtroDocente === 'CON_DOCENCIA';
     const setSoloConHoras = (val: boolean) => setFiltroDocente(val ? 'CON_DOCENCIA' : 'TODOS');
     const [estadoEstudiante, setEstadoEstudiante] = useState<'ACTIVO' | 'GRADUADO' | 'TODOS'>('ACTIVO');
@@ -55,6 +57,8 @@ export const useUsersPage = () => {
             const next = new URLSearchParams(prev);
             if (tab === 'CARRERAS') {
                 next.set('type', 'CARRERAS');
+            } else if (tab === 'GRUPOS') {
+                next.set('type', 'GRUPOS');
             } else if (tab === 'ADMINISTRATIVOS') {
                 next.set('type', 'ADMINISTRATIVO');
             } else {
@@ -93,7 +97,7 @@ export const useUsersPage = () => {
     });
 
     const fetchUsers = async () => {
-        if (activeTab === 'CARRERAS') return;
+        if (activeTab === 'CARRERAS' || activeTab === 'GRUPOS') return;
         setLoading(true);
         setError('');
         try {
@@ -107,6 +111,8 @@ export const useUsersPage = () => {
                 origenEstudiante,
                 departamento
             });
+            if (filtroElegible === 'ELEGIBLES') params.set('soloElegibles', 'true');
+            else if (filtroElegible === 'NO_ELEGIBLES') params.set('soloElegibles', 'false');
             const data = await usersService.getUsers(params);
             const items: ManagedUser[] = data.items || [];
             setUsers(items);
@@ -131,7 +137,7 @@ export const useUsersPage = () => {
         }, search ? 280 : 0);
 
         return () => clearTimeout(timer);
-    }, [search, userType, page, filtroDocente, departamento, activeTab]);
+    }, [search, userType, page, filtroDocente, filtroElegible, departamento, activeTab]);
 
     // Deep-link from CommandPalette
     useEffect(() => {
@@ -309,6 +315,22 @@ export const useUsersPage = () => {
         setSoloConHoras,
         filtroDocente,
         setFiltroDocente,
+        filtroElegible,
+        setFiltroElegible,
+        handleToggleElegible: async (u: ManagedUser) => {
+            if (!u.id_usuario) return;
+            const nextVal = !(u.elegible ?? true);
+            try {
+                await usersService.updateUserElegible(u.id_usuario, nextVal);
+                if (filtroElegible !== 'TODOS') {
+                    await fetchUsers();
+                } else {
+                    setUsers(prev => prev.map(item => item.id_profesor === u.id_profesor ? { ...item, elegible: nextVal } : item));
+                }
+            } catch (err: any) {
+                setError(err?.response?.data?.message || err?.message || 'No se pudo actualizar la elegibilidad del usuario.');
+            }
+        },
         estadoEstudiante,
         setEstadoEstudiante,
         origenEstudiante,

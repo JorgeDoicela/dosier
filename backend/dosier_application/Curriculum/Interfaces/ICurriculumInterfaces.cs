@@ -11,13 +11,6 @@ namespace dosier_application.Curriculum.Interfaces
         Task<List<PeriodoAcademicoDto>> GetPeriodosAcademicosAsync();
     }
 
-    public interface INormativaService
-    {
-        Task<List<NormativaDto>> GetNormativasVigentesAsync(string? organismo = null);
-        Task<List<NormativaArticuloDto>> GetChecklistCurricularAsync(string? organismo = null);
-        Task<ModeloEducativoDto?> GetModeloEducativoVigenteAsync();
-    }
-
     public interface IPerfilEgresoService
     {
         Task<PerfilEgresoDto?> GetPerfilByCarreraMallaAsync(int idCarrera, int idMalla);
@@ -114,12 +107,38 @@ namespace dosier_application.Curriculum.Interfaces
         string IdPeriodo,
         string NombrePeriodo);
 
+    public class DescargaLotePeaRequestDto
+    {
+        public string Formato { get; set; } = "zip"; // "zip" | "pdf_consolidado"
+        public bool AllMatchingFilter { get; set; } = false;
+        public List<string> Uuids { get; set; } = new();
+        public string? IdPeriodo { get; set; }
+        public int? IdCarrera { get; set; }
+        public string? Estado { get; set; }
+        public string? Modalidad { get; set; }
+        public string? IdDocente { get; set; }
+        public string? Search { get; set; }
+        public string? TemplateCode { get; set; }
+    }
+
+    public record BatchExportResult(
+        byte[] FileBytes,
+        string ContentType,
+        string FileName,
+        int TotalDocumentos);
+
     public interface IDossierExportService
     {
         Task<DossierPdfResult> CompilarDossierPeriodoAsync(
             string? idPeriodo,
             int? idCarrera,
             string usuarioEmisor,
+            System.Threading.CancellationToken cancellationToken = default);
+
+        Task<BatchExportResult> ExportarLoteAsync(
+            DescargaLotePeaRequestDto request,
+            string usuarioEmisor,
+            IReadOnlyCollection<int>? allowedCarreraIds = null,
             System.Threading.CancellationToken cancellationToken = default);
     }
 }

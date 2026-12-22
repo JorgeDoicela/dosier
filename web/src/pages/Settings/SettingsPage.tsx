@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { User, Loader2, Shield, CheckCircle2, Info, CheckCircle, XCircle, Settings2, HardDrive, Video } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../../components/Common/PageHeader';
+import { PageContainer } from '../../components/Common/PageContainer';
 import { authService } from '../../services/authService';
 import { lopdpService } from '../../services/lopdpService';
 import { documentTemplateService } from '../../services/documentTemplateService';
@@ -189,7 +190,7 @@ const SettingsPage: React.FC = () => {
     };
 
     return (
-        <div className="bg-[#f8fafc] dark:bg-[#0b0d11] p-6 md:p-8 space-y-8 animate-fade-up">
+        <PageContainer innerClassName="space-y-8 animate-fade-up">
             <PageHeader
                 kicker={
                     activeMainTab === 'parametros' ? 'Parámetros del Sistema'
@@ -288,14 +289,14 @@ const SettingsPage: React.FC = () => {
                         <Loader2 className="animate-spin text-[#0070f3]" size={24} />
                     </div>
                 ) : (
-                    <div className="bg-surface p-6 rounded-lg border border-slate-200/90 dark:border-zinc-800 space-y-6">
+                    <div className="bg-white dark:bg-zinc-950 p-6 rounded-xl border border-slate-200 dark:border-zinc-800 space-y-6">
                         <h2 className="text-xs font-semibold uppercase tracking-wider text-text-main flex items-center gap-2 font-mono">
                             <Shield size={16} className="text-[#0070f3]" />
                             Firma Electrónica y Protección de Datos (LOPDP)
                         </h2>
 
                         <div className="space-y-4">
-                            <div className="flex items-start gap-3 p-4 bg-surface border border-slate-200/90 dark:border-zinc-800 rounded-lg">
+                            <div className="flex items-start gap-3 p-4 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl">
                                 <input
                                     type="checkbox"
                                     id="termsConsent"
@@ -423,7 +424,7 @@ const SettingsPage: React.FC = () => {
             ) : activeMainTab === 'videos' && canManageStorage ? (
                 <HelpVideosAdminPanel />
             ) : null}
-        </div>
+        </PageContainer>
     );
 };
 

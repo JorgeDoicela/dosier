@@ -1,8 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Bell, RotateCcw, ChevronDown } from 'lucide-react';
-import { COLORES_OPCIONES, type CalendarioCarrera } from '../../../services/calendarioService';
-import type { EventoAlcance } from '../hooks/useCalendarioEvents';
+import { X, ChevronDown, Search } from 'lucide-react';
+import {
+    COLORES_OPCIONES,
+    type CalendarioCarrera,
+    type CalendarioPlantilla,
+    type CalendarioDocente,
+} from '../../../services/calendarioService';
+import type { EventoAlcance, ParentEventContext } from '../hooks/useCalendarioEvents';
 import './EventoDrawers.css';
 
 interface EventoFormDrawerProps {
@@ -40,9 +45,19 @@ interface EventoFormDrawerProps {
     aplicarAlcanceDefaults: (alcance: EventoAlcance) => void;
     formIdCarrera: number | null;
     setFormIdCarrera: (id: number | null) => void;
+    formCodigoPlantilla?: string;
+    setFormCodigoPlantilla?: (v: string) => void;
+    formDestinatarioCarreras?: number[];
+    setFormDestinatarioCarreras?: (ids: number[]) => void;
+    formDestinatarioDocentes?: string[];
+    setFormDestinatarioDocentes?: (ids: string[]) => void;
+    formParentContext?: ParentEventContext | null;
     carrerasUsuario: CalendarioCarrera[];
+    plantillasCatalogo?: CalendarioPlantilla[];
+    docentesCatalogo?: CalendarioDocente[];
     canPublishInstituto: boolean;
     canCreateCoordinacion: boolean;
+    canAssignDocentes?: boolean;
 }
 
 export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
@@ -74,57 +89,93 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
     aplicarAlcanceDefaults,
     formIdCarrera,
     setFormIdCarrera,
+    formCodigoPlantilla = '',
+    setFormCodigoPlantilla = () => {},
+    formDestinatarioCarreras = [],
+    setFormDestinatarioCarreras = () => {},
+    formDestinatarioDocentes = [],
+    setFormDestinatarioDocentes = () => {},
+    formParentContext = null,
     carrerasUsuario,
+    plantillasCatalogo = [],
+    docentesCatalogo = [],
     canPublishInstituto,
     canCreateCoordinacion,
+    canAssignDocentes = false,
 }) => {
     const [showOpciones, setShowOpciones] = useState(false);
+    const [docenteSearch, setDocenteSearch] = useState('');
 
     useEffect(() => {
         if (isOpen) {
             setShowOpciones(isEditing);
+            setDocenteSearch('');
         }
     }, [isOpen, isEditing]);
 
+    const docentesFiltrados = useMemo(() => {
+        const q = docenteSearch.trim().toLowerCase();
+        return docentesCatalogo.filter(d => {
+            if (formIdCarrera && d.id_carrera !== formIdCarrera) return false;
+            if (!q) return true;
+            return d.nombre.toLowerCase().includes(q) || d.id_sigafi.toLowerCase().includes(q);
+        });
+    }, [docentesCatalogo, formIdCarrera, docenteSearch]);
+
     if (!isOpen) return null;
 
-    const availableScopesCount =
-        (carrerasUsuario.length > 0 ? 1 : 0) +
-        (canCreateCoordinacion ? 1 : 0) +
-        (canPublishInstituto ? 1 : 0);
+    const isDesglose = Boolean(formParentContext && !isEditing);
+    const fechaTecho = formParentContext?.fechaTecho || undefined;
+
+    const toggleCarreraDestinataria = (idCarrera: number) => {
+        if (formDestinatarioCarreras.includes(idCarrera)) {
+            setFormDestinatarioCarreras(formDestinatarioCarreras.filter(c => c !== idCarrera));
+        } else {
+            setFormDestinatarioCarreras([...formDestinatarioCarreras, idCarrera]);
+        }
+    };
+
+    const toggleDocenteDestinatario = (idSigafi: string) => {
+        if (formDestinatarioDocentes.includes(idSigafi)) {
+            setFormDestinatarioDocentes(formDestinatarioDocentes.filter(d => d !== idSigafi));
+        } else {
+            setFormDestinatarioDocentes([...formDestinatarioDocentes, idSigafi]);
+        }
+    };
 
     const alcanceConfig =
         formAlcance === 'instituto'
             ? { label: 'Todo el instituto', dotClass: 'bg-emerald-600', desc: 'Visible para todo el ISTPET' }
-            : formAlcance === 'carrera'
-                ? {
-                    label: 'Toda la carrera',
-                    dotClass: 'bg-[#0070f3]',
-                    desc: carrerasUsuario.length === 1
-                        ? carrerasUsuario[0].nombre
-                        : 'Visible para docentes y coordinación',
-                }
-                : {
-                    label: 'Gestión de coordinación',
-                    dotClass: 'bg-amber-500',
-                    desc: 'Visible para coordinación y Coordinación Académica (oculto a docentes)',
-                };
+            : formAlcance === 'docente'
+                ? { label: 'Docentes específicos', dotClass: 'bg-violet-500', desc: 'Visible únicamente para los docentes seleccionados y coordinación' }
+                : formAlcance === 'carrera'
+                    ? {
+                        label: 'Toda la carrera',
+                        dotClass: 'bg-[#0070f3]',
+                        desc: carrerasUsuario.length === 1
+                            ? carrerasUsuario[0].nombre
+                            : 'Visible para docentes y coordinación de carrera',
+                    }
+                    : {
+                        label: canPublishInstituto ? 'Coordinadores de carrera' : 'Gestión de coordinación',
+                        dotClass: 'bg-amber-500',
+                        desc: canPublishInstituto
+                            ? 'Directriz o plazo dirigido a coordinadores (oculto a docentes)'
+                            : 'Visible para coordinación y Coordinación Académica (oculto a docentes)',
+                    };
 
     return createPortal(
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/70 animate-in fade-in duration-200">
-            <div
-                className="absolute inset-0 cursor-pointer"
-                onClick={onClose}
-            />
+            <div className="absolute inset-0 cursor-pointer" onClick={onClose} />
 
             <form
                 onSubmit={handleSaveEvent}
-                className="relative w-full max-w-2xl max-h-[90vh] bg-white dark:bg-zinc-950 border border-slate-200/90 dark:border-zinc-800 rounded-xl shadow-2xl flex flex-col z-10 animate-in zoom-in-95 duration-200 overflow-hidden"
+                className="relative w-full max-w-2xl max-h-[90vh] bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl shadow-2xl flex flex-col z-10 animate-in zoom-in-95 duration-200 overflow-hidden"
             >
-                <div className="flex items-center justify-between px-8 py-6 border-b border-slate-200/90 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900">
+                <div className="flex items-center justify-between px-8 py-5 border-b border-slate-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900">
                     <div>
-                        <h2 className="text-xl font-bold tracking-tight text-text-main font-sans">
-                            {isEditing ? 'Editar evento' : 'Nuevo evento'}
+                        <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-zinc-100 font-sans">
+                            {isDesglose ? 'Asignar fecha a docentes' : isEditing ? 'Editar evento' : 'Nuevo evento o plazo'}
                         </h2>
                         <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 flex items-center gap-1.5">
                             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${alcanceConfig.dotClass}`} />
@@ -136,73 +187,174 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                     <button
                         type="button"
                         onClick={onClose}
-                        className="p-2 rounded-lg text-text-dim hover:text-text-main hover:bg-surface-hover transition-colors cursor-pointer"
+                        aria-label="Cerrar formulario"
+                        className="p-2 rounded-lg text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                     >
                         <X size={18} />
                     </button>
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-8 space-y-5 bg-white dark:bg-zinc-950">
-                    {availableScopesCount > 1 && (
-                        <div className="space-y-1.5">
-                            <label className="section-label block">Alcance de visibilidad</label>
-                            <div className="flex flex-wrap gap-2">
-                                {carrerasUsuario.length > 0 && (
+                    {/* Banner de techo en cascada */}
+                    {formParentContext && (
+                        <div className="p-4 rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-zinc-900 space-y-1">
+                            <p className="text-[11px] font-mono uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                                Plazo superior asignado
+                            </p>
+                            <p className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                                {formParentContext.titulo}
+                            </p>
+                            {formParentContext.fechaTecho && (
+                                <p className="text-xs text-slate-600 dark:text-zinc-300">
+                                    Fecha techo máxima permitida: <span className="font-mono font-semibold">{formParentContext.fechaTecho}</span>
+                                </p>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Alcance */}
+                    <div className="space-y-1.5">
+                        <label className="section-label block">
+                            {isDesglose ? 'Destinatarios de la asignación' : 'Alcance de visibilidad'}
+                        </label>
+                        <div className="flex flex-wrap gap-2">
+                            {!isDesglose && canPublishInstituto && (
+                                <button
+                                    type="button"
+                                    onClick={() => aplicarAlcanceDefaults('instituto')}
+                                    className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
+                                        formAlcance === 'instituto'
+                                            ? 'bg-[#0070f3] text-white border-[#0070f3] font-semibold'
+                                            : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800'
+                                    }`}
+                                >
+                                    Todo el instituto
+                                </button>
+                            )}
+                            {!isDesglose && canCreateCoordinacion && (
+                                <button
+                                    type="button"
+                                    onClick={() => aplicarAlcanceDefaults('coordinacion')}
+                                    className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
+                                        formAlcance === 'coordinacion'
+                                            ? 'bg-[#0070f3] text-white border-[#0070f3] font-semibold'
+                                            : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800'
+                                    }`}
+                                >
+                                    {canPublishInstituto ? 'Coordinadores de carrera' : 'Gestión de coordinación'}
+                                </button>
+                            )}
+                            {carrerasUsuario.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => aplicarAlcanceDefaults('carrera')}
+                                    className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
+                                        formAlcance === 'carrera'
+                                            ? 'bg-[#0070f3] text-white border-[#0070f3] font-semibold'
+                                            : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800'
+                                    }`}
+                                >
+                                    Toda la carrera
+                                </button>
+                            )}
+                            {canAssignDocentes && (
+                                <button
+                                    type="button"
+                                    onClick={() => aplicarAlcanceDefaults('docente')}
+                                    className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
+                                        formAlcance === 'docente'
+                                            ? 'bg-[#0070f3] text-white border-[#0070f3] font-semibold'
+                                            : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800'
+                                    }`}
+                                >
+                                    Docentes específicos
+                                </button>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Selector de documento vinculado (opcional) */}
+                    {!isDesglose && (
+                        <div className="space-y-1">
+                            <label className="section-label mb-1.5 block">Documento vinculado (opcional)</label>
+                            <select
+                                value={formCodigoPlantilla}
+                                onChange={(e) => {
+                                    const code = e.target.value;
+                                    setFormCodigoPlantilla(code);
+                                    if (code && !formTitulo.trim()) {
+                                        const found = plantillasCatalogo.find(p => p.codigo === code);
+                                        if (found) setFormTitulo(`Entrega: ${found.nombre}`);
+                                    }
+                                }}
+                                className="input-vercel text-xs bg-white dark:bg-zinc-950"
+                            >
+                                <option value="">Ninguno (reunión, hito o actividad general)</option>
+                                {plantillasCatalogo.map(p => (
+                                    <option key={p.codigo} value={p.codigo}>
+                                        {p.nombre}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
+
+                    {/* Selección de carreras múltiples para Coordinación Académica -> Coordinadores de Carrera */}
+                    {formAlcance === 'coordinacion' && canPublishInstituto && carrerasUsuario.length > 0 && (
+                        <div className="space-y-2">
+                            <div className="flex items-center justify-between">
+                                <label className="section-label block">
+                                    Carreras destinatarias (vacío = todas las carreras)
+                                </label>
+                                {formDestinatarioCarreras.length > 0 && (
                                     <button
                                         type="button"
-                                        onClick={() => aplicarAlcanceDefaults('carrera')}
-                                        className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
-                                            formAlcance === 'carrera'
-                                                ? 'bg-[#0070f3] text-white border-[#0070f3] font-semibold'
-                                                : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800'
-                                        }`}
+                                        onClick={() => setFormDestinatarioCarreras([])}
+                                        className="text-xs text-[#0070f3] hover:underline cursor-pointer"
                                     >
-                                        Toda la carrera
+                                        Limpiar selección ({formDestinatarioCarreras.length})
                                     </button>
                                 )}
-                                {canCreateCoordinacion && (
-                                    <button
-                                        type="button"
-                                        onClick={() => aplicarAlcanceDefaults('coordinacion')}
-                                        className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
-                                            formAlcance === 'coordinacion'
-                                                ? 'bg-[#0070f3] text-white border-[#0070f3] font-semibold'
-                                                : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800'
-                                        }`}
-                                    >
-                                        Gestión de coordinación
-                                    </button>
-                                )}
-                                {canPublishInstituto && (
-                                    <button
-                                        type="button"
-                                        onClick={() => aplicarAlcanceDefaults('instituto')}
-                                        className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
-                                            formAlcance === 'instituto'
-                                                ? 'bg-[#0070f3] text-white border-[#0070f3] font-semibold'
-                                                : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800'
-                                        }`}
-                                    >
-                                        Todo el instituto
-                                    </button>
-                                )}
+                            </div>
+                            <div className="max-h-36 overflow-y-auto rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 divide-y divide-slate-100 dark:divide-zinc-800">
+                                {carrerasUsuario.map(c => {
+                                    const checked = formDestinatarioCarreras.includes(c.id_carrera);
+                                    return (
+                                        <label
+                                            key={c.id_carrera}
+                                            className="flex items-center gap-2.5 px-3 py-2 text-xs text-slate-800 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-900 cursor-pointer"
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                checked={checked}
+                                                onChange={() => toggleCarreraDestinataria(c.id_carrera)}
+                                                className="w-3.5 h-3.5 accent-[#0070f3] cursor-pointer"
+                                            />
+                                            <span>{c.nombre}</span>
+                                        </label>
+                                    );
+                                })}
                             </div>
                         </div>
                     )}
 
-                    {(formAlcance === 'carrera' || formAlcance === 'coordinacion') && carrerasUsuario.length > 1 && (
+                    {/* Selector de carrera única (para Toda la carrera, Docentes específicos o Gestión interna de Coord. Carrera) */}
+                    {(formAlcance === 'carrera' || formAlcance === 'docente' || (formAlcance === 'coordinacion' && !canPublishInstituto)) && carrerasUsuario.length > 1 && (
                         <div>
                             <label className="section-label mb-1.5 block">
-                                Carrera {formAlcance === 'carrera' ? '*' : '(opcional)'}
+                                Carrera {formAlcance === 'carrera' || formAlcance === 'docente' ? '*' : '(opcional)'}
                             </label>
                             <select
                                 value={formIdCarrera ?? ''}
-                                onChange={(e) => setFormIdCarrera(e.target.value ? Number(e.target.value) : null)}
-                                required={formAlcance === 'carrera'}
+                                onChange={(e) => {
+                                    setFormIdCarrera(e.target.value ? Number(e.target.value) : null);
+                                    setFormDestinatarioDocentes([]);
+                                }}
+                                required={formAlcance === 'carrera' || formAlcance === 'docente'}
                                 className="input-vercel text-xs bg-white dark:bg-zinc-950"
                             >
                                 <option value="">
-                                    {formAlcance === 'carrera' ? 'Selecciona una carrera...' : 'Sin carrera específica (gestión general)'}
+                                    {formAlcance === 'coordinacion' ? 'Sin carrera específica (gestión general)' : 'Selecciona una carrera...'}
                                 </option>
                                 {carrerasUsuario.map((c) => (
                                     <option key={c.id_carrera} value={c.id_carrera}>
@@ -213,31 +365,66 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                         </div>
                     )}
 
-                    {!isEditing && (formAlcance === 'carrera' || formAlcance === 'instituto') && (
-                        <div className="space-y-1.5">
-                            <label className="section-label block">Plantillas de hitos curriculares</label>
-                            <div className="flex flex-wrap gap-1.5">
-                                {[
-                                    { titulo: 'Entrega de PEAs', tipo: 'Hito', color: '#F59E0B', alerta: 5 },
-                                    { titulo: 'Revisión disciplinar', tipo: 'Hito', color: '#8B5CF6', alerta: 3 },
-                                    { titulo: 'Subsanación de observaciones', tipo: 'Hito', color: '#EF4444', alerta: 3 },
-                                    { titulo: 'Validación académica', tipo: 'Hito', color: '#3B82F6', alerta: 3 },
-                                    { titulo: 'Legalización y firmas', tipo: 'Hito', color: '#10B981', alerta: 3 },
-                                ].map((preset) => (
+                    {/* Selector multi-docente */}
+                    {formAlcance === 'docente' && (
+                        <div className="space-y-2">
+                            <div className="flex items-center justify-between">
+                                <label className="section-label block">
+                                    Docentes destinatarios * ({formDestinatarioDocentes.length} seleccionado{formDestinatarioDocentes.length !== 1 ? 's' : ''})
+                                </label>
+                                {docentesFiltrados.length > 0 && (
                                     <button
-                                        key={preset.titulo}
                                         type="button"
                                         onClick={() => {
-                                            setFormTitulo(preset.titulo);
-                                            setFormTipo(preset.tipo);
-                                            setFormColorHex(preset.color);
-                                            setFormAlertaDias(preset.alerta);
+                                            if (formDestinatarioDocentes.length === docentesFiltrados.length) {
+                                                setFormDestinatarioDocentes([]);
+                                            } else {
+                                                setFormDestinatarioDocentes(docentesFiltrados.map(d => d.id_sigafi));
+                                            }
                                         }}
-                                        className="px-2.5 py-1 text-xs font-medium rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:border-[#0070f3] hover:text-[#0070f3] dark:hover:text-blue-400 transition-colors cursor-pointer"
+                                        className="text-xs text-[#0070f3] hover:underline cursor-pointer"
                                     >
-                                        {preset.titulo}
+                                        {formDestinatarioDocentes.length === docentesFiltrados.length ? 'Deseleccionar todos' : 'Seleccionar todos'}
                                     </button>
-                                ))}
+                                )}
+                            </div>
+                            <div className="relative">
+                                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                                <input
+                                    type="text"
+                                    value={docenteSearch}
+                                    onChange={(e) => setDocenteSearch(e.target.value)}
+                                    placeholder="Buscar docente por nombre o cédula..."
+                                    className="input-vercel text-xs pl-8"
+                                />
+                            </div>
+                            <div className="max-h-40 overflow-y-auto rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 divide-y divide-slate-100 dark:divide-zinc-800">
+                                {docentesFiltrados.length === 0 ? (
+                                    <p className="px-3 py-3 text-xs text-slate-500 dark:text-zinc-400">
+                                        No se encontraron docentes activos para esta carrera en el período actual.
+                                    </p>
+                                ) : (
+                                    docentesFiltrados.map(d => {
+                                        const checked = formDestinatarioDocentes.includes(d.id_sigafi);
+                                        return (
+                                            <label
+                                                key={`${d.id_carrera}-${d.id_sigafi}`}
+                                                className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-slate-800 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-900 cursor-pointer"
+                                            >
+                                                <span className="flex items-center gap-2.5 min-w-0">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={checked}
+                                                        onChange={() => toggleDocenteDestinatario(d.id_sigafi)}
+                                                        className="w-3.5 h-3.5 accent-[#0070f3] cursor-pointer shrink-0"
+                                                    />
+                                                    <span className="truncate">{d.nombre}</span>
+                                                </span>
+                                                <span className="font-mono text-[11px] text-slate-400 shrink-0">{d.id_sigafi}</span>
+                                            </label>
+                                        );
+                                    })
+                                )}
                             </div>
                         </div>
                     )}
@@ -250,10 +437,10 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                             required
                             placeholder={
                                 formAlcance === 'instituto'
-                                    ? 'Ej: Plazo de Cierre CACES / Legalización de PEAs'
-                                    : formAlcance === 'carrera'
-                                        ? 'Ej: Reunión de Coordinación / Entrega de PEAs de Carrera'
-                                        : 'Ej: Seguimiento interno de distributivo y cumplimiento PEA'
+                                    ? 'Ej: Plazo institucional de cierre documental'
+                                    : formAlcance === 'coordinacion'
+                                        ? 'Ej: Entrega consolidada de Planes Analíticos por carrera'
+                                        : 'Ej: Entrega de documentos docentes de carrera'
                             }
                             value={formTitulo}
                             onChange={(e) => setFormTitulo(e.target.value)}
@@ -263,10 +450,10 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
 
                     {/* Descripción */}
                     <div className="space-y-1">
-                        <label className="section-label mb-1.5 block">Descripción o Detalles</label>
+                        <label className="section-label mb-1.5 block">Descripción o indicaciones</label>
                         <textarea
                             rows={3}
-                            placeholder="Ingresa notas o detalles sobre el evento curricular..."
+                            placeholder="Indicaciones operativas, criterios de entrega o detalles del evento..."
                             value={formDescripcion}
                             onChange={(e) => setFormDescripcion(e.target.value)}
                             className="input-vercel text-sm resize-none"
@@ -274,26 +461,24 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                     </div>
 
                     <div className="grid grid-cols-2 gap-4">
-                        {/* Fecha Inicio */}
                         <div className="space-y-1">
-                            <label className="section-label mb-1.5 block">
-                                Fecha de Inicio *
-                            </label>
+                            <label className="section-label mb-1.5 block">Fecha de inicio *</label>
                             <input
                                 type="date"
                                 required
+                                max={fechaTecho}
                                 value={formFechaInicio || ''}
                                 onChange={(e) => setFormFechaInicio(e.target.value)}
                                 className="input-vercel text-sm"
                             />
                         </div>
 
-                        {/* Fecha Fin */}
                         <div className="space-y-1">
-                            <label className="section-label mb-1.5 block">Fecha de Fin (opcional)</label>
+                            <label className="section-label mb-1.5 block">Fecha límite / fin</label>
                             <input
                                 type="date"
                                 min={formFechaInicio || undefined}
+                                max={fechaTecho}
                                 disabled={!formFechaInicio}
                                 value={formFechaFin || ''}
                                 onChange={(e) => setFormFechaFin(e.target.value)}
@@ -302,7 +487,7 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                         </div>
                     </div>
 
-                    {/* Opciones adicionales colapsables para mantener el flujo simple */}
+                    {/* Opciones adicionales colapsables */}
                     <div className="border-t border-slate-200 dark:border-zinc-800 pt-3">
                         <button
                             type="button"
@@ -315,7 +500,6 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
 
                         {showOpciones && (
                             <div className="grid grid-cols-2 gap-4 mt-4">
-                                {/* Tipo */}
                                 <div className="space-y-1">
                                     <label className="section-label mb-1.5 block">Categoría / Tipo</label>
                                     <select
@@ -323,17 +507,16 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                                         onChange={(e) => setFormTipo(e.target.value)}
                                         className="input-vercel text-sm"
                                     >
-                                        {canCreateCoordinacion && <option value="Coordinacion">Gestión de Coordinación</option>}
-                                        <option value="Tarea">Tarea Curricular / PEA</option>
-                                        <option value="Reunion">Reunión de Área / Carrera</option>
-                                        <option value="Hito">Fecha Límite / Entrega</option>
+                                        <option value="Hito">Fecha límite / Entrega</option>
+                                        {canCreateCoordinacion && <option value="Coordinacion">Gestión de coordinación</option>}
+                                        <option value="Tarea">Tarea académica</option>
+                                        <option value="Reunion">Reunión de área / carrera</option>
                                         {canPublishInstituto && <option value="Normativo">Normativo / Institucional</option>}
                                     </select>
                                 </div>
 
-                                {/* Color */}
                                 <div className="space-y-1">
-                                    <label className="section-label mb-1.5 block">Etiqueta Visual (Color)</label>
+                                    <label className="section-label mb-1.5 block">Etiqueta visual (color)</label>
                                     <select
                                         value={formColorHex}
                                         onChange={(e) => setFormColorHex(e.target.value)}
@@ -345,7 +528,6 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                                     </select>
                                 </div>
 
-                                {/* Prioridad */}
                                 <div className="space-y-1">
                                     <label className="section-label mb-1.5 block">Prioridad</label>
                                     <select
@@ -359,7 +541,6 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                                     </select>
                                 </div>
 
-                                {/* Estado */}
                                 <div className="space-y-1">
                                     <label className="section-label mb-1.5 block">Estado</label>
                                     <select
@@ -374,11 +555,8 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                                     </select>
                                 </div>
 
-                                {/* Alerta días */}
                                 <div className="space-y-1">
-                                    <label className="section-label mb-1.5 block flex items-center gap-1.5">
-                                        <Bell size={10} /> Recordatorio (días antes)
-                                    </label>
+                                    <label className="section-label mb-1.5 block">Recordatorio (días antes)</label>
                                     <input
                                         type="number"
                                         min={0}
@@ -390,30 +568,29 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                                     />
                                 </div>
 
-                                {/* Recurrencia anual */}
-                                <div className="space-y-1 flex flex-col justify-end">
-                                    <label className="section-label mb-1.5 block flex items-center gap-1.5">
-                                        <RotateCcw size={10} /> Repetición
-                                    </label>
-                                    <div className="flex items-center gap-3 px-4 py-2.5 bg-zinc-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg">
-                                        <input
-                                            type="checkbox"
-                                            id="recurrencia_anual"
-                                            checked={formRecurrenciaAnual}
-                                            onChange={(e) => setFormRecurrenciaAnual(e.target.checked)}
-                                            className="w-4 h-4 accent-[#0070f3] cursor-pointer"
-                                        />
-                                        <label htmlFor="recurrencia_anual" className="text-sm text-text-main cursor-pointer select-none">
-                                            Se repite cada año
-                                        </label>
+                                {!isDesglose && (
+                                    <div className="space-y-1 flex flex-col justify-end">
+                                        <label className="section-label mb-1.5 block">Repetición</label>
+                                        <div className="flex items-center gap-3 px-4 py-2.5 bg-zinc-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg">
+                                            <input
+                                                type="checkbox"
+                                                id="recurrencia_anual"
+                                                checked={formRecurrenciaAnual}
+                                                onChange={(e) => setFormRecurrenciaAnual(e.target.checked)}
+                                                className="w-4 h-4 accent-[#0070f3] cursor-pointer"
+                                            />
+                                            <label htmlFor="recurrencia_anual" className="text-sm text-slate-800 dark:text-zinc-200 cursor-pointer select-none">
+                                                Se repite cada año
+                                            </label>
+                                        </div>
                                     </div>
-                                </div>
+                                )}
                             </div>
                         )}
                     </div>
                 </div>
 
-                <div className="p-6 border-t border-slate-200/90 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 shrink-0 flex gap-4">
+                <div className="p-6 border-t border-slate-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 shrink-0 flex gap-4">
                     <button
                         type="button"
                         onClick={onClose}
@@ -423,9 +600,9 @@ export const EventoFormDrawer: React.FC<EventoFormDrawerProps> = ({
                     </button>
                     <button
                         type="submit"
-                        className="bg-[#0070f3] hover:bg-[#0060df] text-white rounded-lg shadow-sm flex-1 py-2.5 text-xs font-semibold cursor-pointer transition-colors"
+                        className="bg-[#0070f3] hover:bg-[#005bb5] text-white rounded-lg shadow-sm flex-1 py-2.5 text-xs font-semibold cursor-pointer transition-colors"
                     >
-                        {isEditing ? 'Actualizar Evento' : 'Guardar Evento'}
+                        {isDesglose ? 'Asignar fecha' : isEditing ? 'Actualizar evento' : 'Guardar evento'}
                     </button>
                 </div>
             </form>

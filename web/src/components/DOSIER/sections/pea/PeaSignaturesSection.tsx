@@ -5,6 +5,7 @@ import { CoWorkField } from '../../../../core/cowork/components/CoWorkField';
 import { GeistDatePicker } from '../../../../components/Common/GeistDatePicker';
 import type { CoWorkHandle } from '../../../../core/cowork/types';
 import usersService from '../../../../services/usersService';
+import { useAuth } from '../../../../api/AuthContext';
 
 interface PeaSignaturesSectionProps {
     formData: any;
@@ -29,7 +30,26 @@ export const PeaSignaturesSection: React.FC<PeaSignaturesSectionProps> = ({
     onUpdate,
     readOnly = false
 }) => {
+    const { isAdmin, isVicerrector, isCoordAcad, isCoordCarrera } = useAuth();
     const firmas = formData?.FirmasResponsabilidad || {};
+    const estadoPea = String(formData?.Estado || formData?.estado || '').trim();
+    const estaAprobado = estadoPea.toLowerCase() === 'aprobado';
+
+    const canRoleEditCard = useCallback((rolKey: string, rolFirmado: boolean): boolean => {
+        if (readOnly || rolFirmado || estaAprobado) return false;
+        if (isAdmin) return true;
+        if (rolKey === 'CoordinadorAcad') {
+            return isCoordAcad;
+        }
+        if (rolKey === 'CoordinadorCarrera') {
+            return isCoordCarrera;
+        }
+        if (rolKey === 'Vicerrector') {
+            return isVicerrector;
+        }
+        // Tarjeta Docente: editable por quien elabora mientras no esté en solo lectura
+        return true;
+    }, [estaAprobado, isAdmin, isCoordAcad, isCoordCarrera, isVicerrector, readOnly]);
     const hasAutoSyncedRef = useRef(false);
     const isSyncingRef = useRef(false);
     const [unlockedFields, setUnlockedFields] = useState<Record<string, boolean>>({});
@@ -47,9 +67,10 @@ export const PeaSignaturesSection: React.FC<PeaSignaturesSectionProps> = ({
         etiqueta: string,
         cargo: string,
         targetField: string,
-        tipo: 'nombre' | 'fecha' = 'nombre'
+        tipo: 'nombre' | 'fecha' = 'nombre',
+        rolFirmado = false
     ) => {
-        if (readOnly) return;
+        if (!canRoleEditCard(rolKey, rolFirmado)) return;
         setConfirmModal({
             open: true,
             rolKey,
@@ -369,7 +390,8 @@ export const PeaSignaturesSection: React.FC<PeaSignaturesSectionProps> = ({
                 {rolesCircuito.map((rol) => {
                     const fechaFirma = firmas[rol.fechaField] || '';
                     const isUnlocked = Boolean(unlockedFields[rol.key]);
-                    const isFieldReadOnly = readOnly || rol.firmado || !isUnlocked;
+                    const canEditThisCard = canRoleEditCard(rol.key, rol.firmado);
+                    const isFieldReadOnly = !canEditThisCard || !isUnlocked;
 
                     return (
                         <div
@@ -440,9 +462,9 @@ export const PeaSignaturesSection: React.FC<PeaSignaturesSectionProps> = ({
                                         onValueChange={(val) => updateFirma(rol.nombreField, val)}
                                         onBlur={() => handleLockField(rol.key)}
                                     />
-                                    {!isUnlocked && !rol.firmado && !readOnly && (
+                                    {!isUnlocked && canEditThisCard && (
                                         <div
-                                            onClick={() => handleRequestUnlock(rol.key, rol.etiqueta, rol.cargo, rol.nombreField, 'nombre')}
+                                            onClick={() => handleRequestUnlock(rol.key, rol.etiqueta, rol.cargo, rol.nombreField, 'nombre', rol.firmado)}
                                             className="absolute inset-0 cursor-pointer z-10"
                                             title="Clic para modificar en este documento"
                                         />
@@ -463,7 +485,7 @@ export const PeaSignaturesSection: React.FC<PeaSignaturesSectionProps> = ({
                             {/* Fecha de Responsabilidad Institucional */}
                             {(() => {
                                 const isFechaUnlocked = Boolean(unlockedFields[`${rol.key}_fecha`]);
-                                const isFechaReadOnly = readOnly || rol.firmado;
+                                const isFechaReadOnly = !canEditThisCard;
                                 let valorFecha = firmas[rol.fechaField] || '';
                                 if (rol.key === 'Docente' && (!valorFecha || String(valorFecha).trim() === '')) {
                                     valorFecha = getFechaActualFormat();
@@ -535,21 +557,21 @@ export const PeaSignaturesSection: React.FC<PeaSignaturesSectionProps> = ({
                                         ) : (
                                             <div
                                                 onClick={() => {
-                                                    if (!readOnly && !rol.firmado) {
-                                                        handleRequestUnlock(rol.key, rol.etiqueta, rol.cargo, rol.fechaField, 'fecha');
+                                                    if (canEditThisCard) {
+                                                        handleRequestUnlock(rol.key, rol.etiqueta, rol.cargo, rol.fechaField, 'fecha', rol.firmado);
                                                     }
                                                 }}
                                                 className={`w-full border rounded-lg px-3 py-2 text-xs sm:text-sm font-mono text-center relative flex items-center justify-center transition-all ${
-                                                    !readOnly && !rol.firmado
+                                                    canEditThisCard
                                                         ? 'bg-slate-50 dark:bg-zinc-900 border-border-thin hover:border-slate-300 dark:hover:border-zinc-700 cursor-pointer select-none text-text-main'
                                                         : 'bg-slate-50 dark:bg-zinc-900 border-border-thin opacity-80 cursor-default select-none text-text-main'
                                                 }`}
-                                                title={!readOnly && !rol.firmado ? "Clic para modificar la fecha en este documento" : undefined}
+                                                title={canEditThisCard ? "Clic para modificar la fecha en este documento" : undefined}
                                             >
                                                 <span className={valorFecha ? 'font-medium' : 'text-text-dim/50'}>
                                                     {valorFecha || 'DD/MM/AAAA'}
                                                 </span>
-                                                {!readOnly && !rol.firmado && (
+                                                {canEditThisCard && (
                                                     <Lock size={13} className="text-zinc-400 absolute right-3 pointer-events-none" />
                                                 )}
                                             </div>

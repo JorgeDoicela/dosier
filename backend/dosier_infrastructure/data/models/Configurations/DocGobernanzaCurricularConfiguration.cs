@@ -4,69 +4,6 @@ using dosier_domain.Curriculum.Entities;
 
 namespace dosier_infrastructure.data.models.Configurations
 {
-    public class DocNormativaConfiguration : IEntityTypeConfiguration<DocNormativa>
-    {
-        public void Configure(EntityTypeBuilder<DocNormativa> builder)
-        {
-            builder.ToTable("doc_normativas");
-            builder.HasKey(e => e.IdNormativa);
-
-            builder.Property(e => e.Uuid).IsRequired().HasMaxLength(36);
-            builder.Property(e => e.OrganismoEmisor).IsRequired().HasMaxLength(20);
-            builder.Property(e => e.TipoNormativa).IsRequired().HasMaxLength(100);
-            builder.Property(e => e.CodigoResolucion).IsRequired().HasMaxLength(100);
-            builder.Property(e => e.Titulo).IsRequired().HasMaxLength(500);
-            builder.Property(e => e.ArchivoUrl).HasMaxLength(512);
-
-            builder.HasIndex(e => new { e.OrganismoEmisor, e.Activo });
-            builder.HasIndex(e => e.CodigoResolucion);
-
-            builder.HasMany(e => e.Articulos)
-                   .WithOne(a => a.Normativa)
-                   .HasForeignKey(a => a.IdNormativa)
-                   .OnDelete(DeleteBehavior.Cascade);
-        }
-    }
-
-    public class DocNormativaArticuloConfiguration : IEntityTypeConfiguration<DocNormativaArticulo>
-    {
-        public void Configure(EntityTypeBuilder<DocNormativaArticulo> builder)
-        {
-            builder.ToTable("doc_normativa_articulos");
-            builder.HasKey(e => e.IdArticulo);
-
-            builder.Property(e => e.Uuid).IsRequired().HasMaxLength(36);
-            builder.Property(e => e.NumeroArticulo).IsRequired().HasMaxLength(50);
-            builder.Property(e => e.Titulo).HasMaxLength(255);
-            builder.Property(e => e.Contenido).IsRequired();
-
-            builder.HasIndex(e => e.IdNormativa);
-        }
-    }
-
-    public class DocModeloEducativoConfiguration : IEntityTypeConfiguration<DocModeloEducativo>
-    {
-        public void Configure(EntityTypeBuilder<DocModeloEducativo> builder)
-        {
-            builder.ToTable("doc_modelos_educativos");
-            builder.HasKey(e => e.IdModelo);
-
-            builder.Property(e => e.Uuid).IsRequired().HasMaxLength(36);
-            builder.Property(e => e.Codigo).IsRequired().HasMaxLength(50);
-            builder.Property(e => e.Nombre).IsRequired().HasMaxLength(255);
-            builder.Property(e => e.Version).IsRequired().HasMaxLength(20);
-            builder.Property(e => e.ResolucionAprobacion).HasMaxLength(150);
-            builder.Property(e => e.ArchivoUrl).HasMaxLength(512);
-
-            builder.HasIndex(e => e.Codigo).IsUnique();
-
-            builder.HasMany(e => e.Expedientes)
-                   .WithOne(exp => exp.ModeloEducativo)
-                   .HasForeignKey(exp => exp.IdModeloEducativo)
-                   .OnDelete(DeleteBehavior.SetNull);
-        }
-    }
-
     public class DocPerfilEgresoConfiguration : IEntityTypeConfiguration<DocPerfilEgreso>
     {
         public void Configure(EntityTypeBuilder<DocPerfilEgreso> builder)
@@ -127,7 +64,6 @@ namespace dosier_infrastructure.data.models.Configurations
             builder.Property(e => e.Paralelo).HasColumnName("paralelo").HasMaxLength(20);
             builder.Property(e => e.IdDocenteResponsable).HasColumnName("idDocenteResponsable").HasMaxLength(20);
             builder.Property(e => e.IdPerfilEgreso).HasColumnName("idPerfilEgreso");
-            builder.Property(e => e.IdModeloEducativo).HasColumnName("idModeloEducativo");
             builder.Property(e => e.EstadoGeneral).HasColumnName("estadoGeneral").IsRequired().HasMaxLength(20);
             builder.Property(e => e.SnapshotCurricularJson).HasColumnName("snapshotCurricularJson").HasColumnType("json");
             builder.Property(e => e.SalaColaborativaActiva).HasColumnName("sala_colaborativa_activa").HasDefaultValue(false);
@@ -142,11 +78,6 @@ namespace dosier_infrastructure.data.models.Configurations
             builder.HasOne(e => e.PerfilEgreso)
                    .WithMany(p => p.Expedientes)
                    .HasForeignKey(e => e.IdPerfilEgreso)
-                   .OnDelete(DeleteBehavior.SetNull);
-
-            builder.HasOne(e => e.ModeloEducativo)
-                   .WithMany(m => m.Expedientes)
-                   .HasForeignKey(e => e.IdModeloEducativo)
                    .OnDelete(DeleteBehavior.SetNull);
 
             builder.HasMany(e => e.Peas)

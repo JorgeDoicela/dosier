@@ -194,6 +194,8 @@ export function buildEmailSendPayload(input: {
     templateCodigo: string;
     destinatariosEmails: string[];
     destinatariosUserIds?: number[];
+    groupIds?: number[];
+    soloElegibles?: boolean;
     targetRole: string | null;
     targetCarreraId: number | null;
     targetCarreraIds?: number[];
@@ -218,6 +220,8 @@ export function buildEmailSendPayload(input: {
         template_codigo: input.templateCodigo,
         destinatarios_emails: input.destinatariosEmails,
         destinatarios_user_ids: input.destinatariosUserIds ?? [],
+        group_ids: input.groupIds ?? [],
+        solo_elegibles: Boolean(input.soloElegibles),
         target_role: input.targetRole,
         target_carrera_id: input.targetCarreraId,
         target_carrera_ids: input.targetCarreraIds ?? [],

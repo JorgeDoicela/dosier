@@ -7,12 +7,15 @@ import {
 } from '../../../services/documentPortfolioService';
 import { buildWorkspacePath } from '../../../core/documents/templateUrl';
 import { useNotifications } from '../../../api/NotificationsContext';
+import { cleanTemplateTitle } from '../Expediente/expedienteUtils';
 
 interface ScopeDocumentsPanelProps {
-    scopeType: 'DOCENTE' | 'CARRERA';
+    scopeType: 'DOCENTE' | 'CARRERA' | 'INSTITUCIONAL';
     idPeriodo?: string | null;
     idCarrera?: number | null;
     title: string;
+    readOnly?: boolean;
+    reviewMode?: boolean;
 }
 
 const getStatusStyle = (state: string) => {
@@ -30,6 +33,8 @@ export const ScopeDocumentsPanel: React.FC<ScopeDocumentsPanelProps> = ({
     idPeriodo,
     idCarrera,
     title,
+    readOnly = false,
+    reviewMode = false,
 }) => {
     const navigate = useNavigate();
     const { showToast } = useNotifications();
@@ -65,6 +70,8 @@ export const ScopeDocumentsPanel: React.FC<ScopeDocumentsPanelProps> = ({
         loadData();
     }, [loadData]);
 
+    const returnPath = scopeType === 'CARRERA' ? '/documentacion' : '/documentacion/mis-proyectos';
+
     const handleCreate = async (tpl: TemplateCatalogItem) => {
         try {
             setCreatingCode(tpl.code);
@@ -81,7 +88,7 @@ export const ScopeDocumentsPanel: React.FC<ScopeDocumentsPanelProps> = ({
                 });
                 return;
             }
-            navigate(buildWorkspacePath(res.document.template_code, res.document.uuid, '', '/documentacion/mis-proyectos'));
+            navigate(buildWorkspacePath(res.document.template_code, res.document.uuid, '', returnPath));
         } catch {
             showToast({
                 title: 'Error al crear documento',
@@ -103,10 +110,10 @@ export const ScopeDocumentsPanel: React.FC<ScopeDocumentsPanelProps> = ({
 
     return (
         <div className="space-y-4">
-            <div className="overflow-x-auto border border-slate-200/90 dark:border-zinc-800 rounded-xl bg-white dark:bg-zinc-950">
+            <div className="overflow-x-auto border border-slate-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-zinc-950">
                 <table className="w-full text-left border-collapse">
                     <thead>
-                        <tr className="bg-zinc-50 dark:bg-zinc-900 border-b border-slate-200/90 dark:border-zinc-800 text-[11px] font-mono text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
+                        <tr className="bg-zinc-50 dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 text-[11px] font-mono text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
                             <th className="py-3 px-4">Documento</th>
                             <th className="py-3 px-4">Estado</th>
                             <th className="py-3 px-4">Firmas</th>
@@ -130,7 +137,7 @@ export const ScopeDocumentsPanel: React.FC<ScopeDocumentsPanelProps> = ({
                                     <tr key={tpl.code} className="hover:bg-slate-50/60 dark:hover:bg-zinc-900/60 transition-colors">
                                         <td className="py-3.5 px-4">
                                             <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
-                                                {tpl.name}
+                                                {cleanTemplateTitle(tpl.name)}
                                             </div>
                                             {tpl.description && (
                                                 <div className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">
@@ -156,22 +163,41 @@ export const ScopeDocumentsPanel: React.FC<ScopeDocumentsPanelProps> = ({
                                         </td>
                                         <td className="py-3.5 px-4 text-right">
                                             {primary ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        navigate(
-                                                            buildWorkspacePath(
-                                                                primary.template_code,
-                                                                primary.uuid,
-                                                                '',
-                                                                '/documentacion/mis-proyectos'
+                                                <div className="inline-flex items-center gap-2">
+                                                    {reviewMode && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => navigate(`/documentacion/revision/${primary.uuid}`)}
+                                                            className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-[#005bb5] transition-colors cursor-pointer"
+                                                        >
+                                                            Revisar
+                                                        </button>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            navigate(
+                                                                buildWorkspacePath(
+                                                                    primary.template_code,
+                                                                    primary.uuid,
+                                                                    '',
+                                                                    returnPath
+                                                                )
                                                             )
-                                                        )
-                                                    }
-                                                    className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-[#005bb5] transition-colors cursor-pointer"
-                                                >
-                                                    Continuar
-                                                </button>
+                                                        }
+                                                        className={
+                                                            reviewMode
+                                                                ? 'px-3 py-1.5 text-xs font-medium rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors cursor-pointer'
+                                                                : 'px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-[#005bb5] transition-colors cursor-pointer'
+                                                        }
+                                                    >
+                                                        {reviewMode ? 'Ver en editor' : readOnly ? 'Ver documento' : 'Continuar'}
+                                                    </button>
+                                                </div>
+                                            ) : readOnly ? (
+                                                <span className="text-xs text-slate-400 dark:text-zinc-500">
+                                                    Solo lectura
+                                                </span>
                                             ) : (
                                                 <button
                                                     type="button"

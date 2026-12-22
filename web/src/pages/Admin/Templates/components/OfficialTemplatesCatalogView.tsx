@@ -23,6 +23,8 @@ import {
     X
 } from 'lucide-react';
 import { PageHeader } from '../../../../components/Common/PageHeader';
+import { PageContainer } from '../../../../components/Common/PageContainer';
+import { SurfaceCard } from '../../../../components/Common/SurfaceCard';
 import type { DocumentTemplateDto } from '../types';
 
 interface OfficialTemplatesCatalogViewProps {
@@ -144,18 +146,17 @@ export const OfficialTemplatesCatalogView: React.FC<OfficialTemplatesCatalogView
     }, [selectedCategory, stats]);
 
     return (
-        <main className="flex-1 bg-[#f8fafc] dark:bg-[#0b0d11] p-6 md:p-8 flex flex-col min-h-screen font-sans gap-6">
-            <div className="max-w-[1600px] w-full mx-auto space-y-6">
-                <PageHeader
-                    kicker="Instrumentos Curriculares Oficiales"
-                    icon={FileText}
-                    title="Catálogo de Formatos y Plantillas Oficiales"
-                    description="Repositorio normado de estructuras curriculares, programas de estudio (PEA) e informes acreditados del Instituto Superior Tecnológico 'Mayor Pedro Traversari'."
-                    className="mb-0"
-                />
+        <PageContainer>
+            <PageHeader
+                kicker="Instrumentos Curriculares Oficiales"
+                icon={FileText}
+                title="Catálogo de Formatos y Plantillas Oficiales"
+                description="Repositorio normado de estructuras curriculares, programas de estudio (PEA) e informes acreditados del Instituto Superior Tecnológico 'Mayor Pedro Traversari'."
+                className="mb-0"
+            />
 
-                {/* BARRA DE FILTROS Y BÚSQUEDA */}
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-xl bg-white dark:bg-zinc-950 border border-slate-200/50 dark:border-zinc-800">
+            {/* BARRA DE FILTROS Y BÚSQUEDA */}
+            <SurfaceCard padding="sm" className="flex flex-col sm:flex-row items-center justify-between gap-4">
                     {/* Filtros de categoría */}
                     <div className="flex items-center gap-2 overflow-x-auto w-full sm:w-auto pb-2 sm:pb-0">
                         <button
@@ -230,7 +231,7 @@ export const OfficialTemplatesCatalogView: React.FC<OfficialTemplatesCatalogView
                             </button>
                         )}
                     </div>
-                </div>
+                </SurfaceCard>
 
                 {/* BENTO GRID DE PLANTILLAS */}
                 {loading ? (
@@ -238,7 +239,7 @@ export const OfficialTemplatesCatalogView: React.FC<OfficialTemplatesCatalogView
                         Cargando catálogo oficial de documentos...
                     </div>
                 ) : filteredTemplates.length === 0 ? (
-                    <div className="py-20 text-center p-8 rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                    <SurfaceCard variant="dashed" className="py-20 text-center p-8">
                         <FileText className="w-12 h-12 text-zinc-300 dark:text-zinc-700 mx-auto mb-3" strokeWidth={1.5} />
                         <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                             No se encontraron plantillas
@@ -246,17 +247,19 @@ export const OfficialTemplatesCatalogView: React.FC<OfficialTemplatesCatalogView
                         <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
                             No existen formatos que coincidan con el término de búsqueda o categoría seleccionada.
                         </p>
-                    </div>
+                    </SurfaceCard>
                 ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                         {filteredTemplates.map((tmpl) => {
                             const description = getTemplateDescription(tmpl);
 
                             return (
-                                <div
+                                <SurfaceCard
                                     key={tmpl.code}
+                                    interactive
+                                    padding="lg"
                                     onClick={() => onOpenPreview(tmpl)}
-                                    className="group rounded-xl border border-slate-200/50 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-6 flex flex-col justify-between hover:border-[#0070f3] dark:hover:border-blue-500 hover:shadow-sm transition-all cursor-pointer relative overflow-hidden"
+                                    className="group flex flex-col justify-between relative overflow-hidden"
                                 >
                                     <div>
                                         {/* Título de la Plantilla */}
@@ -299,12 +302,11 @@ export const OfficialTemplatesCatalogView: React.FC<OfficialTemplatesCatalogView
                                             </button>
                                         </div>
                                     </div>
-                                </div>
+                                </SurfaceCard>
                             );
                         })}
                     </div>
                 )}
-            </div>
-        </main>
+        </PageContainer>
     );
 };

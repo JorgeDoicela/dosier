@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { carreraCurricularService } from '../../../../services/carreraCurricularService';
-import type { PeriodoAcademicoDto } from '../../../../services/docenteAsignaturasService';
-import { GeistSelect } from '../../../../components/Common/GeistSelect';
+import type { PeriodoAcademicoDto } from '../../../../services/periodosService';
+import { PeriodoSelect } from '../../../../components/Common/PeriodoSelect';
 import { useNotifications } from '../../../../api/NotificationsContext';
 import { useAuth } from '../../../../api/AuthContext';
 
@@ -166,15 +166,12 @@ export const ClonarAutoridadesPeriodoModal: React.FC<ClonarAutoridadesPeriodoMod
                         <label className="block text-xs font-medium text-text-main">
                             Período origen *
                         </label>
-                        <GeistSelect
+                        <PeriodoSelect
                             value={idPeriodoOrigen}
-                            onChange={val => setIdPeriodoOrigen(String(val))}
-                            options={periodosOrigen.map(p => ({
-                                value: p.id_periodo,
-                                label: p.es_activo
-                                    ? `${p.detalle || p.id_periodo} (${p.id_periodo} · Vigente)`
-                                    : `${p.detalle || p.id_periodo} (${p.id_periodo})`
-                            }))}
+                            onChange={val => setIdPeriodoOrigen(val)}
+                            periodos={periodosOrigen}
+                            showCode
+                            activeBadgeText="Vigente"
                             placeholder="Seleccionar período origen..."
                         />
                         {loadingOrigen ? (

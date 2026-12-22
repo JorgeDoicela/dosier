@@ -5,6 +5,7 @@ import api from '../api/axios_config';
 // ─────────────────────────────────────────────────────────────
 
 export interface ManagedUserDto {
+    id_usuario?: number;
     id_profesor: string;
     nombre_completo: string;
     email: string;
@@ -13,6 +14,7 @@ export interface ManagedUserDto {
     roles: string[];
     role_codes: string[];
     firma_habilitada: boolean;
+    elegible?: boolean;
     horas_docente?: number;
     horas_clase?: number;
     materias_asignadas?: number;
@@ -153,6 +155,9 @@ export const usersService = {
      */
     updateUserMetadata: (userUuid: string, metadata: UserMetadataDto): Promise<{ message: string }> =>
         api.put(`/Admin/metadata/${encodeURIComponent(userUuid)}`, metadata).then(r => r.data),
+
+    updateUserElegible: (idUsuario: number, elegible: boolean): Promise<{ id_usuario: number; elegible: boolean }> =>
+        api.patch(`/Admin/users/${idUsuario}/elegible`, { elegible }).then(r => r.data),
 
     /**
      * Obtiene el árbol relacional completo de gobernanza curricular y carreras del instituto.

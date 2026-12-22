@@ -1,7 +1,14 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { configuracionService, type PeriodoAcademicoDto, type EventoNormativoDto } from '../../../services/configuracionService';
+import {
+    configuracionService,
+    type PeriodoAcademicoDto,
+    type EventoNormativoDto,
+    type PeriodosVisibilidadConfigDto
+} from '../../../services/configuracionService';
 import { useConfirm } from '../../../api/ConfirmContext';
+import { useAuth } from '../../../api/AuthContext';
+import { useNotifications } from '../../../api/NotificationsContext';
 
 export type PeriodoAcademico = PeriodoAcademicoDto;
 export type EventoNormativo = EventoNormativoDto;
@@ -22,10 +29,21 @@ export const useConfiguracion = () => {
     const [loading, setLoading] = useState(false);
     const [search, setSearch] = useState('');
     const confirm = useConfirm();
+    const { isAdmin, isVicerrector } = useAuth();
+    const { addToast } = useNotifications();
+    const canManagePeriodos = isAdmin || isVicerrector;
 
     // Data lists
     const [periodos, setPeriodos] = useState<PeriodoAcademico[]>([]);
     const [calendario, setCalendario] = useState<EventoNormativo[]>([]);
+
+    // Configuración dinámica de visibilidad de períodos
+    const [periodosConfig, setPeriodosConfig] = useState<PeriodosVisibilidadConfigDto>({
+        maxPeriodosVisibles: 3,
+        mostrarFuturos: false,
+        periodosDeshabilitados: []
+    });
+    const [savingPeriodosConfig, setSavingPeriodosConfig] = useState(false);
 
     // Modals control states
     const [isPeriodoModalOpen, setIsPeriodoModalOpen] = useState(false);
@@ -66,9 +84,19 @@ export const useConfiguracion = () => {
                     fechaInicial: p.fecha_inicial || p.fechaInicial,
                     fechaFinal: p.fecha_final || p.fechaFinal,
                     activo: p.activo,
-                    cerrado: p.cerrado
+                    cerrado: p.cerrado,
+                    habilitadoEnSelectores: p.habilitado_en_selectores ?? p.habilitadoEnSelectores ?? true
                 }));
                 setPeriodos(mappedData);
+
+                if (canManagePeriodos) {
+                    try {
+                        const cfg = await configuracionService.getPeriodosVisibilidadConfig();
+                        setPeriodosConfig(cfg);
+                    } catch {
+                        // Mantener valores por defecto si el rol no tiene acceso
+                    }
+                }
             } else if (activeTab === 'calendario') {
                 const rawData = await configuracionService.getEventosNormativos();
                 const mappedData = rawData.map((e: any) => ({
@@ -160,6 +188,55 @@ export const useConfiguracion = () => {
         } catch (error: any) {
             alert('Error al cambiar estado: ' + error.message);
         }
+    };
+
+    const handleSavePeriodosConfig = async (
+        overrideConfig?: PeriodosVisibilidadConfigDto,
+        rollbackConfig?: PeriodosVisibilidadConfigDto
+    ) => {
+        if (!canManagePeriodos) return;
+        const payload = overrideConfig ?? periodosConfig;
+        setSavingPeriodosConfig(true);
+        try {
+            const saved = await configuracionService.updatePeriodosVisibilidadConfig(payload);
+            setPeriodosConfig(saved);
+            addToast(
+                'Visibilidad actualizada',
+                'La configuración de períodos visibles en selectores fue guardada.',
+                'success'
+            );
+            await fetchData();
+        } catch (error: any) {
+            if (rollbackConfig) {
+                setPeriodosConfig(rollbackConfig);
+            }
+            addToast(
+                'Error al guardar configuración',
+                error?.response?.data?.message || error?.message || 'No se pudo actualizar la visibilidad de períodos.',
+                'error'
+            );
+        } finally {
+            setSavingPeriodosConfig(false);
+        }
+    };
+
+    const handleTogglePeriodoVisibilidad = async (item: PeriodoAcademico) => {
+        if (!canManagePeriodos || item.activo) return;
+        const prevConfig = periodosConfig;
+        const id = item.idPeriodo.trim();
+        const exists = prevConfig.periodosDeshabilitados.some(
+            d => d.toLowerCase() === id.toLowerCase()
+        );
+        const nextDeshabilitados = exists
+            ? prevConfig.periodosDeshabilitados.filter(d => d.toLowerCase() !== id.toLowerCase())
+            : [...prevConfig.periodosDeshabilitados, id];
+
+        const nextConfig: PeriodosVisibilidadConfigDto = {
+            ...prevConfig,
+            periodosDeshabilitados: nextDeshabilitados
+        };
+        setPeriodosConfig(nextConfig);
+        await handleSavePeriodosConfig(nextConfig, prevConfig);
     };
 
     // Calendario actions
@@ -279,6 +356,12 @@ export const useConfiguracion = () => {
         filteredCalendario,
 
         // Periodo states & actions
+        canManagePeriodos,
+        periodosConfig,
+        setPeriodosConfig,
+        savingPeriodosConfig,
+        handleSavePeriodosConfig,
+        handleTogglePeriodoVisibilidad,
         isPeriodoModalOpen,
         setIsPeriodoModalOpen,
         editingPeriodo,

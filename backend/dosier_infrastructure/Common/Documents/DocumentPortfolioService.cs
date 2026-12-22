@@ -2,7 +2,10 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Dosier.Application.Common.Documents;
 using Dosier.Domain.Common.Documents;
+using dosier_application.Academico;
+using dosier_infrastructure.Academico;
 using dosier_infrastructure.data.models;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Dosier.Infrastructure.Common.Documents;
 
@@ -11,15 +14,19 @@ public class DocumentPortfolioService : IDocumentPortfolioService
     private sealed record ParentVersionInfo(string Uuid, string TemplateCode, int ContentVersion);
 
     private readonly DosierContext _db;
+    private readonly IPeriodoInstitucionalResolver _periodoResolver;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true
     };
 
-    public DocumentPortfolioService(DosierContext db)
+    public DocumentPortfolioService(DosierContext db, IPeriodoInstitucionalResolver? periodoResolver = null)
     {
         _db = db;
+        _periodoResolver = periodoResolver ?? new PeriodoInstitucionalResolver(
+            db,
+            NullLogger<PeriodoInstitucionalResolver>.Instance);
     }
 
     public async Task<IReadOnlyList<TemplateCatalogItemDto>> GetTemplateCatalogAsync(
@@ -39,6 +46,8 @@ public class DocumentPortfolioService : IDocumentPortfolioService
 
     public async Task<ExpedientePortfolioDto?> GetExpedientePortfolioAsync(
         int idExpediente,
+        string? idSigafiCaller = null,
+        bool isAdmin = false,
         CancellationToken cancellationToken = default)
     {
         var exp = await _db.DocExpedientesCurriculares
@@ -66,7 +75,65 @@ public class DocumentPortfolioService : IDocumentPortfolioService
             .ThenBy(i => i.SequenceNumber)
             .ToListAsync(cancellationToken);
 
-        var summaries = await BuildSummariesAsync(instances, cancellationToken);
+        var summaries = (await BuildSummariesAsync(instances, cancellationToken)).ToList();
+
+        // Conciliación con DocPeas (flujo clásico del PEA) para reflejar siempre el estado real
+        // del PEA en el expediente aunque su DocumentInstance aún no tenga IdExpediente enlazado.
+        var hasPeaSummary = summaries.Any(s => string.Equals(s.TemplateCode, "PEA_OFICIAL", StringComparison.OrdinalIgnoreCase));
+        if (!hasPeaSummary)
+        {
+            var linkedPea = await _db.DocPeas
+                .AsNoTracking()
+                .Where(p =>
+                    p.IdExpediente == idExpediente ||
+                    (exp.IdAsignacion.HasValue && p.IdAsignacion == exp.IdAsignacion.Value) ||
+                    (p.IdAsignatura == exp.IdAsignatura && p.IdCarrera == exp.IdCarrera && p.IdPeriodo == exp.IdPeriodo))
+                .OrderByDescending(p => p.IdExpediente == idExpediente)
+                .ThenByDescending(p => p.FechaModificacion)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (linkedPea != null)
+            {
+                var peaTpl = templates.FirstOrDefault(t => string.Equals(t.Code, "PEA_OFICIAL", StringComparison.OrdinalIgnoreCase));
+                int firmasCompletadas = 0;
+                if (!string.IsNullOrWhiteSpace(linkedPea.FirmaElaboradoDocente)) firmasCompletadas++;
+                if (!string.IsNullOrWhiteSpace(linkedPea.FirmaRevisadoCoord)) firmasCompletadas++;
+                if (!string.IsNullOrWhiteSpace(linkedPea.FirmaRevisadoAcad)) firmasCompletadas++;
+                if (!string.IsNullOrWhiteSpace(linkedPea.FirmaAprobadoVicerrector)) firmasCompletadas++;
+
+                summaries.Insert(0, new PortfolioDocumentSummaryDto(
+                    Uuid: linkedPea.Uuid,
+                    TemplateCode: "PEA_OFICIAL",
+                    TemplateName: peaTpl?.Name ?? "Programa de Estudio de la Asignatura (PEA)",
+                    ScopeType: "ASIGNATURA",
+                    Cardinality: peaTpl?.Cardinality ?? "SINGLE",
+                    SequenceNumber: 1,
+                    Title: asig?.Asignatura1,
+                    WorkflowState: string.IsNullOrWhiteSpace(linkedPea.Estado) ? "Borrador" : linkedPea.Estado,
+                    State: string.Equals(linkedPea.Estado, "Aprobado", StringComparison.OrdinalIgnoreCase)
+                        ? (int)DocumentState.Signed
+                        : string.Equals(linkedPea.Estado, "EnRevision", StringComparison.OrdinalIgnoreCase)
+                            ? (int)DocumentState.Review
+                            : (int)DocumentState.Draft,
+                    ContentVersion: linkedPea.Version,
+                    FirmasCompletadas: firmasCompletadas,
+                    FirmasRequeridas: 4,
+                    HasParentUpdate: false,
+                    ParentTemplateCode: null,
+                    ParentInstanceUuid: null,
+                    UpdatedAt: linkedPea.FechaModificacion,
+                    ApprovedAt: linkedPea.FechaAprobado
+                ));
+            }
+        }
+
+        bool esPropietario = isAdmin
+            || string.IsNullOrWhiteSpace(idSigafiCaller)
+            || (!string.IsNullOrWhiteSpace(exp.IdDocenteResponsable) &&
+                string.Equals(exp.IdDocenteResponsable.Trim(), idSigafiCaller.Trim(), StringComparison.OrdinalIgnoreCase))
+            || instances.Any(i =>
+                !string.IsNullOrWhiteSpace(i.IdDocentePropietario) &&
+                string.Equals(i.IdDocentePropietario.Trim(), idSigafiCaller.Trim(), StringComparison.OrdinalIgnoreCase));
 
         return new ExpedientePortfolioDto(
             IdExpediente: exp.IdExpediente,
@@ -79,7 +146,8 @@ public class DocumentPortfolioService : IDocumentPortfolioService
             CodigoAsignatura: asig?.Codigo,
             NombreCarrera: carreraNombre,
             PlantillasDisponibles: templates,
-            Documentos: summaries
+            Documentos: summaries,
+            EsPropietario: esPropietario
         );
     }
 
@@ -88,11 +156,21 @@ public class DocumentPortfolioService : IDocumentPortfolioService
         string? idPeriodo = null,
         int? idCarrera = null,
         string? idDocente = null,
+        IReadOnlyCollection<int>? allowedCarreraIds = null,
         CancellationToken cancellationToken = default)
     {
         var normalized = string.IsNullOrWhiteSpace(scopeType)
             ? "DOCENTE"
             : scopeType.Trim().ToUpperInvariant();
+
+        if (allowedCarreraIds != null)
+        {
+            if (allowedCarreraIds.Count == 0)
+                return Array.Empty<PortfolioDocumentSummaryDto>();
+
+            if (idCarrera.HasValue && !allowedCarreraIds.Contains(idCarrera.Value))
+                return Array.Empty<PortfolioDocumentSummaryDto>();
+        }
 
         var query = _db.DocumentInstances
             .AsNoTracking()
@@ -102,6 +180,8 @@ public class DocumentPortfolioService : IDocumentPortfolioService
             query = query.Where(i => i.IdPeriodo == idPeriodo);
         if (idCarrera.HasValue)
             query = query.Where(i => i.IdCarrera == idCarrera.Value);
+        if (allowedCarreraIds != null)
+            query = query.Where(i => i.IdCarrera.HasValue && allowedCarreraIds.Contains(i.IdCarrera.Value));
         if (!string.IsNullOrWhiteSpace(idDocente))
             query = query.Where(i => i.IdDocentePropietario == idDocente);
 
@@ -148,6 +228,36 @@ public class DocumentPortfolioService : IDocumentPortfolioService
             idAsignatura ??= exp.IdAsignatura;
             idAsignacion ??= exp.IdAsignacion;
             entityUuid ??= exp.Uuid;
+
+            // Si se solicita crear PEA_OFICIAL y ya existe un DocPea vinculado a este expediente/asignación,
+            // preservar su identidad única (EntityUuid = pea.Uuid) para no bifurcar registros.
+            if (string.Equals(template.Code, "PEA_OFICIAL", StringComparison.OrdinalIgnoreCase))
+            {
+                var existingPeaUuid = await _db.DocPeas
+                    .AsNoTracking()
+                    .Where(p => p.IdExpediente == idExpediente.Value || (idAsignacion.HasValue && p.IdAsignacion == idAsignacion.Value))
+                    .OrderByDescending(p => p.FechaModificacion)
+                    .Select(p => p.Uuid)
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                if (!string.IsNullOrWhiteSpace(existingPeaUuid))
+                {
+                    entityUuid = existingPeaUuid;
+                }
+            }
+        }
+
+        // Bloquear creación de nuevos documentos en períodos académicos históricos (solo lectura)
+        if (!string.IsNullOrWhiteSpace(idPeriodo))
+        {
+            var periodoActivo = await _periodoResolver.GetIdPeriodoActivoAsync(cancellationToken);
+            if (!string.IsNullOrWhiteSpace(periodoActivo) &&
+                !string.Equals(idPeriodo.Trim(), periodoActivo.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return new CreatePortfolioInstanceResult(
+                    false,
+                    $"No se pueden crear documentos nuevos en el período '{idPeriodo}' porque ya concluyó (solo lectura).");
+            }
         }
 
         // Control de cardinalidad (SINGLE vs MULTIPLE)
@@ -213,6 +323,32 @@ public class DocumentPortfolioService : IDocumentPortfolioService
                 .ThenByDescending(i => i.ContentVersion)
                 .ThenByDescending(i => i.UpdatedAt)
                 .FirstOrDefaultAsync(cancellationToken);
+
+            // Fallback de herencia cuando el PEA base fue creado por el flujo clásico (doc_peas)
+            // y su DocumentInstance está enlazada por EntityUuid sin IdExpediente poblado.
+            if (parentInstance == null &&
+                string.Equals(inheritance.SourceTemplateCode, "PEA_OFICIAL", StringComparison.OrdinalIgnoreCase) &&
+                (idExpediente.HasValue || idAsignacion.HasValue))
+            {
+                var linkedPeaUuid = await _db.DocPeas
+                    .AsNoTracking()
+                    .Where(p =>
+                        (idExpediente.HasValue && p.IdExpediente == idExpediente.Value) ||
+                        (idAsignacion.HasValue && p.IdAsignacion == idAsignacion.Value))
+                    .OrderByDescending(p => p.FechaModificacion)
+                    .Select(p => p.Uuid)
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                if (!string.IsNullOrWhiteSpace(linkedPeaUuid))
+                {
+                    parentInstance = await _db.DocumentInstances
+                        .AsNoTracking()
+                        .Where(i => i.EntityUuid == linkedPeaUuid && i.TemplateCode == "PEA_OFICIAL" && i.State != DocumentState.Annulled)
+                        .OrderByDescending(i => i.ContentVersion)
+                        .ThenByDescending(i => i.UpdatedAt)
+                        .FirstOrDefaultAsync(cancellationToken);
+                }
+            }
 
             if (parentInstance != null && !string.IsNullOrWhiteSpace(parentInstance.DataSnapshotJson))
             {
@@ -366,7 +502,28 @@ public class DocumentPortfolioService : IDocumentPortfolioService
         var asigsMap = asigIds.Count > 0
             ? await _db.Asignaturas.AsNoTracking()
                 .Where(a => asigIds.Contains(a.IdAsignatura))
-                .ToDictionaryAsync(a => a.IdAsignatura, a => a.Asignatura1, cancellationToken)
+                .ToDictionaryAsync(a => a.IdAsignatura, a => (Nombre: a.Asignatura1, Codigo: a.Codigo), cancellationToken)
+            : new Dictionary<int, (string? Nombre, string? Codigo)>();
+
+        var expIds = instances.Where(i => i.IdExpediente.HasValue).Select(i => i.IdExpediente!.Value).Distinct().ToList();
+        var expsMap = expIds.Count > 0
+            ? await _db.DocExpedientesCurriculares.AsNoTracking()
+                .Where(e => expIds.Contains(e.IdExpediente))
+                .ToDictionaryAsync(e => e.IdExpediente, cancellationToken)
+            : new Dictionary<int, dosier_domain.Curriculum.Entities.DocExpedienteCurricular>();
+
+        var nivelIds = expsMap.Values.Where(e => e.IdNivel.HasValue).Select(e => e.IdNivel!.Value).Distinct().ToList();
+        var nivelesMap = nivelIds.Count > 0
+            ? await _db.Cursos.AsNoTracking()
+                .Where(c => nivelIds.Contains(c.IdNivel))
+                .ToDictionaryAsync(c => c.IdNivel, c => c.Nivel, cancellationToken)
+            : new Dictionary<int, string?>();
+
+        var modIds = expsMap.Values.Where(e => e.IdModalidad.HasValue).Select(e => e.IdModalidad!.Value).Distinct().ToList();
+        var modsMap = modIds.Count > 0
+            ? await _db.Modalidades.AsNoTracking()
+                .Where(m => modIds.Contains(m.IdModalidad))
+                .ToDictionaryAsync(m => m.IdModalidad, m => m.Modalidad1, cancellationToken)
             : new Dictionary<int, string?>();
 
         var docIds = instances.Where(i => !string.IsNullOrWhiteSpace(i.IdDocentePropietario))
@@ -392,6 +549,17 @@ public class DocumentPortfolioService : IDocumentPortfolioService
             int reqFirmas = CountRequiredSignatureSlots(tpl?.SignaturePolicyJson);
             int compFirmas = firmas.Count(f => f == inst.Uuid || f == inst.EntityUuid);
 
+            expsMap.TryGetValue(inst.IdExpediente ?? -1, out var exp);
+            string? nivel = exp?.IdNivel.HasValue == true && nivelesMap.TryGetValue(exp.IdNivel.Value, out var nv) ? nv : null;
+            string? modalidad = exp?.IdModalidad.HasValue == true && modsMap.TryGetValue(exp.IdModalidad.Value, out var md) ? md : null;
+            string? nombreAsig = null;
+            string? codigoAsig = null;
+            if (inst.IdAsignatura.HasValue && asigsMap.TryGetValue(inst.IdAsignatura.Value, out var asigInfo))
+            {
+                nombreAsig = asigInfo.Nombre;
+                codigoAsig = asigInfo.Codigo;
+            }
+
             return new PortfolioTrayItemDto(
                 Uuid: inst.Uuid,
                 TemplateCode: inst.TemplateCode,
@@ -404,15 +572,320 @@ public class DocumentPortfolioService : IDocumentPortfolioService
                 IdCarrera: inst.IdCarrera,
                 NombreCarrera: inst.IdCarrera.HasValue && carrerasMap.TryGetValue(inst.IdCarrera.Value, out var cn) ? cn : null,
                 IdAsignatura: inst.IdAsignatura,
-                NombreAsignatura: inst.IdAsignatura.HasValue && asigsMap.TryGetValue(inst.IdAsignatura.Value, out var an) ? an : null,
+                NombreAsignatura: nombreAsig,
                 IdDocentePropietario: inst.IdDocentePropietario,
                 NombreDocente: !string.IsNullOrWhiteSpace(inst.IdDocentePropietario) && profsMap.TryGetValue(inst.IdDocentePropietario, out var dn) ? dn : null,
                 FirmasCompletadas: compFirmas,
                 FirmasRequeridas: reqFirmas,
                 UpdatedAt: inst.UpdatedAt,
-                ApprovedAt: inst.ApprovedAt
+                ApprovedAt: inst.ApprovedAt,
+                IdExpediente: inst.IdExpediente,
+                EntityUuid: inst.EntityUuid,
+                CodigoAsignatura: codigoAsig,
+                Nivel: nivel,
+                Modalidad: modalidad,
+                Paralelo: exp?.Paralelo
             );
         }).ToList();
+    }
+
+    public async Task<IReadOnlyList<SupervisionExpedienteDto>> GetSupervisionExpedientesAsync(
+        string? idPeriodo = null,
+        int? idCarrera = null,
+        string? templateCode = null,
+        IReadOnlyCollection<int>? allowedCarreraIds = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (allowedCarreraIds != null && allowedCarreraIds.Count == 0)
+            return Array.Empty<SupervisionExpedienteDto>();
+
+        var expQuery = _db.DocExpedientesCurriculares
+            .AsNoTracking()
+            .Where(e => e.Activo);
+
+        if (allowedCarreraIds != null)
+            expQuery = expQuery.Where(e => allowedCarreraIds.Contains(e.IdCarrera));
+
+        if (!string.IsNullOrWhiteSpace(idPeriodo))
+            expQuery = expQuery.Where(e => e.IdPeriodo == idPeriodo.Trim());
+
+        if (idCarrera.HasValue)
+            expQuery = expQuery.Where(e => e.IdCarrera == idCarrera.Value);
+
+        var expedientes = await expQuery
+            .OrderByDescending(e => e.FechaApertura)
+            .Take(400)
+            .ToListAsync(cancellationToken);
+
+        if (expedientes.Count == 0) return Array.Empty<SupervisionExpedienteDto>();
+
+        var expIds = expedientes.Select(e => e.IdExpediente).ToList();
+
+        var instQuery = _db.DocumentInstances
+            .AsNoTracking()
+            .Where(i => i.State != DocumentState.Annulled
+                        && i.IdExpediente.HasValue
+                        && expIds.Contains(i.IdExpediente.Value));
+
+        if (!string.IsNullOrWhiteSpace(templateCode))
+        {
+            var codeNorm = templateCode.Trim().ToUpperInvariant();
+            instQuery = instQuery.Where(i => i.TemplateCode == codeNorm);
+        }
+
+        var instances = await instQuery.ToListAsync(cancellationToken);
+
+        // Conciliación con DocPeas clásicos para expedientes cuyo PEA aún no tiene IdExpediente en DocumentInstance
+        bool includePea = string.IsNullOrWhiteSpace(templateCode)
+                          || string.Equals(templateCode.Trim(), "PEA_OFICIAL", StringComparison.OrdinalIgnoreCase);
+
+        var peasByExp = new Dictionary<int, dosier_domain.Curriculum.Entities.DocPea>();
+        if (includePea)
+        {
+            var expCarreraIds = expedientes.Select(e => e.IdCarrera).Distinct().ToList();
+            var expAsigIds = expedientes.Select(e => e.IdAsignatura).Distinct().ToList();
+
+            var peas = await _db.DocPeas
+                .AsNoTracking()
+                .Where(p => p.Activo && (
+                    (p.IdExpediente.HasValue && expIds.Contains(p.IdExpediente.Value)) ||
+                    (expCarreraIds.Contains(p.IdCarrera) && expAsigIds.Contains(p.IdAsignatura))))
+                .ToListAsync(cancellationToken);
+
+            var orderedPeas = peas.OrderByDescending(x => x.IdExpediente.HasValue).ThenByDescending(x => x.FechaModificacion).ToList();
+
+            foreach (var p in orderedPeas)
+            {
+                if (p.IdExpediente.HasValue && expIds.Contains(p.IdExpediente.Value) && !peasByExp.ContainsKey(p.IdExpediente.Value))
+                {
+                    peasByExp[p.IdExpediente.Value] = p;
+                }
+            }
+
+            // Emparejar PEAs históricos sin IdExpediente por (IdCarrera, IdAsignatura, IdPeriodo)
+            foreach (var exp in expedientes)
+            {
+                if (peasByExp.ContainsKey(exp.IdExpediente)) continue;
+                var match = orderedPeas.FirstOrDefault(p =>
+                    p.IdCarrera == exp.IdCarrera
+                    && p.IdAsignatura == exp.IdAsignatura
+                    && string.Equals(p.IdPeriodo, exp.IdPeriodo, StringComparison.OrdinalIgnoreCase));
+                if (match != null)
+                {
+                    peasByExp[exp.IdExpediente] = match;
+                }
+            }
+        }
+
+        var allTemplates = await _db.DocumentTemplates
+            .AsNoTracking()
+            .Where(t => t.IsActive)
+            .ToListAsync(cancellationToken);
+
+        var templatesMap = allTemplates.ToDictionary(t => t.Code, StringComparer.OrdinalIgnoreCase);
+        int totalPlantillasAsignatura = allTemplates.Count(t =>
+            string.Equals(t.ScopeType, "ASIGNATURA", StringComparison.OrdinalIgnoreCase));
+
+        var carreraIds = expedientes.Select(e => e.IdCarrera).Distinct().ToList();
+        var carrerasMap = carreraIds.Count > 0
+            ? await _db.Carreras.AsNoTracking()
+                .Where(c => carreraIds.Contains(c.IdCarrera))
+                .ToDictionaryAsync(c => c.IdCarrera, c => c.Carrera1, cancellationToken)
+            : new Dictionary<int, string?>();
+
+        var asigIds = expedientes.Select(e => e.IdAsignatura).Distinct().ToList();
+        var asigsMap = asigIds.Count > 0
+            ? await _db.Asignaturas.AsNoTracking()
+                .Where(a => asigIds.Contains(a.IdAsignatura))
+                .ToDictionaryAsync(a => a.IdAsignatura, a => (Nombre: a.Asignatura1, Codigo: a.Codigo), cancellationToken)
+            : new Dictionary<int, (string? Nombre, string? Codigo)>();
+
+        var nivelIds = expedientes.Where(e => e.IdNivel.HasValue).Select(e => e.IdNivel!.Value).Distinct().ToList();
+        var nivelesMap = nivelIds.Count > 0
+            ? await _db.Cursos.AsNoTracking()
+                .Where(c => nivelIds.Contains(c.IdNivel))
+                .ToDictionaryAsync(c => c.IdNivel, c => c.Nivel, cancellationToken)
+            : new Dictionary<int, string?>();
+
+        var modIds = expedientes.Where(e => e.IdModalidad.HasValue).Select(e => e.IdModalidad!.Value).Distinct().ToList();
+        var modsMap = modIds.Count > 0
+            ? await _db.Modalidades.AsNoTracking()
+                .Where(m => modIds.Contains(m.IdModalidad))
+                .ToDictionaryAsync(m => m.IdModalidad, m => m.Modalidad1, cancellationToken)
+            : new Dictionary<int, string?>();
+
+        var docIds = expedientes
+            .Where(e => !string.IsNullOrWhiteSpace(e.IdDocenteResponsable))
+            .Select(e => e.IdDocenteResponsable!)
+            .Union(instances.Where(i => !string.IsNullOrWhiteSpace(i.IdDocentePropietario)).Select(i => i.IdDocentePropietario!))
+            .Distinct()
+            .ToList();
+
+        var profsMap = docIds.Count > 0
+            ? (await _db.Profesores.AsNoTracking()
+                .Where(p => docIds.Contains(p.IdProfesor))
+                .Select(p => new { p.IdProfesor, p.Nombres, p.Apellidos })
+                .ToListAsync(cancellationToken))
+                .GroupBy(p => p.IdProfesor)
+                .ToDictionary(g => g.Key, g => $"{g.First().Nombres} {g.First().Apellidos}".Trim())
+            : new Dictionary<string, string>();
+
+        var allDocUuids = instances.Select(i => i.Uuid)
+            .Union(instances.Select(i => i.EntityUuid))
+            .Union(peasByExp.Values.Select(p => p.Uuid))
+            .Distinct()
+            .ToList();
+
+        var firmas = allDocUuids.Count > 0
+            ? await _db.DocDocumentoFirmas.AsNoTracking()
+                .Where(f => allDocUuids.Contains(f.DocumentoUuid) && f.EsValida)
+                .Select(f => f.DocumentoUuid)
+                .ToListAsync(cancellationToken)
+            : new List<string>();
+
+        var instancesByExp = instances
+            .Where(i => i.IdExpediente.HasValue)
+            .GroupBy(i => i.IdExpediente!.Value)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var result = new List<SupervisionExpedienteDto>();
+
+        foreach (var exp in expedientes)
+        {
+            var expInstances = instancesByExp.TryGetValue(exp.IdExpediente, out var list)
+                ? list
+                : new List<DocumentInstance>();
+
+            string? nombreCarrera = carrerasMap.TryGetValue(exp.IdCarrera, out var cn) ? cn : null;
+            string? nombreAsig = null;
+            string? codigoAsig = null;
+            if (asigsMap.TryGetValue(exp.IdAsignatura, out var asigInfo))
+            {
+                nombreAsig = asigInfo.Nombre;
+                codigoAsig = asigInfo.Codigo;
+            }
+            string? nivel = exp.IdNivel.HasValue && nivelesMap.TryGetValue(exp.IdNivel.Value, out var nv) ? nv : null;
+            string? modalidad = exp.IdModalidad.HasValue && modsMap.TryGetValue(exp.IdModalidad.Value, out var md) ? md : null;
+            string? nombreDocenteExp = !string.IsNullOrWhiteSpace(exp.IdDocenteResponsable) && profsMap.TryGetValue(exp.IdDocenteResponsable, out var dn)
+                ? dn
+                : null;
+
+            var docs = new List<PortfolioTrayItemDto>();
+
+            foreach (var inst in expInstances.OrderBy(i => i.TemplateCode).ThenBy(i => i.SequenceNumber))
+            {
+                templatesMap.TryGetValue(inst.TemplateCode, out var tpl);
+                int reqFirmas = CountRequiredSignatureSlots(tpl?.SignaturePolicyJson);
+                int compFirmas = firmas.Count(f => f == inst.Uuid || f == inst.EntityUuid);
+                string? docPropietario = !string.IsNullOrWhiteSpace(inst.IdDocentePropietario) && profsMap.TryGetValue(inst.IdDocentePropietario, out var pd)
+                    ? pd
+                    : nombreDocenteExp;
+
+                docs.Add(new PortfolioTrayItemDto(
+                    Uuid: inst.Uuid,
+                    TemplateCode: inst.TemplateCode,
+                    TemplateName: tpl?.Name ?? inst.TemplateCode,
+                    ScopeType: inst.ScopeType,
+                    SequenceNumber: inst.SequenceNumber,
+                    Title: inst.Title ?? nombreAsig,
+                    WorkflowState: inst.WorkflowState,
+                    IdPeriodo: inst.IdPeriodo ?? exp.IdPeriodo,
+                    IdCarrera: inst.IdCarrera ?? exp.IdCarrera,
+                    NombreCarrera: nombreCarrera,
+                    IdAsignatura: inst.IdAsignatura ?? exp.IdAsignatura,
+                    NombreAsignatura: nombreAsig,
+                    IdDocentePropietario: inst.IdDocentePropietario ?? exp.IdDocenteResponsable,
+                    NombreDocente: docPropietario,
+                    FirmasCompletadas: compFirmas,
+                    FirmasRequeridas: reqFirmas,
+                    UpdatedAt: inst.UpdatedAt,
+                    ApprovedAt: inst.ApprovedAt,
+                    IdExpediente: exp.IdExpediente,
+                    EntityUuid: inst.EntityUuid,
+                    CodigoAsignatura: codigoAsig,
+                    Nivel: nivel,
+                    Modalidad: modalidad,
+                    Paralelo: exp.Paralelo
+                ));
+            }
+
+            // Conciliar PEA clásico si no existe DocumentInstance de PEA_OFICIAL en este expediente
+            bool hasPeaDoc = docs.Any(d => string.Equals(d.TemplateCode, "PEA_OFICIAL", StringComparison.OrdinalIgnoreCase));
+            if (includePea && !hasPeaDoc && peasByExp.TryGetValue(exp.IdExpediente, out var pea))
+            {
+                templatesMap.TryGetValue("PEA_OFICIAL", out var peaTpl);
+                int compFirmas = 0;
+                if (!string.IsNullOrWhiteSpace(pea.FirmaElaboradoDocente)) compFirmas++;
+                if (!string.IsNullOrWhiteSpace(pea.FirmaRevisadoCoord)) compFirmas++;
+                if (!string.IsNullOrWhiteSpace(pea.FirmaRevisadoAcad)) compFirmas++;
+                if (!string.IsNullOrWhiteSpace(pea.FirmaAprobadoVicerrector)) compFirmas++;
+
+                docs.Insert(0, new PortfolioTrayItemDto(
+                    Uuid: pea.Uuid,
+                    TemplateCode: "PEA_OFICIAL",
+                    TemplateName: peaTpl?.Name ?? "Programa de Estudio de la Asignatura (PEA)",
+                    ScopeType: "ASIGNATURA",
+                    SequenceNumber: 1,
+                    Title: nombreAsig,
+                    WorkflowState: string.IsNullOrWhiteSpace(pea.Estado) ? "Borrador" : pea.Estado,
+                    IdPeriodo: pea.IdPeriodo ?? exp.IdPeriodo,
+                    IdCarrera: pea.IdCarrera,
+                    NombreCarrera: nombreCarrera,
+                    IdAsignatura: pea.IdAsignatura,
+                    NombreAsignatura: nombreAsig,
+                    IdDocentePropietario: pea.IdDocenteElaborador ?? exp.IdDocenteResponsable,
+                    NombreDocente: nombreDocenteExp,
+                    FirmasCompletadas: compFirmas,
+                    FirmasRequeridas: 4,
+                    UpdatedAt: pea.FechaModificacion,
+                    ApprovedAt: pea.FechaAprobado,
+                    IdExpediente: exp.IdExpediente,
+                    EntityUuid: pea.Uuid,
+                    CodigoAsignatura: codigoAsig,
+                    Nivel: nivel,
+                    Modalidad: modalidad,
+                    Paralelo: exp.Paralelo
+                ));
+            }
+
+            if (docs.Count == 0) continue;
+
+            int borradores = docs.Count(d => d.WorkflowState.Equals("Borrador", StringComparison.OrdinalIgnoreCase));
+            int observados = docs.Count(d => d.WorkflowState.Equals("Observado", StringComparison.OrdinalIgnoreCase));
+            int aprobados = docs.Count(d => d.WorkflowState.Equals("Aprobado", StringComparison.OrdinalIgnoreCase)
+                                            || d.WorkflowState.Equals("Publicado", StringComparison.OrdinalIgnoreCase));
+            int pendientesRevision = docs.Count - borradores - observados - aprobados;
+            DateTime ultimaAct = docs.Max(d => d.UpdatedAt);
+
+            result.Add(new SupervisionExpedienteDto(
+                IdExpediente: exp.IdExpediente,
+                UuidExpediente: exp.Uuid,
+                IdPeriodo: exp.IdPeriodo,
+                IdCarrera: exp.IdCarrera,
+                NombreCarrera: nombreCarrera,
+                IdAsignatura: exp.IdAsignatura,
+                NombreAsignatura: nombreAsig,
+                CodigoAsignatura: codigoAsig,
+                Nivel: nivel,
+                Modalidad: modalidad,
+                Paralelo: exp.Paralelo,
+                IdDocenteResponsable: exp.IdDocenteResponsable,
+                NombreDocente: nombreDocenteExp,
+                TotalPlantillasRequeridas: Math.Max(totalPlantillasAsignatura, docs.Count),
+                TotalDocumentos: docs.Count,
+                PendientesRevision: Math.Max(0, pendientesRevision),
+                Observados: observados,
+                Aprobados: aprobados,
+                Borradores: borradores,
+                UltimaActualizacion: ultimaAct,
+                Documentos: docs
+            ));
+        }
+
+        return result
+            .OrderByDescending(e => e.PendientesRevision > 0)
+            .ThenByDescending(e => e.UltimaActualizacion)
+            .ToList();
     }
 
     public async Task<IReadOnlyList<PortfolioTemplateAnalyticsDto>> GetPortfolioAnalyticsAsync(
@@ -515,6 +988,19 @@ public class DocumentPortfolioService : IDocumentPortfolioService
                 .ToDictionaryAsync(p => p.Uuid, ct)
             : new Dictionary<string, ParentVersionInfo>();
 
+        var colabsPorInstancia = await _db.DocDocumentoColaboradores
+            .AsNoTracking()
+            .Where(c => uuids.Contains(c.InstanceUuid) &&
+                        (c.EstadoInvitacion == "Aceptado" || c.EstadoInvitacion == "Pendiente"))
+            .GroupBy(c => c.InstanceUuid)
+            .Select(g => new
+            {
+                InstanceUuid = g.Key,
+                Activos = g.Count(c => c.EstadoInvitacion == "Aceptado"),
+                Pendientes = g.Count(c => c.EstadoInvitacion == "Pendiente")
+            })
+            .ToDictionaryAsync(x => x.InstanceUuid, ct);
+
         var result = new List<PortfolioDocumentSummaryDto>(instances.Count);
         foreach (var inst in instances)
         {
@@ -534,6 +1020,8 @@ public class DocumentPortfolioService : IDocumentPortfolioService
                 hasParentUpdate = parentInfo.ContentVersion > rel.SourceContentVersion;
             }
 
+            colabsPorInstancia.TryGetValue(inst.Uuid, out var colabCounts);
+
             result.Add(new PortfolioDocumentSummaryDto(
                 Uuid: inst.Uuid,
                 TemplateCode: inst.TemplateCode,
@@ -551,7 +1039,9 @@ public class DocumentPortfolioService : IDocumentPortfolioService
                 ParentTemplateCode: parentTemplateCode,
                 ParentInstanceUuid: parentUuid,
                 UpdatedAt: inst.UpdatedAt,
-                ApprovedAt: inst.ApprovedAt
+                ApprovedAt: inst.ApprovedAt,
+                ColaboradoresActivos: colabCounts?.Activos ?? 0,
+                ColaboradoresPendientes: colabCounts?.Pendientes ?? 0
             ));
         }
 
@@ -561,6 +1051,7 @@ public class DocumentPortfolioService : IDocumentPortfolioService
     private static TemplateCatalogItemDto MapTemplate(DocumentTemplate t)
     {
         var inh = ParseInheritance(t.InheritanceConfigJson);
+        bool allowsCollaboration = ParseAllowsCollaboration(t.WorkflowConfigJson);
         return new TemplateCatalogItemDto(
             Code: t.Code,
             Name: t.Name,
@@ -570,8 +1061,23 @@ public class DocumentPortfolioService : IDocumentPortfolioService
             Version: t.Version,
             RequiresSignature: t.RequiresElectronicSignature,
             HasInheritance: inh != null && !string.IsNullOrWhiteSpace(inh.SourceTemplateCode),
-            SourceTemplateCode: inh?.SourceTemplateCode
+            SourceTemplateCode: inh?.SourceTemplateCode,
+            AllowsCollaboration: allowsCollaboration
         );
+    }
+
+    private static bool ParseAllowsCollaboration(string? workflowConfigJson)
+    {
+        if (string.IsNullOrWhiteSpace(workflowConfigJson)) return true;
+        try
+        {
+            var wf = JsonSerializer.Deserialize<WorkflowConfigModel>(workflowConfigJson, JsonOpts);
+            return wf?.AllowCollaboration ?? true;
+        }
+        catch
+        {
+            return true;
+        }
     }
 
     private static InheritanceConfigModel? ParseInheritance(string? json)

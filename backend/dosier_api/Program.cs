@@ -267,6 +267,7 @@ builder.Services.AddScoped<Dosier.Application.Common.Documents.IDocumentAccessPo
 builder.Services.AddScoped<Dosier.Application.Common.Documents.IDocumentWorkflowService, Dosier.Infrastructure.Common.Documents.DocumentWorkflowService>();
 builder.Services.AddScoped<Dosier.Application.Common.Documents.IDocumentPortfolioService, Dosier.Infrastructure.Common.Documents.DocumentPortfolioService>();
 builder.Services.AddScoped<Dosier.Application.Common.Documents.IDocumentValidator, Dosier.Infrastructure.Common.Documents.Validators.PeaCacesValidator>();
+builder.Services.AddScoped<Dosier.Application.Common.Documents.IDocumentValidator, Dosier.Infrastructure.Common.Documents.Validators.PlanAnaliticoValidator>();
 builder.Services.AddScoped<Dosier.Application.Common.Documents.IDocumentVerificationService, Dosier.Infrastructure.Common.Documents.DocumentVerificationService>();
 builder.Services.AddScoped<Dosier.Application.Common.Documents.IDocumentTemplateAdminService, Dosier.Infrastructure.Common.Documents.DocumentTemplateAdminService>();
 builder.Services.AddScoped<IDocumentDataOrchestrator, DocumentDataOrchestrator>();
@@ -280,7 +281,6 @@ builder.Services.AddScoped<dosier_application.Security.ITokenService, dosier_inf
 builder.Services.AddScoped<dosier_application.Security.IPasswordService, dosier_infrastructure.Security.PasswordService>();
 builder.Services.AddScoped<dosier_application.Security.IRbacService, dosier_infrastructure.Security.RbacService>();
 builder.Services.AddScoped<dosier_application.Security.IMicrosoftAuthService, dosier_infrastructure.Security.MicrosoftAuthService>();
-builder.Services.AddScoped<dosier_application.Security.IPasswordRecoveryService, dosier_infrastructure.Security.PasswordRecoveryService>();
 builder.Services.AddScoped<dosier_application.Security.IAuthService, dosier_infrastructure.Security.AuthService>();
 builder.Services.AddScoped<dosier_application.Security.IAdminService, dosier_infrastructure.Security.AdminService>();
 builder.Services.AddScoped<dosier_application.Common.Notifications.INotificationService, dosier_infrastructure.Common.Notifications.NotificationService>();
@@ -295,7 +295,6 @@ builder.Services.AddScoped<dosier_application.Common.Notifications.INotification
 builder.Services.AddScoped<dosier_application.Common.Notifications.INotificationDriver, dosier_infrastructure.Common.Notifications.EmailDriver>();
 
 builder.Services.AddScoped<dosier_application.Calendario.ICalendarioService, dosier_infrastructure.Calendario.CalendarioService>();
-builder.Services.AddScoped<IAIAssistantService, AIAssistantService>();
 builder.Services.AddScoped<dosier_application.Security.IAuditService, dosier_infrastructure.Security.AuditService>();
 builder.Services.AddScoped<dosier_application.Security.ILopdpService, dosier_infrastructure.Security.LopdpService>();
 builder.Services.AddScoped<dosier_application.Common.Interfaces.ICatalogsService, dosier_infrastructure.Common.CatalogsService>();
@@ -303,7 +302,6 @@ builder.Services.AddScoped<dosier_application.Collaboration.Interfaces.ICollabor
 builder.Services.AddScoped<dosier_application.Common.Interfaces.IReportsService, dosier_infrastructure.Common.ReportsService>();
 
 // Gobernanza Curricular y Antecedentes Institucionales (CES / CACES / ISTPET)
-builder.Services.AddScoped<dosier_application.Curriculum.Interfaces.INormativaService, dosier_infrastructure.Curriculum.NormativaService>();
 builder.Services.AddScoped<dosier_application.Curriculum.Interfaces.IPerfilEgresoService, dosier_infrastructure.Curriculum.PerfilEgresoService>();
 builder.Services.AddScoped<dosier_application.Curriculum.Interfaces.IGestionCarreraService, dosier_infrastructure.Curriculum.GestionCarreraService>();
 builder.Services.AddScoped<dosier_application.Curriculum.Interfaces.IExpedienteCurricularService, dosier_infrastructure.Curriculum.ExpedienteCurricularService>();

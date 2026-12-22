@@ -6,16 +6,21 @@ import {
     eliminarObservacionPea,
     type PeaObservacionDto
 } from '../../../../services/peaService';
+import { documentPortfolioService } from '../../../../services/documentPortfolioService';
 import { useAuth } from '../../../../api/AuthContext';
 
 interface UseRevisionTecnicaCommentsParams {
     projectUuid: string | undefined;
+    instanceUuid?: string;
+    isPeaDocument?: boolean;
     activeCommentField: string;
     addToast: (title: string, message: string, type?: 'success' | 'error' | 'warning' | 'info' | 'default', url?: string, onUndo?: () => void | Promise<void>) => void;
 }
 
 export const useRevisionTecnicaComments = ({
     projectUuid,
+    instanceUuid,
+    isPeaDocument = true,
     activeCommentField,
     addToast
 }: UseRevisionTecnicaCommentsParams) => {
@@ -37,39 +42,60 @@ export const useRevisionTecnicaComments = ({
         }
     }, [activeCommentField]);
 
-    // Cargar observaciones oficiales desde doc_pea_observaciones
+    // Cargar observaciones oficiales (doc_pea_observaciones para PEA o doc_documento_observaciones para multi-documento)
     const loadObservations = useCallback(async () => {
-        if (!projectUuid) return;
+        const targetId = isPeaDocument ? projectUuid : (instanceUuid || projectUuid);
+        if (!targetId) return;
         setLoadingComments(true);
         try {
-            const list: PeaObservacionDto[] = await getObservacionesPea(projectUuid);
             const grouped: Record<string, SectionComment[]> = {};
 
-            list.forEach(obs => {
-                const raw = obs as any;
-                const key = raw.seccion_afectada || obs.seccionAfectada || 'General';
-                if (!grouped[key]) grouped[key] = [];
-                grouped[key].push({
-                    id: raw.id_observacion ?? obs.idObservacion,
-                    uuid: raw.uuid ?? obs.uuid,
-                    status: raw.estado ?? obs.estado,
-                    text: raw.texto_observacion ?? obs.textoObservacion,
-                    creadoEn: raw.fecha_observacion ?? obs.fechaObservacion,
-                    nombreUsuario: raw.nombre_observador || obs.nombreObservador || raw.rol_observador || obs.rolObservador || 'Revisor Curricular',
-                    rolObservador: raw.rol_observador || obs.rolObservador,
-                    seccionAfectada: key,
-                    respuestaDocente: raw.respuesta_docente || obs.respuestaDocente,
-                    fechaResolucion: raw.fecha_resolucion || obs.fechaResolucion
+            if (isPeaDocument && projectUuid) {
+                const list: PeaObservacionDto[] = await getObservacionesPea(projectUuid);
+                list.forEach(obs => {
+                    const raw = obs as any;
+                    const key = raw.seccion_afectada || obs.seccionAfectada || 'General';
+                    if (!grouped[key]) grouped[key] = [];
+                    grouped[key].push({
+                        id: raw.id_observacion ?? obs.idObservacion,
+                        uuid: raw.uuid ?? obs.uuid,
+                        status: raw.estado ?? obs.estado,
+                        text: raw.texto_observacion ?? obs.textoObservacion,
+                        creadoEn: raw.fecha_observacion ?? obs.fechaObservacion,
+                        nombreUsuario: raw.nombre_observador || obs.nombreObservador || raw.rol_observador || obs.rolObservador || 'Revisor Curricular',
+                        rolObservador: raw.rol_observador || obs.rolObservador,
+                        seccionAfectada: key,
+                        respuestaDocente: raw.respuesta_docente || obs.respuestaDocente,
+                        fechaResolucion: raw.fecha_resolucion || obs.fechaResolucion
+                    });
                 });
-            });
+            } else {
+                const list = await documentPortfolioService.getObservaciones(targetId);
+                list.forEach(obs => {
+                    const key = obs.seccion || 'General';
+                    if (!grouped[key]) grouped[key] = [];
+                    grouped[key].push({
+                        id: obs.id_observacion,
+                        uuid: obs.uuid,
+                        status: obs.estado || 'Pendiente',
+                        text: obs.descripcion,
+                        creadoEn: obs.fecha_creacion,
+                        nombreUsuario: obs.nombre_autor || obs.rol_autor || 'Revisor Curricular',
+                        rolObservador: obs.rol_autor || undefined,
+                        seccionAfectada: key,
+                        respuestaDocente: obs.respuesta_docente || undefined,
+                        fechaResolucion: obs.fecha_subsanacion || undefined
+                    });
+                });
+            }
 
             setComments(grouped);
         } catch (err) {
-            console.error('[DOSIER] Error al cargar observaciones del PEA:', err);
+            console.error('[DOSIER] Error al cargar observaciones del documento:', err);
         } finally {
             setLoadingComments(false);
         }
-    }, [projectUuid]);
+    }, [projectUuid, instanceUuid, isPeaDocument]);
 
     useEffect(() => {
         loadObservations();
@@ -77,7 +103,13 @@ export const useRevisionTecnicaComments = ({
 
     const removeCommentLocal = async (section: string, id: number) => {
         try {
-            await eliminarObservacionPea(id);
+            if (isPeaDocument) {
+                await eliminarObservacionPea(id);
+            } else {
+                const targetId = instanceUuid || projectUuid;
+                if (!targetId) return;
+                await documentPortfolioService.deleteObservacion(targetId, id);
+            }
             setComments(prev => {
                 const current = prev[section] || [];
                 const updatedList = current.filter(c => c.id !== id);
@@ -98,7 +130,8 @@ export const useRevisionTecnicaComments = ({
         text: string,
         options?: { silentToast?: boolean }
     ) => {
-        if (!text.trim() || !projectUuid) return;
+        const targetId = isPeaDocument ? projectUuid : (instanceUuid || projectUuid);
+        if (!text.trim() || !targetId) return;
 
         const rolObservador = isVicerrector
             ? 'Vicerrector'
@@ -111,24 +144,41 @@ export const useRevisionTecnicaComments = ({
                         : 'CoordinadorCarrera';
 
         try {
-            const nuevaObs = await agregarObservacionPea(projectUuid, {
-                rolObservador,
-                seccionAfectada: section,
-                texto: text.trim()
-            });
+            let newComment: SectionComment;
 
-            const raw = nuevaObs as any;
-            const newComment: SectionComment = {
-                id: raw.id_observacion ?? nuevaObs.idObservacion,
-                uuid: raw.uuid ?? nuevaObs.uuid,
-                status: raw.estado ?? nuevaObs.estado,
-                text: raw.texto_observacion ?? nuevaObs.textoObservacion,
-                creadoEn: raw.fecha_observacion ?? nuevaObs.fechaObservacion,
-                nombreUsuario: raw.nombre_observador || nuevaObs.nombreObservador || rolObservador,
-                rolObservador: raw.rol_observador || nuevaObs.rolObservador || rolObservador,
-                seccionAfectada: raw.seccion_afectada || nuevaObs.seccionAfectada || section,
-                respuestaDocente: raw.respuesta_docente || nuevaObs.respuestaDocente
-            };
+            if (isPeaDocument && projectUuid) {
+                const nuevaObs = await agregarObservacionPea(projectUuid, {
+                    rolObservador,
+                    seccionAfectada: section,
+                    texto: text.trim()
+                });
+
+                const raw = nuevaObs as any;
+                newComment = {
+                    id: raw.id_observacion ?? nuevaObs.idObservacion,
+                    uuid: raw.uuid ?? nuevaObs.uuid,
+                    status: raw.estado ?? nuevaObs.estado,
+                    text: raw.texto_observacion ?? nuevaObs.textoObservacion,
+                    creadoEn: raw.fecha_observacion ?? nuevaObs.fechaObservacion,
+                    nombreUsuario: raw.nombre_observador || nuevaObs.nombreObservador || rolObservador,
+                    rolObservador: raw.rol_observador || nuevaObs.rolObservador || rolObservador,
+                    seccionAfectada: raw.seccion_afectada || nuevaObs.seccionAfectada || section,
+                    respuestaDocente: raw.respuesta_docente || nuevaObs.respuestaDocente
+                };
+            } else {
+                const nuevaObs = await documentPortfolioService.addObservacion(targetId, section, text.trim());
+                newComment = {
+                    id: nuevaObs.id_observacion,
+                    uuid: nuevaObs.uuid,
+                    status: nuevaObs.estado || 'Pendiente',
+                    text: nuevaObs.descripcion,
+                    creadoEn: nuevaObs.fecha_creacion,
+                    nombreUsuario: nuevaObs.nombre_autor || nuevaObs.rol_autor || rolObservador,
+                    rolObservador: nuevaObs.rol_autor || rolObservador,
+                    seccionAfectada: nuevaObs.seccion || section,
+                    respuestaDocente: nuevaObs.respuesta_docente || undefined
+                };
+            }
 
             setComments(prev => {
                 const current = prev[section] || [];

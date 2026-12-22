@@ -140,20 +140,6 @@ Gestión del Expediente Curricular Maestro por Asignatura y Período, y soporte 
 
 ---
 
-### 3.4. `NormativasController` (`/api/normativas`)
-Repositorio inalterable de normativas externas y catálogos curriculares.
-
-| Método | Ruta | Autorización | Descripción |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/` | Autenticado | Lista normativas vigentes (CES, CACES, SENESCYT). |
-| `GET` | `/checklist` | Autenticado | Checklist de artículos normativos para validación pedagógica del PEA. |
-| `GET` | `/modelo-educativo` | Autenticado | Versión oficial del Modelo Educativo Institucional (MED) vigente. |
-| `GET` | `/perfil-egreso` | Autenticado | Perfil de egreso formal por carrera y malla (`idCarrera`, `idMalla`). |
-| `GET` | `/tributacion-asignatura`| Autenticado | Matriz de articulación curricular entre asignatura y resultados del perfil. |
-| `GET` | `/proyecto-curricular` | Autenticado | Proyecto curricular aprobado por el CES para la carrera. |
-
----
-
 ### 3.5. `CurriculumCatalogController` (`/api/curriculum`)
 Catálogos académicos filtrados para la elaboración del PEA.
 
@@ -195,10 +181,12 @@ Orquestación de instancias documentales generadas, snapshots forenses y manteni
 | `DELETE`| `/maintenance/purge-file/{uuid}` | `DOSIER_ADMIN` | Purga física de un PDF obsoleto preservando la trazabilidad forense. |
 | `POST`| `/maintenance/purge-all-obsolete` | `DOSIER_ADMIN` | Purga masiva de binarios preliminares obsoletos del servidor. |
 | `GET` | `/{uuid}/capabilities` | Autenticado | Retorna capacidades efectivas (editar, observar, firmar, etapa actual) según el workflow declarativo de la plantilla. |
-| `PATCH`| `/{uuid}/workflow` | Autenticado | Ejecuta transiciones de estado agnósticas validando reglas RBAC y validadores `IDocumentValidator` (Strategy). |
+| `GET` | `/{uuid}/validate` | Autenticado | Ejecuta los validadores `IDocumentValidator` registrados para la plantilla de la instancia y devuelve el estado de cumplimiento normativo sin mutar estado. |
+| `PATCH`| `/{uuid}/workflow` | Autenticado | Ejecuta transiciones de estado agnósticas validando reglas RBAC y validadores `IDocumentValidator` (Strategy), sincronizando `doc_peas` cuando aplica a `PEA_OFICIAL`. |
 | `GET` | `/{uuid}/observaciones` | Autenticado | Lista observaciones disciplinarias y normativas de la instancia documental. |
 | `POST`| `/{uuid}/observaciones` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Registra una observación por sección sobre cualquier instancia. |
 | `PATCH`| `/{uuid}/observaciones/{obsUuid}/subsanar` | Autenticado | Registra respuesta de subsanación sobre una observación pendiente. |
+| `DELETE`| `/{uuid}/observaciones/{idObservacion}` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Elimina una observación registrada sobre la instancia documental (autor, revisor autorizado o administrador). |
 | `GET` | `/{uuid}/trazabilidad` | Autenticado | Retorna historial forense inmutable de transiciones de estado y hashes SHA-256. |
 | `GET` | `/{uuid}/colaboradores` | Autenticado | Lista coautores y revisores invitados en `doc_documento_colaboradores`. |
 | `POST`| `/{uuid}/colaboradores` | Autenticado | Invita a un docente colaborador (control de acceso CoWork agnóstico). |
@@ -208,7 +196,8 @@ Orquestación de instancias documentales generadas, snapshots forenses y manteni
 | `GET` | `/portfolio/scope` | Autenticado | Lista instancias de ámbito `DOCENTE` o `CARRERA` filtradas por período, carrera o docente. |
 | `POST`| `/portfolio` | Autenticado | Crea una nueva instancia respetando cardinalidad (`SINGLE`/`MULTIPLE`) y aplicando herencia declarativa desde el documento padre. |
 | `POST`| `/{uuid}/sync-parent` | Autenticado | Re-sincroniza campos heredados desde la versión vigente del documento padre vinculado en `doc_documento_relaciones`. |
-| `GET` | `/portfolio/tray` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Bandeja unificada multi-documento filtrable por plantilla, período, carrera y estado. |
+| `GET` | `/portfolio/tray` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Bandeja unificada multi-documento filtrable por plantilla, período, carrera y estado, enriquecida con contexto académico (`id_expediente`, `nivel`, `modalidad`, `paralelo`). |
+| `GET` | `/portfolio/supervision-expedientes` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Consolida expedientes de asignatura con todos sus instrumentos (`PEA_OFICIAL`, `PLAN_ANALITICO` y demás plantillas de ámbito `ASIGNATURA`), conteos de revisión y aislamiento estricto por carrera autorizada. |
 | `GET` | `/portfolio/analytics` | `DOSIER_ADMIN, DOSIER_COORD_CARRERA, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Agregación SQL de cumplimiento CACES por tipo de documento y estado de workflow. |
 
 ---
@@ -274,10 +263,6 @@ Gestión de autenticación, JIT provisioning, SSO Microsoft y ciclo de vida de c
 | `POST`| `/logout` | Autenticado | Invalida la sesión activa y purga la cookie `dosier_auth`. |
 | `GET` | `/me` | Autenticado | Ficha completa del usuario autenticado con roles curriculares y permisos. |
 | `GET` / `POST` | `/validate-sso` | Autenticado | Validación de vigencia del token de sesión federada. |
-| `POST`| `/recuperar-contrasenia` | **Público** | Emite solicitud de recuperación de clave institucional (cédula o correo). |
-| `POST`| `/ver-contrasenia` | **Público** | Valida el token de un solo uso para recuperación. |
-| `POST`| `/revertir-contrasenia-alerta`| **Público** | Reversión de emergencia ante sospecha de compromiso de cuenta institucional. |
-| `POST`| `/restablecer-contrasenia-recuperacion` | **Público** | Establecimiento definitivo de nueva contraseña mediante token de recuperación. |
 
 ---
 
@@ -286,7 +271,11 @@ Panel de control administrativo institucional (`DOSIER_ADMIN`).
 
 | Método | Ruta | Autorización | Descripción |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/users` | `DOSIER_ADMIN` | Gestión paginada de docentes y personal con filtros de carga docente y departamento. |
+| `GET` | `/users` | `DOSIER_ADMIN`, `DOSIER_COORD_ACAD`, `DOSIER_VICERRECTOR` | Gestión paginada de docentes y personal con filtros de carga docente, departamento y elegibilidad (`soloElegibles`). |
+| `PATCH` | `/users/{idUsuario}/elegible` | `DOSIER_ADMIN`, `DOSIER_COORD_ACAD`, `DOSIER_VICERRECTOR` | Actualiza el estado de elegibilidad operativa de una persona en `doc_usuarios_metadata`. |
+| `GET` / `POST` / `PUT` / `DELETE` | `/email-engine/groups` | `DOSIER_ADMIN`, `DOSIER_COORD_ACAD`, `DOSIER_VICERRECTOR`, `DOSIER_COORD_CARRERA` | Gestión de grupos personalizados de personas (`doc_email_grupos`) con soporte de carrera y filtro `solo_elegibles`. |
+| `GET` / `PUT` | `/api/catalogs/periodos/config` | `DOSIER_ADMIN`, `DOSIER_VICERRECTOR` | Consulta y actualiza la configuración de visibilidad de períodos académicos en `doc_config_general` (`max_periodos_visibles`, `mostrar_futuros`, `periodos_deshabilitados`). |
+| `POST` | `/api/pea/descarga-lote` | `DOSIER_ADMIN`, `DOSIER_VICERRECTOR`, `DOSIER_COORD_ACAD`, `DOSIER_COORD_CARRERA` | Descarga en lote (`.zip` con PDFs individuales o `pdf_consolidado`) según filtros activos o lista de UUIDs, con aislamiento por carrera para `DOSIER_COORD_CARRERA`. |
 | `GET` | `/gobernanza-carreras` | Autenticado | Estructura jerárquica institucional: Vicerrectorado, Coordinación Académica, carreras y claustro docente. |
 | `GET` | `/roles` | `DOSIER_ADMIN` | Catálogo de roles curriculares institucionales. |
 | `GET` | `/departments` | `DOSIER_ADMIN` | Departamentos y áreas académicas institucionales. |
@@ -368,17 +357,21 @@ Administración de plantillas y despacho de correos electrónicos transaccionale
 ---
 
 ### 3.17. `CalendarioController` (`/api/calendario`)
-Planificación académica, hitos lectivos y sincronización de calendario institucional con control de visibilidad curricular por rol (RBAC: `DOSIER_DOCENTE`, `DOSIER_COORD_CARRERA`, `DOSIER_COORD_ACAD`, `DOSIER_VICERRECTOR`, `DOSIER_ADMIN`).
+Planificación académica y documental en cascada (universal para todas las plantillas de `doc_document_templates` y actividades generales, 100% opcional) con control de visibilidad curricular por rol (RBAC: `DOSIER_DOCENTE`, `DOSIER_COORD_CARRERA`, `DOSIER_COORD_ACAD`, `DOSIER_VICERRECTOR`, `DOSIER_ADMIN`).
 
 | Método | Ruta | Autorización | Descripción |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/eventos` | Autenticado | Retorna agregación de eventos institucionales y curriculares según el rol del usuario autenticado. |
-| `POST`| `/normativos` | `DOSIER_ADMIN, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Publica una directiva o hito normativo institucional (CACES, fechas límite) con segmentación por `roles_visibles`. |
-| `PUT` | `/normativos/{uuid}` | `DOSIER_ADMIN, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Modifica una directiva o hito normativo existente. |
-| `DELETE`| `/normativos/{uuid}` | `DOSIER_ADMIN, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Elimina lógicamente una directiva institucional. |
-| `GET` | `/normativos` | Autenticado | Lista las directivas normativas institucionales activas. |
-| `POST`| `/usuario/eventos` | Autenticado | Registra un evento de calendario/Kanban validando el alcance jerárquico: `DOSIER_DOCENTE` solo puede publicar eventos de **Toda la carrera** (`es_privado = false`, `id_carrera` asignada); `DOSIER_COORD_CARRERA` y autoridades superiores pueden publicar en **Toda la carrera** y en **Gestión de Coordinación** (`es_privado = true`, oculto a docentes y visible en modo supervisión para `DOSIER_COORD_ACAD`, `DOSIER_VICERRECTOR` y `DOSIER_ADMIN`). |
-| `PUT` | `/usuario/eventos/{uuid}`| Autenticado | Actualiza un evento existente validando permisos de gestión y reglas de alcance. |
+| `GET` | `/carreras` | Autenticado | Retorna las carreras institucionales accesibles al usuario según su rol y período activo. |
+| `GET` | `/catalogo-planificacion` | Autenticado | Retorna período activo, plantillas activas de `doc_document_templates`, carreras accesibles y docentes del período para planificación en cascada. |
+| `GET` | `/eventos` | Autenticado | Retorna agregación de eventos y plazos institucionales, de coordinación, carrera, docentes y actividad documental según rol y filtro opcional de carrera. |
+| `GET` | `/eventos/{uuid}/cumplimiento` | Autenticado | Si el evento está vinculado a una `codigo_plantilla`, cruza en tiempo real con `doc_peas` o `doc_documentos_instancias` para devolver avance por carrera o docente (`Entregados`, `En borrador`, `Sin iniciar`, `Vencidos`). |
+| `POST`| `/eventos/{uuidPadre}/desglosar` | `DOSIER_ADMIN, DOSIER_VICERRECTOR, DOSIER_COORD_ACAD, DOSIER_COORD_CARRERA` | Desglosa un plazo superior hacia toda una carrera (`CARRERA`) o docentes específicos (`DOCENTE`), heredando plantilla/período, validando estrictamente que la fecha no supere la fecha techo padre (`400 Bad Request` si la excede) y emitiendo notificaciones en `doc_notificaciones`. |
+| `POST`| `/normativos` | `DOSIER_ADMIN, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Publica un hito o plazo institucional (`INSTITUTO`) o dirigido a coordinadores (`COORDINACION`) con vinculación opcional a `codigo_plantilla` y destinatarios por carrera. |
+| `PUT` | `/normativos/{uuid}` | `DOSIER_ADMIN, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Modifica una directiva o hito normativo existente validando reglas de techo y destinatarios. |
+| `DELETE`| `/normativos/{uuid}` | `DOSIER_ADMIN, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Elimina una directiva institucional. |
+| `GET` | `/normativos` | `DOSIER_ADMIN, DOSIER_COORD_ACAD, DOSIER_VICERRECTOR` | Lista las directivas normativas institucionales. |
+| `POST`| `/usuario/eventos` | Autenticado | Registra un evento o plazo validando alcance jerárquico (`INSTITUTO`, `COORDINACION`, `CARRERA`, `DOCENTE`), destinatarios y fecha techo si deriva de un evento padre; dispara notificaciones internas cuando corresponde. |
+| `PUT` | `/usuario/eventos/{uuid}`| Autenticado | Actualiza un evento existente validando permisos de gestión, alcance y fecha techo. |
 | `DELETE`| `/usuario/eventos/{uuid}`| Autenticado | Elimina un evento existente validando permisos de gestión. |
 
 ---

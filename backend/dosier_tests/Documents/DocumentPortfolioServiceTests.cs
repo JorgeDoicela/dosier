@@ -186,4 +186,89 @@ public class DocumentPortfolioServiceTests
         var row = Assert.Single(analyticsCoord5);
         Assert.Equal(1, row.Total);
     }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "MultiDocumentPortfolio")]
+    public async Task GetSupervisionExpedientes_AgrupaDocumentosPorExpedienteYAislaPorCarrera()
+    {
+        await using var db = CreateContext(nameof(GetSupervisionExpedientes_AgrupaDocumentosPorExpedienteYAislaPorCarrera));
+
+        db.DocumentTemplates.AddRange(
+            DocumentTemplate.Create("PEA_OFICIAL", "PEA Oficial", "<html></html>", DocumentCategory.PeaCurricular, scopeType: "ASIGNATURA", cardinality: "SINGLE"),
+            DocumentTemplate.Create("PLAN_ANALITICO", "Plan Analítico", "<html></html>", DocumentCategory.PeaCurricular, scopeType: "ASIGNATURA", cardinality: "SINGLE"));
+
+        db.DocExpedientesCurriculares.AddRange(
+            new dosier_domain.Curriculum.Entities.DocExpedienteCurricular
+            {
+                IdExpediente = 301,
+                Uuid = "exp-301",
+                IdPeriodo = "2026A",
+                IdCarrera = 5,
+                IdAsignatura = 10,
+                IdDocenteResponsable = "PROF-1",
+                Activo = true
+            },
+            new dosier_domain.Curriculum.Entities.DocExpedienteCurricular
+            {
+                IdExpediente = 302,
+                Uuid = "exp-302",
+                IdPeriodo = "2026A",
+                IdCarrera = 9,
+                IdAsignatura = 11,
+                IdDocenteResponsable = "PROF-2",
+                Activo = true
+            });
+
+        var instPea = DocumentInstance.Create("PEA_OFICIAL", 1, "e-301", "1", idExpediente: 301, idCarrera: 5, idAsignatura: 10, idPeriodo: "2026A");
+        instPea.SetWorkflowState("EnRevision");
+        var instPlan = DocumentInstance.Create("PLAN_ANALITICO", 1, "e-301", "1", idExpediente: 301, idCarrera: 5, idAsignatura: 10, idPeriodo: "2026A");
+        instPlan.SetWorkflowState("Aprobado", markApproved: true);
+        var instOtraCarrera = DocumentInstance.Create("PEA_OFICIAL", 1, "e-302", "2", idExpediente: 302, idCarrera: 9, idAsignatura: 11, idPeriodo: "2026A");
+        instOtraCarrera.SetWorkflowState("EnRevision");
+
+        db.DocumentInstances.AddRange(instPea, instPlan, instOtraCarrera);
+        await db.SaveChangesAsync();
+
+        var sut = new DocumentPortfolioService(db);
+
+        var res = await sut.GetSupervisionExpedientesAsync(idPeriodo: "2026A", allowedCarreraIds: new[] { 5 });
+        var exp = Assert.Single(res);
+        Assert.Equal(301, exp.IdExpediente);
+        Assert.Equal(2, exp.TotalDocumentos);
+        Assert.Equal(1, exp.PendientesRevision);
+        Assert.Equal(1, exp.Aprobados);
+        Assert.Equal(2, exp.Documentos.Count);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "MultiDocumentPortfolio")]
+    public async Task GetScopeDocuments_AcotaResultadosPorCarrerasPermitidas()
+    {
+        await using var db = CreateContext(nameof(GetScopeDocuments_AcotaResultadosPorCarrerasPermitidas));
+
+        db.DocumentTemplates.Add(DocumentTemplate.Create(
+            "INFORME_CARRERA",
+            "Informe de Carrera",
+            "<html></html>",
+            DocumentCategory.PeaCurricular,
+            scopeType: "CARRERA",
+            cardinality: "SINGLE"));
+
+        db.DocumentInstances.AddRange(
+            DocumentInstance.Create("INFORME_CARRERA", 1, "e-c5", "10", scopeType: "CARRERA", idCarrera: 5, idPeriodo: "2026A"),
+            DocumentInstance.Create("INFORME_CARRERA", 1, "e-c9", "11", scopeType: "CARRERA", idCarrera: 9, idPeriodo: "2026A")
+        );
+        await db.SaveChangesAsync();
+
+        var sut = new DocumentPortfolioService(db);
+
+        var soloCarrera5 = await sut.GetScopeDocumentsAsync("CARRERA", idPeriodo: "2026A", allowedCarreraIds: new[] { 5 });
+        var item = Assert.Single(soloCarrera5);
+        Assert.Equal("INFORME_CARRERA", item.TemplateCode);
+
+        var carreraNoPermitida = await sut.GetScopeDocumentsAsync("CARRERA", idPeriodo: "2026A", idCarrera: 9, allowedCarreraIds: new[] { 5 });
+        Assert.Empty(carreraNoPermitida);
+    }
 }

@@ -69,10 +69,10 @@ describe('Sprint 3 Service Layer Tests', () => {
     });
 
     describe('configuracionService', () => {
-        it('getPeriodos debe consultar /catalogs/periodos', async () => {
+        it('getPeriodos debe consultar /catalogs/periodos?todos=true', async () => {
             (api.get as any).mockResolvedValueOnce({ data: [{ idPeriodo: '2026-A' }] });
             const periodos = await configuracionService.getPeriodos();
-            expect(api.get).toHaveBeenCalledWith('/catalogs/periodos');
+            expect(api.get).toHaveBeenCalledWith('/catalogs/periodos?todos=true');
             expect(periodos).toHaveLength(1);
         });
 

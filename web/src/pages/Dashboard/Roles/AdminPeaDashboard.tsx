@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { PipelineCurricularStepper } from './Components/PipelineCurricularStepper';
 import { type RolSimulado } from './Components/RoleFlowBanner';
+import { PageHeader } from '../../../components/Common/PageHeader';
 
 interface AdminPeaDashboardProps {
     onCambiarRol?: (rol: RolSimulado) => void;
@@ -16,18 +17,17 @@ interface AdminPeaDashboardProps {
 export const AdminPeaDashboard: React.FC<AdminPeaDashboardProps> = ({ onCambiarRol }) => {
     return (
         <div className="space-y-6">
-            {/* Encabezado */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
-                <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-                    Administración Curricular
-                </h1>
-            </div>
+            <PageHeader
+                title="Administración Curricular"
+                description="Gestión de identidades, trazabilidad normativa y plantillas documentales."
+                className="mb-0"
+            />
 
             {/* Accesos Rápidos a Módulos */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <Link
                     to="/usuarios"
-                    className="p-5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/50 dark:border-zinc-800 hover:border-[#0070f3] dark:hover:border-blue-500 transition-all group flex flex-col justify-between space-y-4 no-underline"
+                    className="p-5 rounded-xl bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 hover:border-[#0070f3] dark:hover:border-blue-500 hover:shadow-sm transition-all group flex flex-col justify-between space-y-4 no-underline"
                 >
                     <div className="space-y-2.5">
                         <Users size={18} className="text-[#0070f3] dark:text-blue-400" />
@@ -48,7 +48,7 @@ export const AdminPeaDashboard: React.FC<AdminPeaDashboardProps> = ({ onCambiarR
 
                 <Link
                     to="/auditoria"
-                    className="p-5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/50 dark:border-zinc-800 hover:border-[#0070f3] dark:hover:border-blue-500 transition-all group flex flex-col justify-between space-y-4 no-underline"
+                    className="p-5 rounded-xl bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 hover:border-[#0070f3] dark:hover:border-blue-500 hover:shadow-sm transition-all group flex flex-col justify-between space-y-4 no-underline"
                 >
                     <div className="space-y-2.5">
                         <ShieldCheck size={18} className="text-[#0070f3] dark:text-blue-400" />
@@ -69,16 +69,16 @@ export const AdminPeaDashboard: React.FC<AdminPeaDashboardProps> = ({ onCambiarR
 
                 <Link
                     to="/plantillas"
-                    className="p-5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/50 dark:border-zinc-800 hover:border-[#0070f3] dark:hover:border-blue-500 transition-all group flex flex-col justify-between space-y-4 no-underline"
+                    className="p-5 rounded-xl bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 hover:border-[#0070f3] dark:hover:border-blue-500 hover:shadow-sm transition-all group flex flex-col justify-between space-y-4 no-underline"
                 >
                     <div className="space-y-2.5">
                         <FileCode size={18} className="text-[#0070f3] dark:text-blue-400" />
                         <div>
                             <h3 className="text-sm font-semibold text-slate-900 dark:text-white group-hover:text-[#0070f3] dark:group-hover:text-blue-400 transition-colors">
-                                Plantillas Curriculares
+                                Plantillas y Formatos
                             </h3>
                             <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 leading-relaxed">
-                                Formulario oficial del PEA institucional en sus 11 secciones normativas con edición colaborativa.
+                                Estructura oficial del PEA, Plan Analítico, Proyecto Documental, Tutorías y formatos institucionales.
                             </p>
                         </div>
                     </div>

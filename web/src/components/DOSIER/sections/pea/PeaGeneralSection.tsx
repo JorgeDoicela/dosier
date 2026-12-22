@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { CoWorkField } from '../../../../core/cowork/components/CoWorkField';
 import type { CoWorkHandle } from '../../../../core/cowork/types';
-import { getPeriodosAcademicos, type PeriodoAcademicoDto } from '../../../../services/docenteAsignaturasService';
+import { usePeriodosAcademicos } from '../../../../hooks/usePeriodosAcademicos';
 
 interface PeaGeneralSectionProps {
     formData: any;
@@ -21,15 +21,7 @@ export const PeaGeneralSection: React.FC<PeaGeneralSectionProps> = ({
     const c = config || {};
     const customFields: any[] = Array.isArray(c.customFields) ? c.customFields : [];
 
-    const [periodos, setPeriodos] = useState<PeriodoAcademicoDto[]>([]);
-
-    useEffect(() => {
-        let isMounted = true;
-        getPeriodosAcademicos().then(list => {
-            if (isMounted) setPeriodos(list || []);
-        }).catch(() => {});
-        return () => { isMounted = false; };
-    }, []);
+    const { periodos } = usePeriodosAcademicos();
 
     // Auto-resolver código corto (ej. ABR2026) al nombre oficial de la BD (ej. ABRIL - SEPTIEMBRE 2026)
     useEffect(() => {

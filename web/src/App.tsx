@@ -15,8 +15,6 @@ const Dashboard              = lazy(() => import('./pages/Dashboard/Dashboard'))
 const Landing                = lazy(() => import('./pages/Landing/Landing'));
 const Login                  = lazy(() => import('./pages/Login/Login'));
 const MicrosoftCallback      = lazy(() => import('./pages/Login/MicrosoftCallback'));
-const RecuperarContrasenia   = lazy(() => import('./pages/Login/RecuperarContrasenia'));
-const VerContrasenia         = lazy(() => import('./pages/Login/VerContrasenia'));
 // Dominio Curricular y Gestión de Documentos Docentes (PEA / ISTPET)
 const SupervisionCurricularPage = lazy(() => import('./pages/Curriculum/SupervisionCurricularPage'));
 const MisAsignaturasPage        = lazy(() => import('./pages/Curriculum/MisAsignaturasPage'));
@@ -34,7 +32,6 @@ const SettingsPage           = lazy(() => import('./pages/Settings/SettingsPage'
 const LopdpConsentPage       = lazy(() => import('./pages/Lopdp/LopdpConsentPage'));
 const LopdpAdminPage         = lazy(() => import('./pages/Lopdp/LopdpAdminPage'));
 const CalendarioPage         = lazy(() => import('./pages/Calendario/CalendarioPage').then(m => ({ default: m.CalendarioPage })));
-const ResetAlertPage         = lazy(() => import('./pages/Auth/ResetAlertPage'));
 const DocumentMaintenancePage = lazy(() => import('./pages/Admin/DocumentMaintenancePage'));
 const DocumentTemplatesPage   = lazy(() => import('./pages/Admin/Templates/DocumentTemplatesPage'));
 const AdminFeedbackPage       = lazy(() => import('./pages/Admin/Feedback/AdminFeedbackPage').then(m => ({ default: m.AdminFeedbackPage })));
@@ -236,15 +233,6 @@ function App() {
                         <Route path="/auth/microsoft-callback" element={
                             <MicrosoftCallback />
                         } />
-                        <Route path="/auth/recuperar-contrasenia" element={
-                            <RecuperarContrasenia currentTheme={theme} toggleTheme={toggleTheme} />
-                        } />
-                        <Route path="/auth/ver-contrasenia" element={
-                            <VerContrasenia currentTheme={theme} toggleTheme={toggleTheme} />
-                        } />
-                        <Route path="/auth/reestablecer-alerta" element={
-                            <ResetAlertPage />
-                        } />
 
                         {/* Internal Pages with Layout (Stable) */}
                         <Route element={
@@ -267,7 +255,7 @@ function App() {
                             <Route path="/parametros-normativos" element={<Navigate to="/configuracion?tab=parametros" replace />} />
                              <Route path="/emails" element={<RoleRoute allowedRoles={['dosier_admin', 'dosier_coord_acad', 'dosier_vicerrector', 'dosier_coord_carrera']}><EmailEnginePage /></RoleRoute>} />
                              <Route path="/admin/documentos" element={<AdminRoute><DocumentMaintenancePage /></AdminRoute>} />
-                             <Route path="/plantillas" element={<RoleRoute allowedRoles={['ANY']}><DocumentTemplatesPage /></RoleRoute>} />
+                             <Route path="/plantillas" element={<RoleRoute allowedRoles={['dosier_admin', 'dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector']}><DocumentTemplatesPage /></RoleRoute>} />
                              <Route path="/formatos" element={<RedirectPreserveSearch to="/plantillas" />} />
                              <Route path="/formatos-oficiales" element={<RedirectPreserveSearch to="/plantillas" />} />
                              <Route path="/admin/plantillas" element={<RedirectPreserveSearch to="/plantillas" />} />
@@ -302,6 +290,7 @@ function App() {
                             <Route path="/documentacion/workspace/:templateCode/:projectUuid" element={<ProtectedRoute><DocumentWorkspace /></ProtectedRoute>} />
                             <Route path="/documentacion/expediente/:idExpediente" element={<ProtectedRoute><ExpedienteAsignaturaPage /></ProtectedRoute>} />
                             <Route path="/documentacion/monitoreo/:projectUuid" element={<RoleRoute allowedRoles={['dosier_admin', 'dosier_coord_carrera', 'dosier_coord_acad', 'dosier_vicerrector']}><MonitoreoCurricularPage /></RoleRoute>} />
+                            <Route path="/documentacion/revision/:instanceUuid" element={<RevisionCurricularPage />} />
                             <Route path="/documentacion/revision-tecnica/:projectUuid" element={<RevisionCurricularPage />} />
                             
                             {/* Author / Docente Context */}

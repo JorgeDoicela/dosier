@@ -46,7 +46,10 @@ export const resolveCanonicalRole = (userRoles: string[], currentIsAdmin: boolea
         return 'dosier_admin';
     }
 
-    if (normalizedUserRoles.length === 0) return '';
+    if (normalizedUserRoles.length === 0) {
+        localStorage.removeItem('dosier_active_role');
+        return '';
+    }
     // Para usuarios no-administradores, se asigna exclusivamente el rol de mayor jerarquía y se purga cualquier override residual
     const sorted = [...normalizedUserRoles].sort((a, b) => (ROLE_HIERARCHY_WEIGHT[b] || 0) - (ROLE_HIERARCHY_WEIGHT[a] || 0));
     const canonical = sorted[0];
@@ -142,9 +145,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const userRoles = (normalized.role_codes || normalized.roles || []).map((r: string) => r.toLowerCase());
             const userIsAdmin = Boolean(normalized.administrador || userRoles.includes('dosier_admin') || userRoles.includes('admin'));
             const canonicalRole = resolveCanonicalRole(userRoles, userIsAdmin);
-            if (canonicalRole) {
-                setActiveRoleState(canonicalRole);
-            }
+            setActiveRoleState(canonicalRole);
         } catch (error: any) {
             setUser(null);
             localStorage.removeItem('dosier_logged_in');
@@ -175,9 +176,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const userRoles = (normalizedUser.role_codes || normalizedUser.roles || []).map((r: string) => r.toLowerCase());
         const userIsAdmin = Boolean(normalizedUser.administrador || userRoles.includes('dosier_admin') || userRoles.includes('admin'));
         const canonicalRole = resolveCanonicalRole(userRoles, userIsAdmin);
-        if (canonicalRole) {
-            setActiveRoleState(canonicalRole);
-        }
+        setActiveRoleState(canonicalRole);
 
         return normalizedUser;
     };
@@ -198,15 +197,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const userRoles = (normalizedUser.role_codes || normalizedUser.roles || []).map((r: string) => r.toLowerCase());
         const userIsAdmin = Boolean(normalizedUser.administrador || userRoles.includes('dosier_admin') || userRoles.includes('admin'));
         const canonicalRole = resolveCanonicalRole(userRoles, userIsAdmin);
-        if (canonicalRole) {
-            setActiveRoleState(canonicalRole);
-        }
+        setActiveRoleState(canonicalRole);
 
         return normalizedUser;
     }, []);
 
     const logout = async () => {
         setUser(null);
+        setActiveRoleState('');
         localStorage.removeItem('dosier_logged_in');
         localStorage.removeItem('dosier_active_role');
         localStorage.removeItem('web_push_active');
@@ -249,7 +247,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }, [isCoordCarrera, isCoordAcad, isVicerrector]);
 
     const roleDisplayName = React.useMemo(() => {
-        if (activeRole && ROLE_DISPLAY_NAMES[activeRole]) {
+        const isActiveRoleAllowed = Boolean(
+            activeRole &&
+            ROLE_DISPLAY_NAMES[activeRole] &&
+            (isAdmin || roles.includes(activeRole))
+        );
+        if (isActiveRoleAllowed) {
             return ROLE_DISPLAY_NAMES[activeRole];
         }
         if (isAdmin) return ROLE_DISPLAY_NAMES.dosier_admin;
@@ -258,7 +261,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (isCoordCarrera) return ROLE_DISPLAY_NAMES.dosier_coord_carrera;
         if (isDocente) return ROLE_DISPLAY_NAMES.dosier_docente;
         return 'Usuario Institucional';
-    }, [activeRole, isAdmin, isVicerrector, isCoordAcad, isCoordCarrera, isDocente]);
+    }, [activeRole, isAdmin, roles, isVicerrector, isCoordAcad, isCoordCarrera, isDocente]);
 
     return (
         <AuthContext.Provider value={{

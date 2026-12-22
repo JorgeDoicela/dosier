@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Mail, Send, History, Layers, Loader2 } from 'lucide-react';
 import { PageHeader } from '../../../components/Common/PageHeader';
+import { PageContainer } from '../../../components/Common/PageContainer';
 import { useEmailEngineData } from './hooks/useEmailEngineData';
 import { useEmailComposer } from './hooks/useEmailComposer';
 import { useEmailTemplates } from './hooks/useEmailTemplates';
@@ -89,8 +90,8 @@ const EmailEnginePage: React.FC = () => {
     }, [loading, scope.canManageTemplates, activeTab]);
 
     return (
-        <main className="flex-1 bg-bg-deep p-4 md:p-10 overflow-y-auto">
-            <div className="max-w-[1600px] mx-auto">
+        <PageContainer>
+            <div>
                 {/* Brand Header */}
                 <PageHeader
                     kicker="Gestión Curricular Institucional"
@@ -181,6 +182,7 @@ const EmailEnginePage: React.FC = () => {
                         {activeTab === 'templates' && scope.canManageTemplates && (
                             <EmailTemplatesSection
                                 templates={templates}
+                                carreras={carreras}
                                 canManageTemplates={scope.canManageTemplates}
                                 canDeleteTemplates={scope.canDeleteTemplates}
                                 openCreateTemplateModal={templatesHook.openCreateTemplateModal}
@@ -201,11 +203,11 @@ const EmailEnginePage: React.FC = () => {
             </div>
 
             {/* MODAL: CREAR/EDITAR PLANTILLA */}
-            <EmailTemplateModal templatesHook={templatesHook} />
+            <EmailTemplateModal templatesHook={templatesHook} carreras={carreras} />
 
             {/* DRAWER: DETALLE INSPECCIÓN DE ENVÍO */}
             <EmailHistoryDrawer historyHook={historyHook} />
-        </main>
+        </PageContainer>
     );
 };
 

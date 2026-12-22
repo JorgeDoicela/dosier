@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { analyticsService } from '../../../services/analyticsService';
 import { useRealtimeSync } from '../../../hooks/useRealtimeSync';
+import { usePeriodosAcademicos } from '../../../hooks/usePeriodosAcademicos';
 import { useAuth } from '../../../api/AuthContext';
 import type {
     ProyectoResumen,
@@ -11,6 +12,7 @@ import type {
 
 export const useAnalyticsData = (period: string, carrera: string) => {
     const { isAdmin, isVicerrector, isCoordAcad, isCoordCarrera } = useAuth();
+    const { periodos: periodosCatalog } = usePeriodosAcademicos();
     const esSuperAutoridad = isAdmin || isVicerrector || isCoordAcad;
 
     const [loading, setLoading] = useState(true);
@@ -63,10 +65,17 @@ export const useAnalyticsData = (period: string, carrera: string) => {
 
     // ── PROCESAMIENTO REACTIVO DE CORTE (FILTROS) ──
     const processed: ProcessedAnalyticsData = useMemo(() => {
+        const selectedPeriodoObj = period !== 'TODOS'
+            ? periodosCatalog.find(p => p.id_periodo.toLowerCase() === period.toLowerCase())
+            : undefined;
+        const selectedDetalleLower = selectedPeriodoObj?.detalle?.trim().toLowerCase() || '';
+
         // 1. Filtrar proyectos por periodo y carrera
         const filteredProjects = projects.filter(p => {
-            const matchesPeriod = period === 'TODOS' || 
-                (p.convocatoriaTitulo && p.convocatoriaTitulo.toLowerCase().includes(period.toLowerCase()));
+            const convLower = (p.convocatoriaTitulo || '').toLowerCase();
+            const matchesPeriod = period === 'TODOS' ||
+                convLower.includes(period.toLowerCase()) ||
+                (selectedDetalleLower !== '' && convLower.includes(selectedDetalleLower));
             
             const matchesCarrera = carrera === 'TODAS' || 
                 (p.carrera && p.carrera.toUpperCase() === carrera.toUpperCase());
@@ -94,17 +103,16 @@ export const useAnalyticsData = (period: string, carrera: string) => {
             color: stateColors[estado] || "#64748b"
         }));
 
-        // 3. Períodos disponibles en los datos
-        const dbPeriods = Array.from(new Set(
-            projects.map(p => {
-                if (!p.convocatoriaTitulo) return '';
-                const match = p.convocatoriaTitulo.match(/\d{4}-(?:I|II)/i);
-                return match ? match[0].toUpperCase() : p.convocatoriaTitulo.trim().toUpperCase();
-            }).filter(Boolean)
-        )) as string[];
-        if (dbPeriods.length === 0) {
-            dbPeriods.push('OCT2026');
-        }
+        // 3. Períodos disponibles (prioriza el catálogo SSOT oficial)
+        const catalogIds = periodosCatalog.map(p => p.id_periodo).filter(Boolean);
+        const projectPeriods = projects.map(p => {
+            if (!p.convocatoriaTitulo) return '';
+            const match = p.convocatoriaTitulo.match(/\d{4}-(?:I|II)/i);
+            return match ? match[0].toUpperCase() : p.convocatoriaTitulo.trim().toUpperCase();
+        }).filter(Boolean) as string[];
+        const dbPeriods = catalogIds.length > 0
+            ? catalogIds
+            : Array.from(new Set(projectPeriods));
 
         // 4. Carreras disponibles para el selector y segmentación:
         // Regla institucional estricta:
@@ -255,7 +263,7 @@ export const useAnalyticsData = (period: string, carrera: string) => {
             cuelloBotella
         };
 
-    }, [projects, stats, period, carrera]);
+    }, [projects, stats, period, carrera, periodosCatalog]);
 
     return {
         loading,

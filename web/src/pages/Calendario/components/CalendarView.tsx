@@ -228,6 +228,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                                         <div className="agenda-event-badge-content">
                                             <span className="agenda-event-dot" style={{ backgroundColor: color }} />
                                             <span className="agenda-event-title">{ev.titulo}</span>
+                                            {ev.nombre_plantilla && (
+                                                <span className="agenda-event-desc">· {ev.nombre_plantilla}</span>
+                                            )}
                                             {ev.nombre_carrera && (
                                                 <span className="agenda-event-desc">· {ev.nombre_carrera}</span>
                                             )}
@@ -276,14 +279,20 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             }}
             tooltipAccessor={(event: CalendarEventExtended) => {
                 const ev = event.resource;
-                const scopeTag = ev.es_privado
-                    ? (ev.nombre_carrera ? `Coordinación · ${ev.nombre_carrera}` : 'Gestión de coordinación')
-                    : ev.nombre_carrera
-                        ? `Carrera: ${ev.nombre_carrera}`
-                        : ev.tipo_entidad_origen === 'CALENDARIO_NORMATIVO'
-                            ? 'Institucional'
-                            : ev.categoria_global;
-                return `[${scopeTag}] ${event.title}${ev.descripcion ? '\n' + ev.descripcion : ''}`;
+                const alcance = (ev.alcance || '').toUpperCase();
+                const scopeTag = alcance === 'DOCENTE'
+                    ? (ev.nombre_carrera ? `Docentes · ${ev.nombre_carrera}` : 'Docentes específicos')
+                    : ev.es_privado
+                        ? (ev.nombre_carrera ? `Gestión de coordinación · ${ev.nombre_carrera}` : 'Gestión de coordinación')
+                        : alcance === 'COORDINACION'
+                            ? 'Coordinadores de carrera'
+                            : ev.nombre_carrera
+                                ? `Carrera: ${ev.nombre_carrera}`
+                                : ev.tipo_entidad_origen === 'CALENDARIO_NORMATIVO'
+                                    ? 'Todo el instituto'
+                                    : ev.categoria_global;
+                const docSuffix = ev.nombre_plantilla ? ` · ${ev.nombre_plantilla}` : '';
+                return `[${scopeTag}${docSuffix}] ${event.title}${ev.descripcion ? '\n' + ev.descripcion : ''}`;
             }}
             messages={{
                 next: "Sig. >",

@@ -23,6 +23,7 @@ import { PeaResourcesProperties } from './properties/PeaResourcesProperties';
 import { PeaEvaluationProperties } from './properties/PeaEvaluationProperties';
 import { PeaBibliographyProperties } from './properties/PeaBibliographyProperties';
 import { PeaSignaturesProperties } from './properties/PeaSignaturesProperties';
+import { PlanAnaliticoProperties } from './properties/PlanAnaliticoProperties';
 import { ThemeEditorTab } from './ThemeEditorTab';
 import { CoverProperties } from './properties/CoverProperties';
 import { TemplateFormatProperties } from './properties/TemplateFormatProperties';
@@ -534,6 +535,11 @@ export const BlockProperties: React.FC<BlockPropertiesProps> = ({
                             )}
                             {activeBlock.type === 'pea_signatures_section' && (
                                 <PeaSignaturesProperties block={activeBlock} onUpdateConfig={onUpdateConfig} />
+                            )}
+
+                            {/* ── METADATOS PLAN ANALÍTICO 2026 (SECCIONES 1 a 7) ───────── */}
+                            {activeBlock.type.startsWith('plan_analitico_') && (
+                                <PlanAnaliticoProperties block={activeBlock} onUpdateConfig={onUpdateConfig} />
                             )}
                         </div>
                     )}

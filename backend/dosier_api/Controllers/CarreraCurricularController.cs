@@ -16,6 +16,7 @@ namespace dosier_api.Controllers
     {
         private const string RolesGestionCarrera = "dosier_admin,dosier_coord_carrera,dosier_coord_acad,dosier_vicerrector";
         private const string RolesAutoridadEstructural = "dosier_admin,dosier_vicerrector";
+        private const string RolesGestionAutoridades = "dosier_admin,dosier_vicerrector,dosier_coord_acad";
 
         private readonly IGestionCarreraService _gestionCarreraService;
 
@@ -240,7 +241,7 @@ namespace dosier_api.Controllers
         }
 
         [HttpGet("candidatos-coordinador")]
-        [Authorize(Roles = RolesAutoridadEstructural)]
+        [Authorize(Roles = RolesGestionAutoridades)]
         public async Task<IActionResult> BuscarCandidatosCoordinador(
             [FromQuery] string? q = null,
             [FromQuery] string? idPeriodo = null)
@@ -274,7 +275,7 @@ namespace dosier_api.Controllers
         }
 
         [HttpGet("autoridades-periodo")]
-        [Authorize(Roles = RolesAutoridadEstructural)]
+        [Authorize(Roles = RolesGestionAutoridades)]
         public async Task<IActionResult> GetAutoridadesPorPeriodo([FromQuery] string? idPeriodo = null)
         {
             try
@@ -289,7 +290,7 @@ namespace dosier_api.Controllers
         }
 
         [HttpPut("autoridades-periodo")]
-        [Authorize(Roles = RolesAutoridadEstructural)]
+        [Authorize(Roles = RolesGestionAutoridades)]
         public async Task<IActionResult> DesignarAutoridadPeriodo([FromBody] DesignarAutoridadPeriodoRequest request)
         {
             try
@@ -298,6 +299,10 @@ namespace dosier_api.Controllers
                     request,
                     ObtenerIdUsuario());
                 return Ok(designado);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { error = ex.Message });
             }
             catch (KeyNotFoundException ex)
             {

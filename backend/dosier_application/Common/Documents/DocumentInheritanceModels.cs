@@ -20,7 +20,8 @@ public sealed record TemplateCatalogItemDto(
     int Version,
     bool RequiresSignature,
     bool HasInheritance,
-    string? SourceTemplateCode
+    string? SourceTemplateCode,
+    bool AllowsCollaboration = true
 );
 
 public sealed record PortfolioDocumentSummaryDto(
@@ -40,7 +41,9 @@ public sealed record PortfolioDocumentSummaryDto(
     string? ParentTemplateCode,
     string? ParentInstanceUuid,
     DateTime UpdatedAt,
-    DateTime? ApprovedAt
+    DateTime? ApprovedAt,
+    int ColaboradoresActivos = 0,
+    int ColaboradoresPendientes = 0
 );
 
 public sealed record ExpedientePortfolioDto(
@@ -54,7 +57,8 @@ public sealed record ExpedientePortfolioDto(
     string? CodigoAsignatura,
     string? NombreCarrera,
     IReadOnlyList<TemplateCatalogItemDto> PlantillasDisponibles,
-    IReadOnlyList<PortfolioDocumentSummaryDto> Documentos
+    IReadOnlyList<PortfolioDocumentSummaryDto> Documentos,
+    bool EsPropietario = true
 );
 
 public sealed record CreatePortfolioInstanceRequest(
@@ -102,7 +106,37 @@ public sealed record PortfolioTrayItemDto(
     int FirmasCompletadas,
     int FirmasRequeridas,
     DateTime UpdatedAt,
-    DateTime? ApprovedAt
+    DateTime? ApprovedAt,
+    int? IdExpediente = null,
+    string? EntityUuid = null,
+    string? CodigoAsignatura = null,
+    string? Nivel = null,
+    string? Modalidad = null,
+    string? Paralelo = null
+);
+
+public sealed record SupervisionExpedienteDto(
+    int IdExpediente,
+    string UuidExpediente,
+    string IdPeriodo,
+    int IdCarrera,
+    string? NombreCarrera,
+    int IdAsignatura,
+    string? NombreAsignatura,
+    string? CodigoAsignatura,
+    string? Nivel,
+    string? Modalidad,
+    string? Paralelo,
+    string? IdDocenteResponsable,
+    string? NombreDocente,
+    int TotalPlantillasRequeridas,
+    int TotalDocumentos,
+    int PendientesRevision,
+    int Observados,
+    int Aprobados,
+    int Borradores,
+    DateTime UltimaActualizacion,
+    IReadOnlyList<PortfolioTrayItemDto> Documentos
 );
 
 public sealed record PortfolioTemplateAnalyticsDto(

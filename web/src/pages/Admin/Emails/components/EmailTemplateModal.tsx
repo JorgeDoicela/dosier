@@ -1,12 +1,16 @@
 import React from 'react';
 import { X, AlertTriangle } from 'lucide-react';
 import type { UseEmailTemplatesResult } from '../hooks/useEmailTemplates';
+import type { Carrera } from '../emailEngineTypes';
+import { EMAIL_TEMPLATE_CATEGORIES } from './EmailTemplatesSection';
+import { GeistSelect } from '../../../../components/Common/GeistSelect';
 
 export interface EmailTemplateModalProps {
     templatesHook: UseEmailTemplatesResult;
+    carreras?: Carrera[];
 }
 
-export const EmailTemplateModal: React.FC<EmailTemplateModalProps> = ({ templatesHook }) => {
+export const EmailTemplateModal: React.FC<EmailTemplateModalProps> = ({ templatesHook, carreras = [] }) => {
     const {
         isTemplateModalOpen,
         setIsTemplateModalOpen,
@@ -69,6 +73,32 @@ export const EmailTemplateModal: React.FC<EmailTemplateModalProps> = ({ template
                                     placeholder="Ej: Recordatorio de Elaboración de PEA"
                                     value={templateForm.nombre}
                                     onChange={e => setTemplateForm(prev => ({ ...prev, nombre: e.target.value }))}
+                                />
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {/* Categoría */}
+                            <div className="space-y-1.5">
+                                <label className="text-[11px] font-mono text-text-dim uppercase tracking-wider">Categoría</label>
+                                <GeistSelect
+                                    value={templateForm.categoria || 'GENERAL'}
+                                    onChange={val => setTemplateForm(prev => ({ ...prev, categoria: val || 'GENERAL' }))}
+                                    options={EMAIL_TEMPLATE_CATEGORIES}
+                                />
+                            </div>
+
+                            {/* Carrera asociada */}
+                            <div className="space-y-1.5">
+                                <label className="text-[11px] font-mono text-text-dim uppercase tracking-wider">Carrera asociada (opcional)</label>
+                                <GeistSelect
+                                    value={templateForm.idCarrera || ''}
+                                    onChange={val => setTemplateForm(prev => ({ ...prev, idCarrera: val }))}
+                                    placeholder="Todas las carreras"
+                                    options={[
+                                        { value: '', label: 'Todas las carreras (Institucional)' },
+                                        ...carreras.map(c => ({ value: String(c.idCarrera), label: c.carrera1 }))
+                                    ]}
                                 />
                             </div>
                         </div>

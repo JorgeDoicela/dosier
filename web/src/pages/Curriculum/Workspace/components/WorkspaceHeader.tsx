@@ -1,6 +1,6 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
-import { ChevronRight, ArrowLeft } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
+import { PageBreadcrumb } from '../../../../components/Common/PageBreadcrumb';
 
 interface WorkspaceHeaderProps {
     currentProject: {
@@ -19,8 +19,16 @@ export const WorkspaceHeader: React.FC<WorkspaceHeaderProps> = ({
     isSidebarCollapsed,
     urlPrefix,
 }) => {
-    const returnPath = urlPrefix;
-    const returnLabel = urlPrefix.endsWith('mis-proyectos') ? 'Mis Instrumentos PEA' : 'Documentación Curricular';
+    const location = useLocation();
+    const expedienteId = new URLSearchParams(location.search).get('expediente');
+    const returnPath = expedienteId
+        ? `/documentacion/expediente/${encodeURIComponent(expedienteId)}`
+        : urlPrefix;
+    const returnLabel = expedienteId
+        ? 'Expediente de asignatura'
+        : urlPrefix.endsWith('mis-proyectos')
+            ? 'Portafolio Docente'
+            : 'Supervisión Curricular';
     const projectCode = (currentProject as any).codigo_institucional || (currentProject as any).codigo || `Instrumento #${currentProject.id}`;
 
     return (
@@ -52,25 +60,13 @@ export const WorkspaceHeader: React.FC<WorkspaceHeaderProps> = ({
                         <div className="h-4 w-[1px] bg-border-thin mx-1" />
                     </>
                 )}
-                <Link 
-                    to={returnPath} 
-                    className="p-1.5 rounded-md hover:bg-surface-hover text-text-dim hover:text-text-main transition-colors cursor-pointer inline-flex items-center justify-center"
-                    title="Volver"
-                >
-                    <ArrowLeft size={16} />
-                </Link>
-                <div className="flex flex-col justify-center">
-                    <div className="flex items-center gap-1.5 text-[11px] text-text-dim font-medium">
-                        <Link 
-                            to={returnPath}
-                            className="hover:text-text-main cursor-pointer transition-colors duration-150 no-underline text-inherit"
-                        >
-                            {returnLabel}
-                        </Link>
-                        <ChevronRight size={10} className="opacity-60" />
-                        <span className="text-text-main font-semibold font-mono">{projectCode}</span>
-                    </div>
-                </div>
+                <PageBreadcrumb
+                    size="sm"
+                    items={[
+                        { label: returnLabel, to: returnPath },
+                        { label: projectCode, mono: true },
+                    ]}
+                />
             </div>
         </header>
     );

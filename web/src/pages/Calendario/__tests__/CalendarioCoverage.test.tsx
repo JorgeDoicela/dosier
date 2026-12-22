@@ -29,15 +29,29 @@ vi.mock('../../../hooks/useRealtimeSync', () => ({
 }));
 
 vi.mock('../../../services/calendarioService', () => ({
-    COLORES_OPCIONES: [{ hex: '#F59E0B', nombre: 'Ámbar' }],
+    COLORES_OPCIONES: [{ value: '#F59E0B', label: 'Ámbar' }],
+    CATEGORIAS_CONFIG: { Normativo: { label: 'Normativo', color: '#1E3A8A' } },
+    ESTADO_LABELS: { Pendiente: 'Pendiente', EnProgreso: 'En Progreso', Completado: 'Completado', Cancelado: 'Cancelado' },
     getEventos: vi.fn(),
     getCarrerasUsuario: vi.fn().mockResolvedValue([{ id_carrera: 9, nombre: 'Software' }]),
+    getCatalogoPlanificacion: vi.fn().mockResolvedValue({
+        id_periodo_activo: 'ABR2026',
+        nombre_periodo_activo: 'ABRIL - SEPTIEMBRE 2026',
+        plantillas: [{ codigo: 'PEA_OFICIAL', nombre: 'PEA Oficial', scope_type: 'ASIGNATURA' }],
+        carreras: [{ id_carrera: 9, nombre: 'Software' }],
+        docentes: [{ id_sigafi: 'DOC-1', nombre: 'Ana Pérez', id_carrera: 9 }],
+    }),
+    getCumplimientoEvento: vi.fn().mockResolvedValue(null),
+    desglosarEvento: vi.fn().mockResolvedValue({ uuid: 'ev-hijo-1' }),
     createEvento: vi.fn(),
     updateEvento: vi.fn(),
     updateNormativo: vi.fn().mockResolvedValue({ uuid: 'ev-1' }),
     createNormativo: vi.fn().mockResolvedValue({ uuid: 'ev-1' }),
     deleteEvento: vi.fn(),
+    deleteNormativo: vi.fn(),
     buildPayload: vi.fn((x: unknown) => x),
+    resolveEventUrl: vi.fn(() => null),
+    getContextDescription: vi.fn(() => null),
 }));
 
 describe('Calendario — cobertura de vistas y hooks tras eliminar notas rápidas', () => {
@@ -177,5 +191,57 @@ describe('Calendario — cobertura de vistas y hooks tras eliminar notas rápida
             { wrapper }
         );
         expect(result.current.viewMode).toBe('kanban');
+    });
+
+    it('useCalendarioEvents permite desglosar un plazo superior dentro de la fecha techo', async () => {
+        const { result } = renderHook(() => useCalendarioEvents());
+        await waitFor(() => expect(calendarioService.getCatalogoPlanificacion).toHaveBeenCalled());
+
+        act(() => {
+            result.current.handleOpenDesglose({
+                id_evento_calendario: 'NORM-50',
+                uuid: 'padre-50',
+                titulo: 'Entrega Plan Analítico',
+                descripcion: 'Consolidado',
+                categoria_global: 'Coordinacion',
+                subcategoria: 'Hito',
+                fecha_inicio: '2026-12-10',
+                fecha_fin: '2026-12-25',
+                es_todo_el_dia: true,
+                color_hex: '#1E3A8A',
+                url_accion: null,
+                es_privado: false,
+                prioridad: 'Alta',
+                estado: 'Pendiente',
+                creado_por: 1,
+                alerta_dias: 5,
+                recurrencia_anual: false,
+                id_entidad_origen: 50,
+                tipo_entidad_origen: 'CALENDARIO_NORMATIVO',
+                codigo_plantilla: 'PLAN_ANALITICO',
+                alcance: 'COORDINACION',
+            });
+        });
+
+        expect(result.current.formParentContext?.fechaTecho).toBe('2026-12-25');
+
+        act(() => {
+            result.current.setFormIdCarrera(9);
+            result.current.setFormFechaInicio('2026-12-15');
+            result.current.setFormFechaFin('2026-12-20');
+        });
+
+        await act(async () => {
+            await result.current.handleSaveEvent({ preventDefault: vi.fn() } as unknown as React.FormEvent);
+        });
+
+        expect(calendarioService.desglosarEvento).toHaveBeenCalledWith(
+            'padre-50',
+            expect.objectContaining({
+                fecha_inicio: '2026-12-15',
+                fecha_fin: '2026-12-20',
+                id_carrera: 9,
+            })
+        );
     });
 });
