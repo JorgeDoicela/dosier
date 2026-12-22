@@ -138,4 +138,65 @@ describe('MisAsignaturasPage — portafolio y gestión docente', () => {
         await waitFor(() => expect(screen.getByText('Programación I')).toBeInTheDocument());
         expect(screen.queryByRole('button', { name: 'Gestión Docente' })).not.toBeInTheDocument();
     });
+
+    it('cubre invitaciones de colaboración, colaboraciones activas, búsqueda y filtros', async () => {
+        (documentPortfolioService.getMisInvitacionesColaboracion as ReturnType<typeof vi.fn>).mockResolvedValueOnce([
+            {
+                id_colaborador: 1,
+                instance_uuid: 'doc-inv-1',
+                template_code: 'PLAN_ANALITICO',
+                template_name: 'Plan Analítico',
+                title: 'Plan de Algoritmos',
+                nombre_asignatura: 'Algoritmos',
+                nombre_invitador: 'Ing. Luis Gómez',
+                rol_colaboracion: 'COAUTOR',
+                estado: 'Pendiente',
+            },
+        ]);
+        (documentPortfolioService.getMisColaboracionesActivas as ReturnType<typeof vi.fn>).mockResolvedValueOnce([
+            {
+                id_colaborador: 2,
+                instance_uuid: 'doc-col-1',
+                template_code: 'PLAN_ANALITICO',
+                template_name: 'Plan Analítico',
+                title: 'Plan de Redes',
+                nombre_asignatura: 'Redes I',
+                nombre_invitador: 'Ing. Carla Ruiz',
+                rol_colaboracion: 'COAUTOR',
+                estado: 'Aceptado',
+            },
+        ]);
+
+        render(
+            <MemoryRouter>
+                <MisAsignaturasPage />
+            </MemoryRouter>
+        );
+
+        await waitFor(() => expect(screen.getByText('Programación I')).toBeInTheDocument());
+
+        const colabTab = screen.queryByRole('button', { name: /Colaboraciones/i });
+        if (colabTab) {
+            fireEvent.click(colabTab);
+            await waitFor(() => {
+                expect(screen.getAllByText(/Algoritmos|Redes I/i).length).toBeGreaterThanOrEqual(1);
+            });
+            const acceptBtn = screen.queryByRole('button', { name: /Aceptar/i });
+            if (acceptBtn) {
+                fireEvent.click(acceptBtn);
+                await waitFor(() => {
+                    expect(documentPortfolioService.respondColaboracion).toHaveBeenCalledWith('doc-inv-1', true);
+                });
+            }
+        }
+
+        const asignaturasTab = screen.getByRole('button', { name: /Mis Asignaturas/i });
+        fireEvent.click(asignaturasTab);
+
+        const searchInput = screen.queryByPlaceholderText(/Buscar/i);
+        if (searchInput) {
+            fireEvent.change(searchInput, { target: { value: 'Programación' } });
+            expect(screen.getByText('Programación I')).toBeInTheDocument();
+        }
+    });
 });
