@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { PageContainer } from '../../components/Common/PageContainer';
 import UserProfileModal from './components/UserProfileModal';
 import { useUsersPage } from './hooks/useUsersPage';
 import { UsersHeader, type UsersTabMode } from './components/UsersPage/UsersHeader';
@@ -7,6 +8,7 @@ import { UsersTable } from './components/UsersPage/UsersTable';
 import { UserDetailPanel } from './components/UsersPage/UserDetailPanel';
 import { ConfirmDialogModal } from './components/UsersPage/ConfirmDialogModal';
 import { GobernanzaTopDownView } from './components/UsersPage/Gobernanza/GobernanzaTopDownView';
+import { GruposPersonasTab } from './components/UsersPage/GruposPersonasTab';
 
 const UsersPage = () => {
     const {
@@ -22,6 +24,9 @@ const UsersPage = () => {
         setSoloConHoras,
         filtroDocente,
         setFiltroDocente,
+        filtroElegible,
+        setFiltroElegible,
+        handleToggleElegible,
         departamento,
         setDepartamento,
         availableDepartments,
@@ -52,7 +57,7 @@ const UsersPage = () => {
     const openedAtRef = React.useRef<number>(0);
 
     return (
-        <main className="flex-1 bg-bg-deep p-4 md:p-10 overflow-y-auto transition-colors duration-300">
+        <PageContainer>
             <style>{`
                 .row-last-active {
                     background-color: rgba(0, 112, 243, 0.08) !important;
@@ -68,6 +73,8 @@ const UsersPage = () => {
                     setSoloConHoras={setSoloConHoras}
                     filtroDocente={filtroDocente}
                     setFiltroDocente={setFiltroDocente}
+                    filtroElegible={filtroElegible}
+                    setFiltroElegible={setFiltroElegible}
                     departamento={departamento}
                     setDepartamento={setDepartamento}
                     availableDepartments={availableDepartments}
@@ -79,6 +86,8 @@ const UsersPage = () => {
 
                 {activeTab === 'CARRERAS' ? (
                     <GobernanzaTopDownView />
+                ) : activeTab === 'GRUPOS' ? (
+                    <GruposPersonasTab />
                 ) : (
                     <>
                         <DraftBanners
@@ -104,6 +113,7 @@ const UsersPage = () => {
                             setLastActiveUserId={setLastActiveUserId}
                             setSelectedUser={setSelectedUser}
                             openedAtRef={openedAtRef}
+                            onToggleElegible={handleToggleElegible}
                         />
                     </>
                 )}
@@ -128,7 +138,7 @@ const UsersPage = () => {
                 confirmDialog={confirmDialog}
                 setConfirmDialog={setConfirmDialog}
             />
-        </main>
+        </PageContainer>
     );
 };
 

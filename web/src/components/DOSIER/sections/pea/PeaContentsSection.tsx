@@ -1,9 +1,10 @@
-import React, { useMemo } from 'react';
-import { Plus, Trash2, ChevronUp, ChevronDown } from 'lucide-react';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { Plus, Trash2, ChevronUp, ChevronDown, ArrowUp, ArrowDown } from 'lucide-react';
 import type { CoWorkHandle } from '../../../../core/cowork/types';
 import { CurriculumOutlineEditor } from './CurriculumOutlineEditor';
 
 interface UnidadTematica {
+    _uid?: string;
     num?: number;
     titulo: string;
     horasCD: number | string;
@@ -11,6 +12,7 @@ interface UnidadTematica {
     horasTA: number | string;
     horasTotal?: number;
     contenidos: string;
+    rdasRelacionados?: string[];
 }
 
 interface PeaContentsSectionProps {
@@ -26,25 +28,91 @@ interface PeaContentsSectionProps {
 
 export const PeaContentsSection: React.FC<PeaContentsSectionProps> = ({
     formData,
+    cowork,
     onUpdate,
     readOnly = false,
-    config,
-    onAdd,
-    onRemove,
-    onUpdateItem
+    config
 }) => {
-    const c = config || {};
-    const displayTitle = c.title || '6. CONTENIDOS DE LA ASIGNATURA';
+    const isRemoteApplyingRef = useRef(false);
+    const _displayTitle = config?.title || '6. CONTENIDOS DE LA ASIGNATURA';
+    void _displayTitle;
 
-    // Horas normadas oficiales de la asignatura en SIGAFI / Malla
+    // Horas normadas oficiales de la asignatura en SIGAFI / Malla y desglose Sección 1
     const totalHorasOficial = Number(
         formData?.TotalHorasAsignatura ||
         formData?.total_horas_asignatura ||
         formData?.HorasTotales ||
         0
     );
+    const objetivoCD = Number(formData?.HorasContactoDocente ?? formData?.horas_contacto_docente ?? 0);
+    const objetivoAPE = Number(formData?.HorasPracticoExperimental ?? formData?.horas_practico_experimental ?? 0);
+    const objetivoTA = Number(formData?.HorasAutonomo ?? formData?.horas_autonomo ?? 0);
+
+    // RDAs de la asignatura disponibles para vinculación directa Unidad <-> RDA
+    const rdasAsignaturaDisponibles: string[] = useMemo(() => {
+        const raw =
+            formData?.ResultadosAprendizaje ??
+            formData?.resultados_aprendizaje ??
+            formData?.RdasAsignatura ??
+            formData?.rdas_asignatura;
+        if (Array.isArray(raw)) {
+            return raw
+                .map((item: any) =>
+                    typeof item === 'string'
+                        ? item.trim()
+                        : String(item?.descripcion ?? item?.Descripcion ?? item?.texto ?? item?.nombre ?? '').trim()
+                )
+                .filter(Boolean);
+        }
+        if (typeof raw === 'string' && raw.trim()) {
+            const plain = raw
+                .replace(/<\/(p|li|div|h[1-6])\s*>/gi, '\n')
+                .replace(/<br\s*\/?>/gi, '\n')
+                .replace(/<[^<>]+>/g, '')
+                .replace(/&nbsp;/gi, ' ')
+                .replace(/&amp;/gi, '&')
+                .replace(/&lt;/gi, '<')
+                .replace(/&gt;/gi, '>');
+            return plain
+                .split(/\r?\n/)
+                .map(s => s.replace(/^[-•*]\s*/, '').trim())
+                .filter(Boolean);
+        }
+        return [];
+    }, [
+        formData?.ResultadosAprendizaje,
+        formData?.resultados_aprendizaje,
+        formData?.RdasAsignatura,
+        formData?.rdas_asignatura
+    ]);
 
     const rawUnidades: any[] = Array.isArray(formData?.Unidades) ? formData.Unidades : [];
+
+    // Sincronización CRDT atómica vía Y.Map (cowork.ydoc) para colaboración concurrente en unidades
+    useEffect(() => {
+        const ydoc = cowork?.ydoc;
+        if (!ydoc) return;
+        const yMap = ydoc.getMap<string>('Unidades_CRDT_Map');
+        const observer = (_evt: any, transaction: any) => {
+            if (transaction?.local) return;
+            const rawStr = yMap.get('payload');
+            if (!rawStr) return;
+            try {
+                const parsed = JSON.parse(rawStr);
+                if (Array.isArray(parsed)) {
+                    isRemoteApplyingRef.current = true;
+                    onUpdate('Unidades', parsed, { source: 'remote' });
+                    setTimeout(() => { isRemoteApplyingRef.current = false; }, 0);
+                }
+            } catch {
+                // Ignorar payload inválido
+            }
+        };
+        yMap.observe(observer);
+        return () => {
+            yMap.unobserve(observer);
+        };
+    }, [cowork?.ydoc, onUpdate]);
 
     // Normalizar lista de unidades
     const unidades: UnidadTematica[] = useMemo(() => {
@@ -61,9 +129,9 @@ export const PeaContentsSection: React.FC<PeaContentsSectionProps> = ({
             const ape = typeof rawApe === 'string' ? rawApe : Number(rawApe) || 0;
             const ta = typeof rawTa === 'string' ? rawTa : Number(rawTa) || 0;
 
-            const numCd = parseFloat(String(cd)) || 0;
-            const numApe = parseFloat(String(ape)) || 0;
-            const numTa = parseFloat(String(ta)) || 0;
+            const numCd = Number.parseFloat(String(cd)) || 0;
+            const numApe = Number.parseFloat(String(ape)) || 0;
+            const numTa = Number.parseFloat(String(ta)) || 0;
             const total = Math.round((numCd + numApe + numTa) * 100) / 100;
 
             let conts = u.contenidos ?? u.Contenidos ?? u['1'] ?? '';
@@ -71,36 +139,49 @@ export const PeaContentsSection: React.FC<PeaContentsSectionProps> = ({
                 conts = conts.join('\n');
             }
 
-            const unitNum = Number(u.num ?? u.Numero ?? u.NumeroUnidad) || idx + 1;
-            const rawTit = String(u.titulo ?? u.Titulo ?? u.NombreUnidad ?? u['0'] ?? '').trim();
+            const unitNum = idx + 1;
+            const rawTit = String(u.titulo ?? u.Titulo ?? u.NombreUnidad ?? u['0'] ?? '');
             let cleanTit = rawTit;
-            // Si el valor era el genérico "Unidad 1" / "UNIDAD 1", limpiarlo para que no se duplique con el badge "UNIDAD 1:"
-            if (new RegExp(`^unidad\\s*${unitNum}$`, 'i').test(rawTit)) {
+            if (new RegExp(`^unidad\\s*\\d+$`, 'i').test(rawTit.trim())) {
                 cleanTit = '';
-            } else if (new RegExp(`^unidad\\s*${unitNum}\\s*[:\\-]?\\s*`, 'i').test(rawTit)) {
-                cleanTit = rawTit.replace(new RegExp(`^unidad\\s*${unitNum}\\s*[:\\-]?\\s*`, 'i'), '').trim();
+            } else if (new RegExp(`^unidad\\s*\\d+\\s*[:\\-]?\\s*`, 'i').test(rawTit)) {
+                cleanTit = rawTit.replace(new RegExp(`^unidad\\s*\\d+\\s*[:\\-]?\\s*`, 'i'), '');
             }
 
+            const rawRdas = u.rdasRelacionados ?? u.rdas_relacionados ?? u.RdasRelacionados;
+            const rdasRelacionados = Array.isArray(rawRdas)
+                ? rawRdas.map(String).filter(Boolean)
+                : [];
+
             return {
+                _uid: typeof u._uid === 'string' && u._uid ? u._uid : `unit-${idx}`,
                 num: unitNum,
                 titulo: cleanTit,
                 horasCD: cd,
                 horasAPE: ape,
                 horasTA: ta,
                 horasTotal: total,
-                contenidos: conts
+                contenidos: conts,
+                rdasRelacionados
             };
         });
     }, [rawUnidades]);
 
-    // Sumatorias matemáticas en tiempo real
+    // Sumatorias matemáticas en tiempo real (global + por componente CD/APE/TA)
     const mathSummary = useMemo(() => {
-        const sumCD = Math.round(unidades.reduce((acc, u) => acc + (parseFloat(String(u.horasCD)) || 0), 0) * 100) / 100;
-        const sumAPE = Math.round(unidades.reduce((acc, u) => acc + (parseFloat(String(u.horasAPE)) || 0), 0) * 100) / 100;
-        const sumTA = Math.round(unidades.reduce((acc, u) => acc + (parseFloat(String(u.horasTA)) || 0), 0) * 100) / 100;
+        const sumCD = Math.round(unidades.reduce((acc, u) => acc + (Number.parseFloat(String(u.horasCD)) || 0), 0) * 100) / 100;
+        const sumAPE = Math.round(unidades.reduce((acc, u) => acc + (Number.parseFloat(String(u.horasAPE)) || 0), 0) * 100) / 100;
+        const sumTA = Math.round(unidades.reduce((acc, u) => acc + (Number.parseFloat(String(u.horasTA)) || 0), 0) * 100) / 100;
         const grandTotal = Math.round((sumCD + sumAPE + sumTA) * 100) / 100;
         const diff = totalHorasOficial > 0 ? Math.round((grandTotal - totalHorasOficial) * 100) / 100 : 0;
-        const isMatched = totalHorasOficial > 0 && Math.abs(grandTotal - totalHorasOficial) < 0.01;
+
+        const hasComponentTargets = (objetivoCD + objetivoAPE + objetivoTA) > 0;
+        const cdMatched = !hasComponentTargets || Math.abs(sumCD - objetivoCD) < 0.01;
+        const apeMatched = !hasComponentTargets || Math.abs(sumAPE - objetivoAPE) < 0.01;
+        const taMatched = !hasComponentTargets || Math.abs(sumTA - objetivoTA) < 0.01;
+        const totalMatched = totalHorasOficial > 0 && Math.abs(grandTotal - totalHorasOficial) < 0.01;
+        const componentsMismatch = hasComponentTargets && (!cdMatched || !apeMatched || !taMatched);
+        const isMatched = totalMatched && !componentsMismatch;
 
         return {
             sumCD,
@@ -108,99 +189,130 @@ export const PeaContentsSection: React.FC<PeaContentsSectionProps> = ({
             sumTA,
             grandTotal,
             diff,
+            hasComponentTargets,
+            cdMatched,
+            apeMatched,
+            taMatched,
+            componentsMismatch,
             isMatched
         };
-    }, [unidades, totalHorasOficial]);
+    }, [unidades, totalHorasOficial, objetivoCD, objetivoAPE, objetivoTA]);
 
-    const handleAddUnit = () => {
-        if (readOnly) return;
-        const nextNum = unidades.length + 1;
-        const newUnit: UnidadTematica = {
-            num: nextNum,
-            titulo: '', // Campo limpio para que el docente escriba el tema sin duplicar "Unidad X"
-            horasCD: 0,
-            horasAPE: 0,
-            horasTA: 0,
-            horasTotal: 0,
-            contenidos: ''
-        };
-
-        if (onAdd) {
-            onAdd('Unidades', newUnit);
-        } else {
-            const updated = [...unidades, newUnit];
-            onUpdate('Unidades', updated);
-        }
-    };
-
-    const handleRemoveUnit = (idx: number) => {
-        if (readOnly) return;
-        if (onRemove) {
-            onRemove('Unidades', idx);
-        } else {
-            const updated = unidades.filter((_, i) => i !== idx);
-            onUpdate('Unidades', updated);
-        }
-    };
-
-    const handleUpdateUnit = (idx: number, field: keyof UnidadTematica, value: any) => {
-        if (readOnly) return;
-        const updatedList = unidades.map((u, i) => {
-            if (i !== idx) return u;
-            const next = { ...u, [field]: value };
-            if (field === 'horasCD' || field === 'horasAPE' || field === 'horasTA') {
-                const cd = field === 'horasCD' ? (parseFloat(value) || 0) : (parseFloat(String(u.horasCD)) || 0);
-                const ape = field === 'horasAPE' ? (parseFloat(value) || 0) : (parseFloat(String(u.horasAPE)) || 0);
-                const ta = field === 'horasTA' ? (parseFloat(value) || 0) : (parseFloat(String(u.horasTA)) || 0);
-                next.horasTotal = Math.round((cd + ape + ta) * 100) / 100;
-            }
-            return next;
-        });
-
-        // Aseguramos que el payload contenga tanto el título limpio como el formato completo para PDF y motores documentales
-        const payload = updatedList.map((u, i) => {
-            const num = u.num || i + 1;
-            const cleanTitle = (u.titulo || '').trim();
-            const fullTitle = cleanTitle ? `UNIDAD ${num}: ${cleanTitle}` : `UNIDAD ${num}:`;
-            const cdNum = parseFloat(String(u.horasCD)) || 0;
-            const apeNum = parseFloat(String(u.horasAPE)) || 0;
-            const taNum = parseFloat(String(u.horasTA)) || 0;
-            const totalNum = Math.round((cdNum + apeNum + taNum) * 100) / 100;
+    const commitUnidades = (nextList: UnidadTematica[]) => {
+        const payload = nextList.map((u, i) => {
+            const num = i + 1;
+            const rawTitle = u.titulo || '';
+            const trimmedTitle = rawTitle.trim();
+            const fullTitle = trimmedTitle ? `UNIDAD ${num}: ${trimmedTitle}` : `UNIDAD ${num}:`;
+            const cdNum = typeof u.horasCD === 'string' && u.horasCD.endsWith('.')
+                ? u.horasCD
+                : (Number.parseFloat(String(u.horasCD)) || 0);
+            const apeNum = typeof u.horasAPE === 'string' && u.horasAPE.endsWith('.')
+                ? u.horasAPE
+                : (Number.parseFloat(String(u.horasAPE)) || 0);
+            const taNum = typeof u.horasTA === 'string' && u.horasTA.endsWith('.')
+                ? u.horasTA
+                : (Number.parseFloat(String(u.horasTA)) || 0);
+            const totalNum = Math.round(
+                ((Number.parseFloat(String(u.horasCD)) || 0) +
+                    (Number.parseFloat(String(u.horasAPE)) || 0) +
+                    (Number.parseFloat(String(u.horasTA)) || 0)) * 100
+            ) / 100;
+            const rdas = Array.isArray(u.rdasRelacionados) ? u.rdasRelacionados : [];
             return {
                 ...u,
+                _uid: u._uid || `unit-${num}-${Date.now()}`,
                 num,
                 numero: num,
-                titulo: cleanTitle,
-                nombre: cleanTitle,
-                nombre_unidad: cleanTitle,
+                orden: num,
+                titulo: rawTitle,
+                nombre: rawTitle,
+                nombre_unidad: rawTitle,
                 titulo_completo: fullTitle,
                 encabezado_unidad: fullTitle,
                 horasCD: cdNum,
                 horasAPE: apeNum,
                 horasTA: taNum,
-                horasTotal: totalNum
+                horasTotal: totalNum,
+                rdasRelacionados: rdas,
+                rdas_relacionados: rdas
             };
         });
 
-        if (onUpdateItem) {
-            onUpdateItem('Unidades', idx, field, value);
-        } else {
-            onUpdate('Unidades', payload);
+        onUpdate('Unidades', payload);
+
+        if (cowork?.ydoc && !isRemoteApplyingRef.current) {
+            const yMap = cowork.ydoc.getMap<string>('Unidades_CRDT_Map');
+            const serialized = JSON.stringify(payload);
+            if (yMap.get('payload') !== serialized) {
+                cowork.ydoc.transact(() => {
+                    yMap.set('payload', serialized);
+                });
+            }
         }
+    };
+
+    const handleAddUnit = () => {
+        if (readOnly) return;
+        const nextNum = unidades.length + 1;
+        const uid = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `unit-${Date.now()}-${nextNum}`;
+        const newUnit: UnidadTematica = {
+            _uid: uid,
+            num: nextNum,
+            titulo: '',
+            horasCD: 0,
+            horasAPE: 0,
+            horasTA: 0,
+            horasTotal: 0,
+            contenidos: '',
+            rdasRelacionados: []
+        };
+        commitUnidades([...unidades, newUnit]);
+    };
+
+    const handleRemoveUnit = (idx: number) => {
+        if (readOnly) return;
+        commitUnidades(unidades.filter((_, i) => i !== idx));
+    };
+
+    const handleMoveUnit = (idx: number, direction: -1 | 1) => {
+        if (readOnly) return;
+        const target = idx + direction;
+        if (target < 0 || target >= unidades.length) return;
+        const next = [...unidades];
+        [next[idx], next[target]] = [next[target], next[idx]];
+        commitUnidades(next);
+    };
+
+    const handleToggleUnitRda = (idx: number, rdaText: string) => {
+        if (readOnly) return;
+        const updatedList = unidades.map((u, i) => {
+            if (i !== idx) return u;
+            const current = Array.isArray(u.rdasRelacionados) ? u.rdasRelacionados : [];
+            const exists = current.includes(rdaText);
+            return {
+                ...u,
+                rdasRelacionados: exists ? current.filter(r => r !== rdaText) : [...current, rdaText]
+            };
+        });
+        commitUnidades(updatedList);
+    };
+
+    const handleUpdateUnit = (idx: number, field: keyof UnidadTematica, value: any) => {
+        if (readOnly) return;
+        const updatedList = unidades.map((u, i) => (i === idx ? { ...u, [field]: value } : u));
+        commitUnidades(updatedList);
     };
 
     const handleAutoDistributeUnidadesHoras = () => {
         if (readOnly || unidades.length === 0) return;
         const count = unidades.length;
-
-        const rawCd = Number(formData?.HorasContactoDocente ?? formData?.horas_contacto_docente ?? 0);
-        const rawApe = Number(formData?.HorasPracticoExperimental ?? formData?.horas_practico_experimental ?? 0);
-        const rawTa = Number(formData?.HorasAutonomo ?? formData?.horas_autonomo ?? 0);
-        const baseTotal = totalHorasOficial > 0 ? totalHorasOficial : (rawCd + rawApe + rawTa > 0 ? rawCd + rawApe + rawTa : 96);
-
-        let targetCd = rawCd > 0 ? rawCd : Math.floor(baseTotal / 3);
-        let targetApe = rawApe > 0 ? rawApe : Math.floor(baseTotal / 3);
-        let targetTa = rawTa > 0 ? rawTa : (baseTotal - targetCd - targetApe);
+        const baseTotal = totalHorasOficial > 0 ? totalHorasOficial : (objetivoCD + objetivoAPE + objetivoTA > 0 ? objetivoCD + objetivoAPE + objetivoTA : 96);
+        const targetCd = objetivoCD > 0 ? objetivoCD : Math.floor(baseTotal / 3);
+        const targetApe = objetivoAPE > 0 ? objetivoAPE : Math.floor(baseTotal / 3);
+        const targetTa = objetivoTA > 0 ? objetivoTA : (baseTotal - targetCd - targetApe);
 
         const distribute = (totalBucket: number) => {
             const baseVal = Math.floor(totalBucket / count);
@@ -212,30 +324,14 @@ export const PeaContentsSection: React.FC<PeaContentsSectionProps> = ({
         const apeDist = distribute(targetApe);
         const taDist = distribute(targetTa);
 
-        const updated = unidades.map((u, i) => {
-            const cd = cdDist[i];
-            const ape = apeDist[i];
-            const ta = taDist[i];
-            const num = u.num || i + 1;
-            const cleanTitle = (u.titulo || '').trim();
-            const fullTitle = cleanTitle ? `UNIDAD ${num}: ${cleanTitle}` : `UNIDAD ${num}:`;
-            return {
+        commitUnidades(
+            unidades.map((u, i) => ({
                 ...u,
-                num,
-                numero: num,
-                titulo: cleanTitle,
-                nombre: cleanTitle,
-                nombre_unidad: cleanTitle,
-                titulo_completo: fullTitle,
-                encabezado_unidad: fullTitle,
-                horasCD: cd,
-                horasAPE: ape,
-                horasTA: ta,
-                horasTotal: cd + ape + ta
-            };
-        });
-
-        onUpdate('Unidades', updated);
+                horasCD: cdDist[i],
+                horasAPE: apeDist[i],
+                horasTA: taDist[i]
+            }))
+        );
     };
 
     return (
@@ -259,7 +355,7 @@ export const PeaContentsSection: React.FC<PeaContentsSectionProps> = ({
                     ) : (
                             unidades.map((u, idx) => (
                                 <div
-                                    key={idx}
+                                    key={u._uid || idx}
                                     className="rounded-xl border border-border-thin bg-surface shadow-xs overflow-hidden transition-all"
                                 >
                                     {/* CABECERA DE LA UNIDAD: TÍTULO Y TOTAL DE HORAS */}
@@ -282,10 +378,32 @@ export const PeaContentsSection: React.FC<PeaContentsSectionProps> = ({
                                                 className="w-full bg-surface border border-border-thin rounded-xl px-3.5 py-2 text-sm sm:text-base font-semibold text-text-main outline-none focus:border-text-main transition-colors placeholder:text-text-dim/40 placeholder:font-normal"
                                             />
                                         </div>
-                                        <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
-                                            <span className="text-xs sm:text-sm font-medium text-text-dim">
+                                        <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                                            <span className="text-xs sm:text-sm font-medium text-text-dim mr-1">
                                                 Total de horas por unidad: <strong className="font-mono text-text-main text-sm sm:text-base ml-1">{u.horasTotal || 0}</strong>
                                             </span>
+                                            {!readOnly && unidades.length > 1 && (
+                                                <div className="flex items-center gap-1">
+                                                    <button
+                                                        type="button"
+                                                        disabled={idx === 0}
+                                                        onClick={() => handleMoveUnit(idx, -1)}
+                                                        className="p-1.5 rounded-lg text-text-dim hover:text-text-main hover:bg-surface disabled:opacity-30 transition-colors cursor-pointer"
+                                                        title="Subir unidad"
+                                                    >
+                                                        <ArrowUp size={15} />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        disabled={idx === unidades.length - 1}
+                                                        onClick={() => handleMoveUnit(idx, 1)}
+                                                        className="p-1.5 rounded-lg text-text-dim hover:text-text-main hover:bg-surface disabled:opacity-30 transition-colors cursor-pointer"
+                                                        title="Bajar unidad"
+                                                    >
+                                                        <ArrowDown size={15} />
+                                                    </button>
+                                                </div>
+                                            )}
                                             {!readOnly && (
                                                 <button
                                                     type="button"
@@ -537,6 +655,36 @@ export const PeaContentsSection: React.FC<PeaContentsSectionProps> = ({
                                     unitNumber={u.num || idx + 1}
                                     disabled={readOnly}
                                 />
+
+                                {rdasAsignaturaDisponibles.length > 0 && (
+                                    <div className="mt-4 pt-3 border-t border-border-thin space-y-2">
+                                        <span className="text-xs font-semibold text-text-dim uppercase tracking-wider block">
+                                            Resultados de Aprendizaje (RDA) vinculados a esta unidad:
+                                        </span>
+                                        <div className="space-y-1.5">
+                                            {rdasAsignaturaDisponibles.map((rdaText, rIdx) => {
+                                                const checked = (u.rdasRelacionados || []).includes(rdaText);
+                                                return (
+                                                    <label
+                                                        key={rIdx}
+                                                        className={`flex items-start gap-2.5 text-xs text-text-main ${
+                                                            readOnly ? 'cursor-default opacity-80' : 'cursor-pointer'
+                                                        }`}
+                                                    >
+                                                        <input
+                                                            type="checkbox"
+                                                            disabled={readOnly}
+                                                            checked={checked}
+                                                            onChange={() => handleToggleUnitRda(idx, rdaText)}
+                                                            className="mt-0.5 rounded border-slate-300 dark:border-zinc-700 text-[#0070f3] focus:ring-[#0070f3]"
+                                                        />
+                                                        <span className="leading-snug">{rdaText}</span>
+                                                    </label>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         </div>
                     ))
@@ -567,35 +715,47 @@ export const PeaContentsSection: React.FC<PeaContentsSectionProps> = ({
                     </p>
                 </div>
 
-                {/* 3 Componentes en Grid horizontal sin cajas blancas que aparenten inputs */}
+                {/* 3 Componentes en Grid horizontal con validación individual CD / APE / TA */}
                 <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-border-thin bg-bg-deep">
-                    {/* Componente 1: Contacto Docente */}
                     <div className="p-3.5 sm:p-4 flex items-center justify-between gap-3">
                         <span className="text-xs sm:text-sm font-medium text-text-dim leading-tight">
                             Total horas de contacto docente:
                         </span>
-                        <span className="font-bold font-mono text-sm sm:text-base text-text-main shrink-0">
-                            {mathSummary.sumCD}h
+                        <span className={`font-bold font-mono text-sm sm:text-base shrink-0 inline-flex items-center gap-1.5 ${
+                            mathSummary.cdMatched ? 'text-text-main' : 'text-amber-600 dark:text-amber-400'
+                        }`}>
+                            {mathSummary.hasComponentTargets && (
+                                <span className={`w-1.5 h-1.5 rounded-full ${mathSummary.cdMatched ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                            )}
+                            {mathSummary.sumCD}{mathSummary.hasComponentTargets ? ` / ${objetivoCD}h` : 'h'}
                         </span>
                     </div>
 
-                    {/* Componente 2: Práctico Experimental */}
                     <div className="p-3.5 sm:p-4 flex items-center justify-between gap-3">
                         <span className="text-xs sm:text-sm font-medium text-text-dim leading-tight">
                             Total horas de práctico experimental:
                         </span>
-                        <span className="font-bold font-mono text-sm sm:text-base text-text-main shrink-0">
-                            {mathSummary.sumAPE}h
+                        <span className={`font-bold font-mono text-sm sm:text-base shrink-0 inline-flex items-center gap-1.5 ${
+                            mathSummary.apeMatched ? 'text-text-main' : 'text-amber-600 dark:text-amber-400'
+                        }`}>
+                            {mathSummary.hasComponentTargets && (
+                                <span className={`w-1.5 h-1.5 rounded-full ${mathSummary.apeMatched ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                            )}
+                            {mathSummary.sumAPE}{mathSummary.hasComponentTargets ? ` / ${objetivoAPE}h` : 'h'}
                         </span>
                     </div>
 
-                    {/* Componente 3: Aprendizaje Autónomo */}
                     <div className="p-3.5 sm:p-4 flex items-center justify-between gap-3">
                         <span className="text-xs sm:text-sm font-medium text-text-dim leading-tight">
                             Total horas de aprendizaje autónomo:
                         </span>
-                        <span className="font-bold font-mono text-sm sm:text-base text-text-main shrink-0">
-                            {mathSummary.sumTA}h
+                        <span className={`font-bold font-mono text-sm sm:text-base shrink-0 inline-flex items-center gap-1.5 ${
+                            mathSummary.taMatched ? 'text-text-main' : 'text-amber-600 dark:text-amber-400'
+                        }`}>
+                            {mathSummary.hasComponentTargets && (
+                                <span className={`w-1.5 h-1.5 rounded-full ${mathSummary.taMatched ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                            )}
+                            {mathSummary.sumTA}{mathSummary.hasComponentTargets ? ` / ${objetivoTA}h` : 'h'}
                         </span>
                     </div>
                 </div>
@@ -627,6 +787,7 @@ export const PeaContentsSection: React.FC<PeaContentsSectionProps> = ({
                                     }`} />
                                     <span>
                                         {mathSummary.isMatched && 'Conforme'}
+                                        {!mathSummary.isMatched && mathSummary.diff === 0 && mathSummary.componentsMismatch && 'Desfase interno por componente (CD / APE / TA)'}
                                         {mathSummary.diff > 0 && `Exceso de ${mathSummary.diff} ${mathSummary.diff === 1 ? 'hora' : 'horas'}`}
                                         {mathSummary.diff < 0 && `Faltan ${Math.abs(mathSummary.diff)} ${Math.abs(mathSummary.diff) === 1 ? 'hora' : 'horas'} por asignar`}
                                     </span>

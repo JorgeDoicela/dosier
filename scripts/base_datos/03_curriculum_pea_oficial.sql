@@ -174,6 +174,11 @@ INSERT INTO doc_document_templates (
     requires_traceability,
     requires_signature,
     signature_type,
+    scope_type,
+    cardinality,
+    workflow_config_json,
+    signature_policy_json,
+    inheritance_config_json,
     filename_pattern,
     collaborative_fields_json,
     is_active
@@ -190,6 +195,11 @@ INSERT INTO doc_document_templates (
     1, -- requires_traceability
     1, -- requires_signature
     'DOSIER',
+    'ASIGNATURA',
+    'SINGLE',
+    '{"steps":[{"order":1,"state":"EnRevision","role":"dosier_docente","label":"Elaboración Docente"},{"order":2,"state":"RevisadoCoord","role":"dosier_coord_carrera","label":"Aval de Carrera","canObserve":true},{"order":3,"state":"RevisadoAcad","role":"dosier_coord_acad","label":"Aval Académico","canObserve":true},{"order":4,"state":"Aprobado","role":"dosier_vicerrector","label":"Legalización Vicerrectoral","canObserve":true,"finalizes":true}]}',
+    '{"layout":"matrix_4","slots":[{"order":1,"key":"ELABORADO","role":"dosier_docente","label":"Elaborado por","required":true},{"order":2,"key":"REVISADO_CARRERA","role":"dosier_coord_carrera","label":"Revisado Coordinación de Carrera","required":true},{"order":3,"key":"REVISADO_ACADEMICO","role":"dosier_coord_acad","label":"Revisado Coordinación Académica","required":true},{"order":4,"key":"APROBADO","role":"dosier_vicerrector","label":"Aprobado Vicerrectorado","required":true}]}',
+    NULL,
     'PEA_{carrera}_{asignatura}_{periodo}',
     '["objetivo_asignatura", "prerrequisitos", "rdas_carrera", "rdas_asignatura", "contenidos_unidades", "metodologia_propuesta", "recursos_didacticos", "actividades_practicas", "sistema_evaluacion", "bibliografia_basica", "bibliografia_consulta"]',
     1
@@ -199,6 +209,11 @@ INSERT INTO doc_document_templates (
     category = VALUES(category),
     requires_lopdp = VALUES(requires_lopdp),
     requires_signature = VALUES(requires_signature),
+    scope_type = VALUES(scope_type),
+    cardinality = VALUES(cardinality),
+    workflow_config_json = VALUES(workflow_config_json),
+    signature_policy_json = VALUES(signature_policy_json),
+    inheritance_config_json = VALUES(inheritance_config_json),
     filename_pattern = VALUES(filename_pattern),
     collaborative_fields_json = VALUES(collaborative_fields_json),
     is_active = 1;
@@ -207,7 +222,8 @@ INSERT INTO doc_document_templates (
 INSERT INTO doc_document_templates (
     id_sistema, code, name, description, html_content, category, version,
     requires_lopdp, supports_blind_mode, requires_traceability, requires_signature,
-    signature_type, filename_pattern, collaborative_fields_json, is_active
+    signature_type, scope_type, cardinality, workflow_config_json, signature_policy_json, inheritance_config_json,
+    filename_pattern, collaborative_fields_json, is_active
 ) VALUES (
     @id_sistema_dosier,
     'PLAN_ANALITICO',
@@ -216,8 +232,13 @@ INSERT INTO doc_document_templates (
     '<!-- Plantilla oficial de fábrica Plan Analítico 2026 ISTPET -->',
     90, -- DocumentCategory.PeaCurricular
     1, 1, 0, 1, 1, 'DOSIER',
+    'ASIGNATURA',
+    'SINGLE',
+    '{"steps":[{"order":1,"state":"EnRevision","role":"dosier_docente","label":"Elaboración Docente"},{"order":2,"state":"RevisadoCoord","role":"dosier_coord_carrera","label":"Revisión Coordinación de Carrera","canObserve":true},{"order":3,"state":"Aprobado","role":"dosier_coord_acad","label":"Aprobación Coordinación Académica","canObserve":true,"finalizes":true}]}',
+    '{"layout":"matrix_3","slots":[{"order":1,"key":"ELABORADO","role":"dosier_docente","label":"Elaborado por","required":true},{"order":2,"key":"REVISADO_CARRERA","role":"dosier_coord_carrera","label":"Revisado Coordinación de Carrera","required":true},{"order":3,"key":"APROBADO","role":"dosier_coord_acad","label":"Aprobado Coordinación Académica","required":true}]}',
+    '{"sourceTemplateCode":"PEA_OFICIAL","fieldMappings":{"ObjetivoGeneral":"ObjetivoAsignatura","ResultadosAprendizaje":"ResultadosAprendizaje","Unidades":"Unidades","RecursosDidacticos":"RecursosDidacticos","HorasDocencia":"HorasContactoDocente","HorasPractico":"HorasPracticoExperimental","HorasAutonomo":"HorasAutonomo","TotalHoras":"TotalHorasAsignatura"}}',
     'PLAN_ANALITICO_{carrera}_{asignatura}_{periodo}',
-    '["datos_informativos", "objetivo_general", "resultados_aprendizaje"]',
+    '["CodigoCarrera", "NombreAsignatura", "Carrera", "PeriodoAcademico", "Modalidad", "Nivel", "Creditos", "ProfesorResponsable", "HorarioTutoria", "EmailDocente", "ObjetivoGeneral", "ResultadosAprendizaje", "HorasDocencia", "HorasPractico", "HorasAutonomo", "TotalHoras", "Unidades", "AdaptacionCurricular", "AdaptacionDetalle", "RecursosDidacticos", "MatrizEvaluacion", "FirmaElaboradoDocente", "FirmaRevisadoCoord", "FirmaAprobadoAcad"]',
     1
 ) ON DUPLICATE KEY UPDATE
     name = VALUES(name),
@@ -225,6 +246,11 @@ INSERT INTO doc_document_templates (
     category = VALUES(category),
     requires_lopdp = VALUES(requires_lopdp),
     requires_signature = VALUES(requires_signature),
+    scope_type = VALUES(scope_type),
+    cardinality = VALUES(cardinality),
+    workflow_config_json = VALUES(workflow_config_json),
+    signature_policy_json = VALUES(signature_policy_json),
+    inheritance_config_json = VALUES(inheritance_config_json),
     filename_pattern = VALUES(filename_pattern),
     collaborative_fields_json = VALUES(collaborative_fields_json),
     is_active = 1;
@@ -233,7 +259,8 @@ INSERT INTO doc_document_templates (
 INSERT INTO doc_document_templates (
     id_sistema, code, name, description, html_content, category, version,
     requires_lopdp, supports_blind_mode, requires_traceability, requires_signature,
-    signature_type, filename_pattern, collaborative_fields_json, is_active
+    signature_type, scope_type, cardinality, workflow_config_json, signature_policy_json, inheritance_config_json,
+    filename_pattern, collaborative_fields_json, is_active
 ) VALUES (
     @id_sistema_dosier,
     'SEGUIMIENTO_TUTORIAS',
@@ -242,6 +269,11 @@ INSERT INTO doc_document_templates (
     '<!-- Plantilla oficial de fábrica Seguimiento de Tutorías Académicas 2026 ISTPET -->',
     90, -- DocumentCategory.PeaCurricular
     1, 1, 0, 1, 1, 'DOSIER',
+    'DOCENTE',
+    'SINGLE',
+    '{"steps":[{"order":1,"state":"EnRevision","role":"dosier_docente","label":"Registro Docente"},{"order":2,"state":"Aprobado","role":"dosier_coord_carrera","label":"Validación Coordinación de Carrera","canObserve":true,"finalizes":true}]}',
+    '{"layout":"matrix_2","slots":[{"order":1,"key":"ELABORADO","role":"dosier_docente","label":"Docente Tutor","required":true},{"order":2,"key":"APROBADO","role":"dosier_coord_carrera","label":"Coordinación de Carrera","required":true}]}',
+    NULL,
     'TUTORIAS_{carrera}_{docente}_{periodo}',
     '["cabecera_docente", "matriz_tutorias", "firmas_responsabilidad"]',
     1
@@ -251,6 +283,11 @@ INSERT INTO doc_document_templates (
     category = VALUES(category),
     requires_lopdp = VALUES(requires_lopdp),
     requires_signature = VALUES(requires_signature),
+    scope_type = VALUES(scope_type),
+    cardinality = VALUES(cardinality),
+    workflow_config_json = VALUES(workflow_config_json),
+    signature_policy_json = VALUES(signature_policy_json),
+    inheritance_config_json = VALUES(inheritance_config_json),
     filename_pattern = VALUES(filename_pattern),
     collaborative_fields_json = VALUES(collaborative_fields_json),
     is_active = 1;
@@ -259,7 +296,8 @@ INSERT INTO doc_document_templates (
 INSERT INTO doc_document_templates (
     id_sistema, code, name, description, html_content, category, version,
     requires_lopdp, supports_blind_mode, requires_traceability, requires_signature,
-    signature_type, filename_pattern, collaborative_fields_json, is_active
+    signature_type, scope_type, cardinality, workflow_config_json, signature_policy_json, inheritance_config_json,
+    filename_pattern, collaborative_fields_json, is_active
 ) VALUES (
     @id_sistema_dosier,
     'INFORME_ACOMPANAMIENTO_CARRERA',
@@ -268,6 +306,11 @@ INSERT INTO doc_document_templates (
     '<!-- Plantilla oficial de fábrica Informe de Acompañamiento Académico de Carrera 26-26 ISTPET -->',
     90, -- DocumentCategory.PeaCurricular
     1, 1, 0, 1, 1, 'DOSIER',
+    'CARRERA',
+    'SINGLE',
+    '{"steps":[{"order":1,"state":"EnRevision","role":"dosier_coord_carrera","label":"Elaboración Coordinación de Carrera"},{"order":2,"state":"Aprobado","role":"dosier_coord_acad","label":"Aprobación Coordinación Académica","canObserve":true,"finalizes":true}]}',
+    '{"layout":"matrix_2","slots":[{"order":1,"key":"ELABORADO","role":"dosier_coord_carrera","label":"Coordinación de Carrera","required":true},{"order":2,"key":"APROBADO","role":"dosier_coord_acad","label":"Coordinación Académica","required":true}]}',
+    NULL,
     'INFORME_ACOMPANAMIENTO_{carrera}_{periodo}',
     '["datos_informativos", "nomina_tutores", "nomina_docentes_aporte", "gestion_academica", "conclusiones", "firmas_responsabilidad"]',
     1
@@ -277,6 +320,11 @@ INSERT INTO doc_document_templates (
     category = VALUES(category),
     requires_lopdp = VALUES(requires_lopdp),
     requires_signature = VALUES(requires_signature),
+    scope_type = VALUES(scope_type),
+    cardinality = VALUES(cardinality),
+    workflow_config_json = VALUES(workflow_config_json),
+    signature_policy_json = VALUES(signature_policy_json),
+    inheritance_config_json = VALUES(inheritance_config_json),
     filename_pattern = VALUES(filename_pattern),
     collaborative_fields_json = VALUES(collaborative_fields_json),
     is_active = 1;

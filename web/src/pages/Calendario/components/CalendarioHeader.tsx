@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import type { View } from 'react-big-calendar';
-import { Calendar as CalendarIcon, Layers, FileText, Plus, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
+import { Calendar as CalendarIcon, Layers, Plus, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
 import type { CalendarViewMode } from '../types/calendarioTypes';
 import type { CalendarioCarrera } from '../../../services/calendarioService';
 import type { EventoAlcance } from '../hooks/useCalendarioEvents';
@@ -19,9 +19,7 @@ interface CalendarioHeaderProps {
     setSelectedCarreraId?: (id: number | null) => void;
     canPublishInstituto?: boolean;
     canCreateCoordinacion?: boolean;
-    showPeaActivity?: boolean;
-    setShowPeaActivity?: (v: boolean) => void;
-    peaActivityCount?: number;
+    canAssignDocentes?: boolean;
 }
 
 export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
@@ -37,17 +35,16 @@ export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
     setSelectedCarreraId,
     canPublishInstituto = false,
     canCreateCoordinacion = false,
-    showPeaActivity = false,
-    setShowPeaActivity,
-    peaActivityCount = 0,
+    canAssignDocentes = false,
 }) => {
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
 
     const availableScopes: EventoAlcance[] = [];
-    if (carrerasUsuario.length > 0) availableScopes.push('carrera');
-    if (canCreateCoordinacion) availableScopes.push('coordinacion');
     if (canPublishInstituto) availableScopes.push('instituto');
+    if (canCreateCoordinacion) availableScopes.push('coordinacion');
+    if (carrerasUsuario.length > 0) availableScopes.push('carrera');
+    if (canAssignDocentes) availableScopes.push('docente');
     const hasMultipleScopes = availableScopes.length > 1;
 
     useEffect(() => {
@@ -89,22 +86,10 @@ export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
                         <Layers size={14} />
                         <span>Tablero Kanban</span>
                     </button>
-                    <button
-                        type="button"
-                        className={`pb-2.5 pt-1 px-0.5 text-xs transition-colors cursor-pointer border-b-2 flex items-center gap-2 whitespace-nowrap ${
-                            viewMode === 'inbox'
-                                ? 'border-[#0070f3] text-[#0070f3] dark:text-blue-400 dark:border-blue-400 font-semibold'
-                                : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 font-medium'
-                        }`}
-                        onClick={() => setViewMode('inbox')}
-                    >
-                        <FileText size={14} />
-                        <span>Bandeja de Notas</span>
-                    </button>
                 </nav>
 
-                <div className="flex items-center gap-2.5 pb-2 shrink-0">
-                    {carrerasUsuario.length > 1 && setSelectedCarreraId && viewMode !== 'inbox' && (
+                <div className="flex flex-wrap items-center gap-2.5 pb-2 shrink-0">
+                    {carrerasUsuario.length > 1 && setSelectedCarreraId && (
                         <select
                             value={selectedCarreraId ?? ''}
                             onChange={(e) => setSelectedCarreraId(e.target.value ? Number(e.target.value) : null)}
@@ -120,19 +105,7 @@ export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
                         </select>
                     )}
 
-                    {viewMode === 'inbox' ? (
-                        <button
-                            type="button"
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#0070f3] text-white hover:bg-[#005bb5] active:bg-[#004ca3] transition-all cursor-pointer shadow-xs whitespace-nowrap"
-                            onClick={() => {
-                                const floatingTrigger = document.querySelector('.sticky-floating-trigger-btn') as HTMLElement;
-                                if (floatingTrigger) floatingTrigger.click();
-                            }}
-                        >
-                            <Plus size={14} />
-                            <span>Añadir Nota</span>
-                        </button>
-                    ) : hasMultipleScopes ? (
+                    {hasMultipleScopes ? (
                         <div className="relative" ref={menuRef}>
                             <button
                                 type="button"
@@ -151,6 +124,7 @@ export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
                                     showCarrera={carrerasUsuario.length > 0}
                                     canCreateCoordinacion={canCreateCoordinacion}
                                     canPublishInstituto={canPublishInstituto}
+                                    canAssignDocentes={canAssignDocentes}
                                     className="absolute right-0 mt-2"
                                     onSelect={(alcance) => {
                                         setIsMenuOpen(false);
@@ -224,23 +198,6 @@ export const CalendarioHeader: React.FC<CalendarioHeaderProps> = ({
                             ))}
                         </div>
                     </div>
-
-                    {setShowPeaActivity && peaActivityCount > 0 && (
-                        <button
-                            type="button"
-                            onClick={() => setShowPeaActivity(!showPeaActivity)}
-                            title="Mostrar u ocultar el registro automático de actividad por fecha de modificación de PEAs"
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-                                showPeaActivity
-                                    ? 'bg-slate-900 text-white border-slate-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100 font-semibold'
-                                    : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-slate-50 dark:hover:bg-zinc-800 font-medium'
-                            }`}
-                        >
-                            <span className={`w-1.5 h-1.5 rounded-full ${showPeaActivity ? 'bg-amber-400' : 'bg-slate-400'}`} />
-                            <span>Actividad PEA</span>
-                            <span className="font-mono text-[11px] opacity-75">{peaActivityCount}</span>
-                        </button>
-                    )}
                 </div>
             )}
         </div>

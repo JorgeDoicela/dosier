@@ -82,7 +82,7 @@ Debido a que la base de datos `sigafi_es` es de solo lectura y su administració
 La totalidad de tablas propias de DOSIER utilizan el prefijo obligatorio `doc_*` y son inicializadas por los 4 scripts oficiales en `scripts/base_datos/`:
 
 ### 5.1. `01_sistema_base.sql` (Núcleo Documental, CoWork y Auditoría)
-* **Plantillas e Instancias:** `doc_document_templates`, `doc_documentos_instancias`, `doc_documento_secciones_metadata`.
+* **Plantillas, Versionado e Instancias Multi-Documento:** `doc_document_templates` (con políticas declarativas `scope_type`, `cardinality`, `workflow_config_json`, `signature_policy_json`, `inheritance_config_json`), `doc_document_template_versions` (historial inmutable de versiones), `doc_documentos_instancias` (con contexto académico indexado `id_expediente`, `id_periodo`, `id_carrera`, `id_asignatura`, `id_asignacion`, `id_docente_propietario`, `sequence_number`, `workflow_state`, `content_version`, `metrics_json`), `doc_documento_observaciones`, `doc_documento_trazabilidad`, `doc_documento_relaciones`, `doc_documento_colaboradores` y `doc_documentos_secciones_metadata`.
 * **CoWork Concurrente Yjs:** `doc_cowork_documentos` (persistencia dual de HTML, JSON y blob Yjs), `doc_cowork_updates`, `doc_cowork_sesiones`, `doc_collaboration_comments`.
 * **Configuración y Metadatos:** `doc_usuarios_metadata` (bóveda criptográfica de IA y consentimientos de firma), `doc_config_general`.
 * **Comunicaciones y Almacenamiento:** `doc_notificaciones`, `doc_email_historial`, `doc_email_plantillas`, `doc_backup_logs`.

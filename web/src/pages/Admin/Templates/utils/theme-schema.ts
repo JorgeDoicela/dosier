@@ -41,7 +41,16 @@ export const THEME_SCHEMA: ThemeToken[] = [
     { key: 'show_cover_page', camelKey: 'showCoverPage', label: 'Mostrar Portada Institucional', type: 'toggle', category: 'brand', defaultValue: true },
     { key: 'logo_scale', camelKey: 'logoScale', label: 'Escala del Logo (%)', type: 'text', category: 'brand', defaultValue: '100%' },
     { key: 'cover_image', camelKey: 'coverImage', label: 'Imagen de Portada (Personalizada)', type: 'image', category: 'brand', defaultValue: '' },
-    { key: 'background_image', camelKey: 'backgroundImage', label: 'Imagen de Fondo de Hojas', type: 'image', category: 'brand', defaultValue: '' },
+    { key: 'background_image', camelKey: 'backgroundImage', label: 'Imagen de Fondo de Hojas (Vertical)', type: 'image', category: 'brand', defaultValue: '' },
+    {
+        key: 'landscape_background_image',
+        camelKey: 'landscapeBackgroundImage',
+        label: 'Imagen de Fondo de Hojas (Horizontal)',
+        type: 'image',
+        category: 'brand',
+        defaultValue: '',
+        description: 'Se aplica automáticamente en páginas horizontales (apaisadas). Si se omite, se usa el fondo vertical.'
+    },
     {
         key: 'background_opacity', camelKey: 'backgroundOpacity', label: 'Opacidad de Marca de Agua / Fondo', type: 'select', category: 'brand', defaultValue: '0.12',
         options: [

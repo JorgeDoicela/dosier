@@ -45,24 +45,108 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
 
     public Task<List<PeriodoAcademicoDto>> GetPeriodosDisponiblesAsync()
     {
-        return _periodoResolver.GetPeriodosInstitucionalesAsync();
+        return _periodoResolver.GetPeriodosVisiblesOperativosAsync();
     }
 
     public async Task<List<DocenteAsignaturaDto>> GetMisAsignaturasAsync(string idProfesor, string? idPeriodo = null)
     {
+        var periodoActivoId = await _periodoResolver.GetIdPeriodoActivoAsync();
         if (string.IsNullOrWhiteSpace(idPeriodo))
         {
-            idPeriodo = await _periodoResolver.GetIdPeriodoActivoAsync();
+            idPeriodo = periodoActivoId;
         }
 
         if (string.IsNullOrWhiteSpace(idPeriodo))
             return new List<DocenteAsignaturaDto>();
 
-        // 1. Obtener asignaciones del docente para el período
+        bool esPeriodoHistorico = !string.IsNullOrWhiteSpace(periodoActivoId)
+            && !string.Equals(idPeriodo.Trim(), periodoActivoId.Trim(), StringComparison.OrdinalIgnoreCase);
+
+        // 1. Obtener asignaciones propias del docente para el período solicitado
         var asignaciones = await _context.AsignacionesProfesores
             .AsNoTracking()
             .Where(a => a.IdProfesor == idProfesor && a.IdPeriodo == idPeriodo && a.Activo == 1)
             .ToListAsync();
+
+        var referenciaHistoricaIds = new HashSet<int>();
+        var profesoresReferenciaMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        // 1b. En períodos históricos, si un docente nuevo (o con nuevas materias) consulta un período anterior,
+        // mostrar en modo solo lectura los documentos históricos de sus asignaturas del período activo.
+        if (esPeriodoHistorico && !string.IsNullOrWhiteSpace(periodoActivoId))
+        {
+            var misAsignaturaIdsActivas = await _context.AsignacionesProfesores
+                .AsNoTracking()
+                .Where(a => a.IdProfesor == idProfesor && a.IdPeriodo == periodoActivoId && a.Activo == 1 && a.ExtraCurricular != 1)
+                .Select(a => a.IdAsignatura)
+                .Distinct()
+                .ToListAsync();
+
+            var asignaturasYaCubiertas = asignaciones.Select(a => a.IdAsignatura).ToHashSet();
+            var asignaturasFaltantes = misAsignaturaIdsActivas.Where(id => !asignaturasYaCubiertas.Contains(id)).ToList();
+
+            if (asignaturasFaltantes.Count > 0)
+            {
+                var candidatasHistoricas = await _context.AsignacionesProfesores
+                    .AsNoTracking()
+                    .Where(a => a.IdPeriodo == idPeriodo
+                        && a.Activo == 1
+                        && a.ExtraCurricular != 1
+                        && a.IdProfesor != idProfesor
+                        && asignaturasFaltantes.Contains(a.IdAsignatura))
+                    .ToListAsync();
+
+                if (candidatasHistoricas.Count > 0)
+                {
+                    var candIds = candidatasHistoricas.Select(c => c.IdAsignacion).ToList();
+                    var peasCand = await _context.DocPeas
+                        .AsNoTracking()
+                        .Where(p => p.IdAsignacion.HasValue && candIds.Contains(p.IdAsignacion.Value) && p.Activo)
+                        .Select(p => new { IdAsignacion = p.IdAsignacion!.Value, p.Estado })
+                        .ToListAsync();
+                    var peaEstadoPorAsig = peasCand
+                        .GroupBy(p => p.IdAsignacion)
+                        .ToDictionary(g => g.Key, g => g.First().Estado);
+
+                    var expsCand = await _context.DocExpedientesCurriculares
+                        .AsNoTracking()
+                        .Where(e => e.IdAsignacion.HasValue && candIds.Contains(e.IdAsignacion.Value))
+                        .Select(e => e.IdAsignacion!.Value)
+                        .ToListAsync();
+                    var expSet = expsCand.ToHashSet();
+
+                    var seleccionadas = candidatasHistoricas
+                        .GroupBy(c => c.IdAsignatura)
+                        .Select(g => g
+                            .OrderByDescending(c => peaEstadoPorAsig.TryGetValue(c.IdAsignacion, out var st) && (st == "Aprobado" || st == "Publicado") ? 3
+                                : peaEstadoPorAsig.ContainsKey(c.IdAsignacion) ? 2
+                                : expSet.Contains(c.IdAsignacion) ? 1 : 0)
+                            .ThenByDescending(c => c.IdAsignacion)
+                            .First())
+                        .ToList();
+
+                    foreach (var sel in seleccionadas)
+                    {
+                        asignaciones.Add(sel);
+                        referenciaHistoricaIds.Add(sel.IdAsignacion);
+                    }
+
+                    var profIds = seleccionadas.Select(s => s.IdProfesor).Where(p => !string.IsNullOrWhiteSpace(p)).Distinct().ToList();
+                    if (profIds.Count > 0)
+                    {
+                        var profs = await _context.Profesores.AsNoTracking()
+                            .Where(p => profIds.Contains(p.IdProfesor))
+                            .ToListAsync();
+                        foreach (var pr in profs)
+                        {
+                            var nombre = $"{pr.Nombres} {pr.Apellidos}".Trim();
+                            if (!string.IsNullOrWhiteSpace(nombre))
+                                profesoresReferenciaMap[pr.IdProfesor] = nombre;
+                        }
+                    }
+                }
+            }
+        }
 
         if (!asignaciones.Any())
             return new List<DocenteAsignaturaDto>();
@@ -123,7 +207,7 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
             .GroupBy(a => a.IdAsignatura)
             .ToDictionary(g => g.Key, g => g.First().Asignatura1 ?? g.First().Codigo ?? string.Empty);
 
-        var periodo = await _context.Periodos.AsNoTracking().FirstOrDefaultAsync(p => p.IdPeriodo == idPeriodo);
+        var periodo = await _periodoResolver.GetPeriodoByIdAsync(idPeriodo);
 
         // Consultar estado real de PEAs existentes para estas asignaciones
         var asignacionIds = asignaciones.Select(a => a.IdAsignacion).ToList();
@@ -134,10 +218,12 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
             .GroupBy(p => p.IdAsignacion!.Value)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(p => p.Version).First());
 
-        // Auto-aprovisionar PEA oficial para asignaciones curriculares que aún no tengan registro en BD
-        var missingAsignaciones = asignaciones
-            .Where(a => a.ExtraCurricular != 1 && !peasExistentes.ContainsKey(a.IdAsignacion))
-            .ToList();
+        // Auto-aprovisionar PEA oficial únicamente en el período activo (nunca mutar períodos históricos)
+        var missingAsignaciones = !esPeriodoHistorico
+            ? asignaciones
+                .Where(a => a.ExtraCurricular != 1 && !peasExistentes.ContainsKey(a.IdAsignacion))
+                .ToList()
+            : new List<dosier_infrastructure.data.models.AsignacionesProfesore>();
 
         if (missingAsignaciones.Any())
         {
@@ -174,6 +260,36 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
                 _logger.LogWarning(exScope, "No se pudo completar el auto-aprovisionamiento de PEAs para el docente {IdProfesor}", idProfesor);
             }
         }
+
+        var expedientesExistentes = (await _context.DocExpedientesCurriculares
+            .AsNoTracking()
+            .Where(e => e.IdAsignacion.HasValue && asignacionIds.Contains(e.IdAsignacion.Value))
+            .Select(e => new { IdAsignacion = e.IdAsignacion!.Value, e.IdExpediente })
+            .ToListAsync())
+            .GroupBy(e => e.IdAsignacion)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.IdExpediente).First().IdExpediente);
+
+        // Métricas multi-documento del portafolio por expediente (1 sola consulta por lote)
+        var totalPlantillasAsignatura = await _context.DocumentTemplates
+            .AsNoTracking()
+            .CountAsync(t => t.IsActive && t.ScopeType == "ASIGNATURA");
+
+        var allExpedienteIds = expedientesExistentes.Values
+            .Concat(peasExistentes.Values.Where(p => p.IdExpediente.HasValue).Select(p => p.IdExpediente!.Value))
+            .Distinct()
+            .ToList();
+
+        var instanciasPorExpediente = allExpedienteIds.Count > 0
+            ? (await _context.DocumentInstances
+                .AsNoTracking()
+                .Where(i => i.IdExpediente.HasValue
+                    && allExpedienteIds.Contains(i.IdExpediente.Value)
+                    && i.State != Dosier.Domain.Common.Documents.DocumentState.Annulled)
+                .Select(i => new { IdExpediente = i.IdExpediente!.Value, i.TemplateCode, i.WorkflowState })
+                .ToListAsync())
+                .GroupBy(i => i.IdExpediente)
+                .ToDictionary(g => g.Key, g => g.Select(x => (x.TemplateCode, x.WorkflowState)).ToList())
+            : new Dictionary<int, List<(string TemplateCode, string WorkflowState)>>();
 
         var result = new List<DocenteAsignaturaDto>();
 
@@ -260,9 +376,15 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
                     AdvertenciasContexto = new List<string> { "Actividad de acompañamiento institucional; no requiere formulación de PEA microcurricular." },
 
                     EstadoPea = "NoAplica",
+                    EstadoPortafolio = "NoAplica",
                     IdPea = null,
                     UuidPea = null,
-                    VersionPea = null
+                    VersionPea = null,
+                    EsPeriodoHistorico = esPeriodoHistorico,
+                    EsReferenciaHistorica = referenciaHistoricaIds.Contains(asig.IdAsignacion),
+                    NombreDocenteTitular = referenciaHistoricaIds.Contains(asig.IdAsignacion) && profesoresReferenciaMap.TryGetValue(asig.IdProfesor, out var docRefExtra)
+                        ? docRefExtra
+                        : null
                 });
                 continue;
             }
@@ -306,6 +428,53 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
                 : new List<string>();
 
             peasExistentes.TryGetValue(asig.IdAsignacion, out var peaExistente);
+            int? resolvedIdExpediente = expedientesExistentes.TryGetValue(asig.IdAsignacion, out var idExp)
+                ? idExp
+                : peaExistente?.IdExpediente;
+
+            // Calcular métricas y estado agregado del portafolio completo de la asignatura
+            var docEstados = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (resolvedIdExpediente.HasValue && instanciasPorExpediente.TryGetValue(resolvedIdExpediente.Value, out var instList))
+            {
+                foreach (var inst in instList)
+                {
+                    string code = inst.TemplateCode ?? "";
+                    string wf = inst.WorkflowState ?? "Borrador";
+                    if (!string.IsNullOrWhiteSpace(code))
+                    {
+                        docEstados[code] = wf;
+                    }
+                }
+            }
+            if (!docEstados.ContainsKey("PEA_OFICIAL") && peaExistente != null && !string.IsNullOrWhiteSpace(peaExistente.Estado))
+            {
+                docEstados["PEA_OFICIAL"] = peaExistente.Estado;
+            }
+
+            int docsRequeridos = totalPlantillasAsignatura > 0 ? totalPlantillasAsignatura : 1;
+            int docsCreados = docEstados.Count;
+            int docsAprobados = docEstados.Values.Count(s =>
+                string.Equals(s, "Aprobado", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(s, "Publicado", StringComparison.OrdinalIgnoreCase));
+            int docsObservados = docEstados.Values.Count(s =>
+                string.Equals(s, "Observado", StringComparison.OrdinalIgnoreCase));
+            int docsEnRevision = docEstados.Values.Count(s =>
+                string.Equals(s, "EnRevision", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(s, "Corregido", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(s, "RevisadoCoord", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(s, "RevisadoAcad", StringComparison.OrdinalIgnoreCase));
+
+            string estadoPortafolio;
+            if (docsObservados > 0)
+                estadoPortafolio = "Observado";
+            else if (docsRequeridos > 0 && docsAprobados >= docsRequeridos)
+                estadoPortafolio = "Aprobado";
+            else if (docsEnRevision > 0 && docsCreados >= docsRequeridos)
+                estadoPortafolio = "EnRevision";
+            else if (docsCreados > 0)
+                estadoPortafolio = "EnProgreso";
+            else
+                estadoPortafolio = "SinIniciar";
 
             result.Add(new DocenteAsignaturaDto
             {
@@ -347,11 +516,24 @@ public class AsignaturasDocenteService : IAsignaturasDocenteService
                 Prerrequisitos = prereqList,
                 AdvertenciasContexto = warnings,
 
-                // Estado oficial del PEA vinculado a la asignación
+                // Estado oficial del PEA y expediente curricular vinculado a la asignación
                 EstadoPea = peaExistente?.Estado ?? "NoIniciado",
                 IdPea = peaExistente?.IdPea,
                 UuidPea = peaExistente?.Uuid,
-                VersionPea = peaExistente?.Version
+                VersionPea = peaExistente?.Version,
+                IdExpediente = resolvedIdExpediente,
+
+                EstadoPortafolio = estadoPortafolio,
+                DocumentosRequeridos = docsRequeridos,
+                DocumentosCreados = docsCreados,
+                DocumentosAprobados = docsAprobados,
+                DocumentosObservados = docsObservados,
+                DocumentosEnRevision = docsEnRevision,
+                EsPeriodoHistorico = esPeriodoHistorico,
+                EsReferenciaHistorica = referenciaHistoricaIds.Contains(asig.IdAsignacion),
+                NombreDocenteTitular = referenciaHistoricaIds.Contains(asig.IdAsignacion) && profesoresReferenciaMap.TryGetValue(asig.IdProfesor, out var docRef)
+                    ? docRef
+                    : null
             });
         }
 

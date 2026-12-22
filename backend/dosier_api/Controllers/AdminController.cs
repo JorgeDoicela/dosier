@@ -32,7 +32,8 @@ public class AdminController : ControllerBase
         [FromQuery] bool soloConInvestigacion = false,
         [FromQuery] string estadoEstudiante = "ACTIVO",
         [FromQuery] string origenEstudiante = "INSTITUTO",
-        [FromQuery] string? departamento = null)
+        [FromQuery] string? departamento = null,
+        [FromQuery] bool? soloElegibles = null)
     {
         var result = await _adminService.GetUsersAsync(
             search, 
@@ -44,7 +45,8 @@ public class AdminController : ControllerBase
             soloConInvestigacion,
             estadoEstudiante, 
             origenEstudiante,
-            departamento);
+            departamento,
+            soloElegibles);
         return Ok(result);
     }
 
@@ -90,6 +92,15 @@ public class AdminController : ControllerBase
         var result = await _adminService.UpdateUserMetadataAsync(userUuid, dto);
         if (!result) return BadRequest("No se pudo actualizar los metadatos");
         return Ok(new { message = "Metadatos actualizados con éxito" });
+    }
+
+    [HttpPatch("users/{idUsuario:int}/elegible")]
+    [Authorize(Roles = "dosier_admin,dosier_coord_acad,dosier_vicerrector")]
+    public async Task<IActionResult> UpdateUserElegible(int idUsuario, [FromBody] UpdateElegibleRequest request)
+    {
+        var result = await _adminService.UpdateUserElegibleAsync(idUsuario, request.Elegible);
+        if (!result) return NotFound(new { message = "Usuario no encontrado." });
+        return Ok(new { id_usuario = idUsuario, elegible = request.Elegible });
     }
 
     [HttpPost("users/{idUsuario}/roles/{roleCode}")]

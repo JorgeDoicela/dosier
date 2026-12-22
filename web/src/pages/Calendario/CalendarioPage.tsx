@@ -4,49 +4,20 @@ import 'react-big-calendar/lib/css/react-big-calendar.css';
 import 'react-big-calendar/lib/addons/dragAndDrop/styles.css';
 import './CalendarioPage.css';
 import { PageHeader } from '../../components/Common/PageHeader';
-import { useAuth } from '../../api/AuthContext';
+import { PageContainer } from '../../components/Common/PageContainer';
 
 import { CalendarioSidebar } from './components/CalendarioSidebar';
 import { CalendarioHeader } from './components/CalendarioHeader';
 import { CalendarView } from './components/CalendarView';
 import { KanbanView } from './components/KanbanView';
-import { InboxView } from './components/InboxView';
 import { EventoFormDrawer } from './components/EventoFormDrawer';
 import { EventoDetailDrawer } from './components/EventoDetailDrawer';
-import { PlanificacionPopover } from './components/PlanificacionPopover';
 import { EventoAlcanceMenu } from './components/EventoAlcanceMenu';
 
 import { useCalendarioEvents } from './hooks/useCalendarioEvents';
-import { useStickyNotes } from './hooks/useStickyNotes';
 import { useKanbanOrchestration } from './hooks/useKanbanOrchestration';
 
 export const CalendarioPage: React.FC = () => {
-    const { user } = useAuth();
-    // 1. Hook de Notas Adhesivas (Inbox)
-    const {
-        stickyNotes,
-        setStickyNotes,
-        fetchStickyNotes,
-        searchQuery,
-        setSearchQuery,
-        selectedFilterContext,
-        setSelectedFilterContext,
-        selectedFilterColor,
-        setSelectedFilterColor,
-        draggedNoteIndex,
-        draggedNote,
-        draggedSize,
-        dragPreviewRef,
-        handleInboxPointerDown,
-        handleInboxPointerMove,
-        handleInboxPointerUp,
-        handleGlobalDragEnd: handleGlobalDragEndFromNotes,
-        handleDeleteStickyNote,
-        handleQuickPriorityChange,
-        handleQuickColorChange,
-    } = useStickyNotes();
-
-    // 3. Hook de Eventos de Calendario
     const {
         loading,
         eventos,
@@ -55,10 +26,6 @@ export const CalendarioPage: React.FC = () => {
         view,
         setView,
         filteredEventos,
-        calendarVisibleEventos,
-        showPeaActivity,
-        setShowPeaActivity,
-        peaActivityCount,
         proximosEventos,
         selectedEvent,
         setSelectedEvent,
@@ -95,16 +62,26 @@ export const CalendarioPage: React.FC = () => {
         aplicarAlcanceDefaults,
         formIdCarrera,
         setFormIdCarrera,
+        formCodigoPlantilla,
+        setFormCodigoPlantilla,
+        formDestinatarioCarreras,
+        setFormDestinatarioCarreras,
+        formDestinatarioDocentes,
+        setFormDestinatarioDocentes,
+        formParentContext,
         carrerasUsuario,
+        plantillasCatalogo,
+        docentesCatalogo,
         selectedCarreraId,
         setSelectedCarreraId,
         canPublishInstituto,
         canCreateCoordinacion,
-        isEditingInboxNote,
+        canAssignDocentes,
         slotMenuState,
         closeSlotMenu,
         handleSelectSlotAlcance,
         handleNewEventClick,
+        handleOpenDesglose,
         handleSelectSlot,
         handleEditEventClick,
         handleSaveEvent,
@@ -120,44 +97,23 @@ export const CalendarioPage: React.FC = () => {
         isDraggable,
         handleNavigateClick,
         getLabelFecha,
-    } = useCalendarioEvents(fetchStickyNotes);
+    } = useCalendarioEvents();
 
-    // 4. Hook de Orquestación Kanban y Asignación
     const {
         viewMode,
         setViewMode,
         draggingUuid,
         dragOverColumn,
         setDragOverColumn,
-        planificando,
-        setPlanificando,
-        draggingType,
-        setDraggingUuid,
-        setDraggingType,
-        draggingCanReturnToInbox,
-        setDraggingCanReturnToInbox,
-        handleNoteDragStart,
         handleDragStart,
         handleGlobalDragEnd,
         handleDragOver,
         handleDrop,
-        handleConfirmPlanificacion,
-        handleDevolverAInbox,
-        handleDropNoteOnCalendar,
-        dragFromOutsideItem,
     } = useKanbanOrchestration({
         eventos,
         setEventos,
-        stickyNotes,
-        setStickyNotes,
-        fetchStickyNotes,
         fetchEventos,
         currentDate,
-        handleGlobalDragEndFromNotes,
-        canCreateCoordinacion,
-        canPublishInstituto,
-        carrerasUsuario,
-        selectedCarreraId,
     });
 
     const slotMenuRef = useRef<HTMLDivElement>(null);
@@ -180,31 +136,20 @@ export const CalendarioPage: React.FC = () => {
     }, [slotMenuState, closeSlotMenu]);
 
     return (
-        <main className="flex-1 bg-[#f8fafc] dark:bg-[#0b0d11] p-6 md:p-8 flex flex-col h-[calc(100vh-56px)] overflow-hidden font-sans gap-6">
+        <PageContainer fullHeight>
             <PageHeader
-                kicker="Planificación y Seguimiento Curricular"
+                kicker="Planificación Académica y Documental"
                 icon={Calendar}
-                title="Calendario de Actividades e Hitos PEA"
-                description="Planificación docente, plazos normativos CACES y seguimiento del ciclo de vida curricular del PEA por rol."
+                title="Calendario Académico y Planificación Documental"
+                description="Planificación en cascada de documentos institucionales, plazos normativos y actividades por carrera."
                 className="mb-0"
             />
 
             {/* Contenedor principal */}
             <div className="flex flex-1 gap-6 min-h-0 overflow-hidden">
                 <CalendarioSidebar
-                    viewMode={viewMode}
-                    stickyNotes={stickyNotes}
-                    draggingUuid={draggingUuid}
-                    draggingType={draggingType}
-                    draggingCanReturnToInbox={draggingCanReturnToInbox}
-                    onDropEventToInbox={handleDevolverAInbox}
-                    handleNoteDragStart={handleNoteDragStart}
-                    handleGlobalDragEnd={handleGlobalDragEnd}
-                    handleEditEventClick={handleEditEventClick}
-                    handleDeleteStickyNote={(uuid) => handleDeleteStickyNote(uuid)}
                     proximosEventos={proximosEventos}
                     setSelectedEvent={setSelectedEvent}
-                    handleDevolverAInbox={handleDevolverAInbox}
                 />
 
                 <div className={`calendario-main ${loading ? 'calendario-loading' : ''}`}>
@@ -221,9 +166,7 @@ export const CalendarioPage: React.FC = () => {
                         setSelectedCarreraId={setSelectedCarreraId}
                         canPublishInstituto={canPublishInstituto}
                         canCreateCoordinacion={canCreateCoordinacion}
-                        showPeaActivity={showPeaActivity}
-                        setShowPeaActivity={setShowPeaActivity}
-                        peaActivityCount={peaActivityCount}
+                        canAssignDocentes={canAssignDocentes}
                     />
 
                     {viewMode === 'calendar' ? (
@@ -231,7 +174,7 @@ export const CalendarioPage: React.FC = () => {
                             view={view}
                             setView={setView}
                             currentDate={currentDate}
-                            filteredEventos={calendarVisibleEventos}
+                            filteredEventos={filteredEventos}
                             handleSelectEvent={handleSelectEvent}
                             handleSelectSlot={handleSelectSlot}
                             handleNavigate={handleNavigate}
@@ -239,20 +182,9 @@ export const CalendarioPage: React.FC = () => {
                             handleEventDrop={handleEventDrop}
                             handleEventResize={handleEventResize}
                             isDraggable={isDraggable}
-                            onDropFromOutside={handleDropNoteOnCalendar}
-                            dragFromOutsideItem={dragFromOutsideItem}
                             selectedSlotRange={slotMenuState ? { fechaInicio: slotMenuState.fechaInicio, fechaFin: slotMenuState.fechaFin } : null}
-                            onCalendarEventDragStart={(uuid) => {
-                                const dragged = eventos.find(ev => ev.resource.uuid === uuid)?.resource;
-                                const isOwner = Boolean(user?.id_usuario && dragged?.creado_por === user.id_usuario);
-                                const canReturn = Boolean(dragged?.es_privado && isOwner);
-                                setDraggingUuid(uuid);
-                                setDraggingType('kanban');
-                                setDraggingCanReturnToInbox(canReturn);
-                                document.body.classList.add('body-dragging-active');
-                            }}
                         />
-                    ) : viewMode === 'kanban' ? (
+                    ) : (
                         <KanbanView
                             filteredEventos={filteredEventos}
                             dragOverColumn={dragOverColumn}
@@ -264,35 +196,12 @@ export const CalendarioPage: React.FC = () => {
                             handleGlobalDragEnd={handleGlobalDragEnd}
                             setSelectedEvent={setSelectedEvent}
                             handleQuickComplete={handleQuickComplete}
-                            handleDevolverAInbox={handleDevolverAInbox}
                             handleEditEventClick={handleEditEventClick}
                             handleDeleteEvent={handleDeleteEvent}
                             handleGoToEventAction={handleGoToEventAction}
                             hasCarreras={carrerasUsuario.length > 0}
                             canCreateCoordinacion={canCreateCoordinacion}
                             canPublishInstituto={canPublishInstituto}
-                        />
-                    ) : (
-                        <InboxView
-                            stickyNotes={stickyNotes}
-                            searchQuery={searchQuery}
-                            setSearchQuery={setSearchQuery}
-                            selectedFilterContext={selectedFilterContext}
-                            setSelectedFilterContext={setSelectedFilterContext}
-                            selectedFilterColor={selectedFilterColor}
-                            setSelectedFilterColor={setSelectedFilterColor}
-                            draggedNoteIndex={draggedNoteIndex}
-                            draggedNote={draggedNote}
-                            draggedSize={draggedSize}
-                            dragPreviewRef={dragPreviewRef}
-                            handleInboxPointerDown={handleInboxPointerDown}
-                            handleInboxPointerMove={handleInboxPointerMove}
-                            handleInboxPointerUp={handleInboxPointerUp}
-                            setPlanificando={setPlanificando}
-                            handleEditEventClick={handleEditEventClick}
-                            handleDeleteStickyNote={(uuid) => handleDeleteStickyNote(uuid)}
-                            handleQuickPriorityChange={handleQuickPriorityChange}
-                            handleQuickColorChange={handleQuickColorChange}
                         />
                     )}
                 </div>
@@ -306,7 +215,7 @@ export const CalendarioPage: React.FC = () => {
                 handleEditEventClick={handleEditEventClick}
                 handleDeleteEvent={handleDeleteEvent}
                 handleGoToEventAction={handleGoToEventAction}
-                handleDevolverAInbox={handleDevolverAInbox}
+                handleOpenDesglose={handleOpenDesglose}
             />
 
             {/* Event Form Drawer */}
@@ -345,21 +254,19 @@ export const CalendarioPage: React.FC = () => {
                 aplicarAlcanceDefaults={aplicarAlcanceDefaults}
                 formIdCarrera={formIdCarrera}
                 setFormIdCarrera={setFormIdCarrera}
+                formCodigoPlantilla={formCodigoPlantilla}
+                setFormCodigoPlantilla={setFormCodigoPlantilla}
+                formDestinatarioCarreras={formDestinatarioCarreras}
+                setFormDestinatarioCarreras={setFormDestinatarioCarreras}
+                formDestinatarioDocentes={formDestinatarioDocentes}
+                setFormDestinatarioDocentes={setFormDestinatarioDocentes}
+                formParentContext={formParentContext}
                 carrerasUsuario={carrerasUsuario}
+                plantillasCatalogo={plantillasCatalogo}
+                docentesCatalogo={docentesCatalogo}
                 canPublishInstituto={canPublishInstituto}
                 canCreateCoordinacion={canCreateCoordinacion}
-                isEditingInboxNote={isEditingInboxNote}
-            />
-
-            {/* Popover de Planificación */}
-            <PlanificacionPopover
-                planificando={planificando}
-                onClose={() => setPlanificando(null)}
-                handleConfirmPlanificacion={handleConfirmPlanificacion}
-                carrerasUsuario={carrerasUsuario}
-                selectedCarreraId={selectedCarreraId}
-                canCreateCoordinacion={canCreateCoordinacion}
-                canPublishInstituto={canPublishInstituto}
+                canAssignDocentes={canAssignDocentes}
             />
 
             {/* Menú contextual de alcance al presionar un día del calendario */}
@@ -372,10 +279,11 @@ export const CalendarioPage: React.FC = () => {
                         showCarrera={carrerasUsuario.length > 0}
                         canCreateCoordinacion={canCreateCoordinacion}
                         canPublishInstituto={canPublishInstituto}
+                        canAssignDocentes={canAssignDocentes}
                         onSelect={handleSelectSlotAlcance}
                     />
                 </div>
             )}
-        </main>
+        </PageContainer>
     );
 };

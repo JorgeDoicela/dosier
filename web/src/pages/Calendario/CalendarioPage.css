@@ -10,7 +10,6 @@ de estilo modularizadas de cada vista y componente para evitar archivos extensos
 @import "./components/CalendarioSidebar.css";
 @import "./components/CalendarView.css";
 @import "./components/KanbanView.css";
-@import "./components/InboxView.css";
 @import "./components/EventoDrawers.css";
 
 /* ─── Layout principal y estructura base ─────────────────────────── */
@@ -30,7 +29,7 @@ de estilo modularizadas de cada vista y componente para evitar archivos extensos
     flex: 1;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 16px;
+    border-radius: var(--radius-surface);
     padding: 24px;
     position: relative;
     overflow: hidden;

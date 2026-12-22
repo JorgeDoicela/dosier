@@ -13,7 +13,8 @@ namespace dosier_infrastructure.Common.Notifications
             string? search = null,
             string? type = null,
             int? carreraId = null,
-            int limit = 50);
+            int limit = 50,
+            bool soloElegibles = false);
         Task<EmailAudiencePreviewDto> PreviewAudienceAsync(
             EmailAudiencePreviewRequest request,
             EmailActorContext actor);

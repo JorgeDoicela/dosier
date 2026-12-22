@@ -50,14 +50,14 @@ export const SignatureProfileCard: React.FC = () => {
 
     if (sig.loading) {
         return (
-            <div className="bg-surface p-6 rounded-lg border border-slate-200/90 dark:border-zinc-800 flex justify-center py-12">
+            <div className="bg-white dark:bg-zinc-950 p-6 rounded-xl border border-slate-200 dark:border-zinc-800 flex justify-center py-12">
                 <Loader2 className="animate-spin text-[#0070f3]" size={24} />
             </div>
         );
     }
 
     return (
-        <div className="signature-profile-container bg-surface p-6 rounded-lg border border-slate-200/90 dark:border-zinc-800 space-y-6" id="perfil-firma">
+        <div className="signature-profile-container bg-white dark:bg-zinc-950 p-6 rounded-xl border border-slate-200 dark:border-zinc-800 space-y-6" id="perfil-firma">
             {/* Cabecera de la Sección */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div className="flex flex-wrap items-center gap-3">
@@ -100,7 +100,7 @@ export const SignatureProfileCard: React.FC = () => {
                     role="button"
                     tabIndex={0}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sig.setIsEditing(true); } }}
-                    className="p-8 text-center border border-dashed border-slate-200/90 dark:border-zinc-800 rounded-lg hover:border-[#0070f3] transition-colors cursor-pointer space-y-3"
+                    className="p-8 text-center border border-dashed border-slate-300 dark:border-zinc-800 rounded-xl hover:border-[#0070f3] transition-colors cursor-pointer space-y-3"
                 >
                     <ShieldCheck size={28} className="mx-auto text-text-dim opacity-40" />
                     <div>
@@ -180,30 +180,11 @@ export const SignatureProfileCard: React.FC = () => {
 
             {/* ── FORMULARIO DE EDICIÓN ─────────────────────────────────── */}
             {sig.isEditing && (
-                <form onSubmit={handleSaveProfile} className="space-y-6">
-                    {/* Selector de modo sobre riel plano centrado */}
-                    <div className="border-b border-border-thin">
-                        <nav className="-mb-px flex items-center justify-center gap-6 sm:gap-10 overflow-x-auto overflow-y-hidden no-scrollbar">
-                            {(['auto', 'upload', 'draw'] as const).map((mode) => (
-                                <button
-                                    key={mode}
-                                    type="button"
-                                    onClick={() => sig.selectMode(mode)}
-                                    className={`py-3 px-2 border-b-[3px] text-sm sm:text-[15px] tracking-tight transition-colors whitespace-nowrap cursor-pointer ${sig.activeMode === mode
-                                        ? 'border-[#0070f3] text-[#0070f3] dark:border-blue-400 dark:text-blue-400 font-bold'
-                                        : 'border-transparent text-slate-700 dark:text-zinc-300 hover:text-slate-950 dark:hover:text-white font-semibold'
-                                        }`}
-                                >
-                                    {mode === 'auto' ? 'Generación Automática' : mode === 'upload' ? 'Cargar Imagen (Foto)' : 'Dibujo Manual (Lienzo)'}
-                                </button>
-                            ))}
-                        </nav>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-5">
-                        <div className="space-y-1 text-center">
-                            <label htmlFor="sig-cargo" className="text-xs font-bold text-text-main uppercase tracking-wider block text-center">
-                                Cargo Institucional <span className="text-rose-500">*</span>
+                <form onSubmit={handleSaveProfile} className="space-y-5">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="space-y-1.5">
+                            <label htmlFor="sig-cargo" className="text-xs font-semibold text-slate-700 dark:text-zinc-300 block">
+                                Cargo institucional <span className="text-rose-500">*</span>
                             </label>
                             <input
                                 id="sig-cargo"
@@ -211,26 +192,43 @@ export const SignatureProfileCard: React.FC = () => {
                                 value={sig.cargo}
                                 onChange={(e) => sig.setCargo(e.target.value)}
                                 placeholder="Ej. Docente Titular"
-                                className="w-full bg-transparent border-0 border-b border-slate-300 dark:border-zinc-700 rounded-none px-1 py-2.5 text-center text-xs sm:text-sm font-semibold text-text-main placeholder:text-slate-400 focus:border-[#0070f3] dark:focus:border-blue-400 outline-none transition-colors"
+                                className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#0070f3] focus:ring-2 focus:ring-[#0070f3]/15 transition-all"
                             />
                         </div>
-                        <div className="space-y-1 text-center">
-                            <label htmlFor="sig-dept" className="text-xs font-bold text-text-main uppercase tracking-wider block text-center">
-                                Departamento o Unidad Académica <span className="text-rose-500">*</span>
+                        <div className="space-y-1.5">
+                            <label htmlFor="sig-dept" className="text-xs font-semibold text-slate-700 dark:text-zinc-300 block">
+                                Departamento / Carrera <span className="text-rose-500">*</span>
                             </label>
                             <input
                                 id="sig-dept"
                                 type="text"
                                 value={sig.departamento}
                                 onChange={(e) => sig.setDepartamento(e.target.value)}
-                                placeholder="Ej. Tecnología Superior en Desarrollo de Software"
-                                className="w-full bg-transparent border-0 border-b border-slate-300 dark:border-zinc-700 rounded-none px-1 py-2.5 text-center text-xs sm:text-sm text-text-main placeholder:text-slate-400 focus:border-[#0070f3] dark:focus:border-blue-400 outline-none transition-colors"
+                                placeholder="Ej. Desarrollo de Software"
+                                className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#0070f3] focus:ring-2 focus:ring-[#0070f3]/15 transition-all"
                             />
                         </div>
                     </div>
 
-                    {/* Workspace del modo activo */}
-                    <div className="pt-2">
+                    <div className="border-b border-slate-200 dark:border-zinc-800">
+                        <nav className="-mb-px flex items-center gap-6 overflow-x-auto overflow-y-hidden no-scrollbar" aria-label="Método de firma">
+                            {(['auto', 'upload', 'draw'] as const).map((mode) => (
+                                <button
+                                    key={mode}
+                                    type="button"
+                                    onClick={() => sig.selectMode(mode)}
+                                    className={`pb-2.5 pt-1 px-0.5 border-b-2 text-xs transition-colors whitespace-nowrap cursor-pointer ${sig.activeMode === mode
+                                        ? 'border-[#0070f3] text-[#0070f3] dark:border-blue-400 dark:text-blue-400 font-semibold'
+                                        : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-zinc-100 font-medium'
+                                        }`}
+                                >
+                                    {mode === 'auto' ? 'Automática' : mode === 'upload' ? 'Subir imagen' : 'Dibujar'}
+                                </button>
+                            ))}
+                        </nav>
+                    </div>
+
+                    <div>
                         {sig.activeMode === 'auto' && (
                             <AutoSignatureTab
                                 autoText={sig.autoText}
@@ -257,11 +255,10 @@ export const SignatureProfileCard: React.FC = () => {
                         )}
                     </div>
 
-                    {/* Selector de Estilo de Firma */}
                     <div className="space-y-2 pt-2">
-                        <label className="text-xs font-bold text-text-main uppercase tracking-wider block">
-                            Estilo de Firma y Estampado en Documentos
-                        </label>
+                        <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300 block">
+                            Estilo de firma
+                        </span>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             {/* Opción 1: Firma y Sello Oficial (Los 2 Combinados) - Solo autoridades/coordinaciones */}

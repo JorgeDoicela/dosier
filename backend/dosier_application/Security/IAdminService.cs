@@ -14,11 +14,13 @@ public interface IAdminService
         bool soloConInvestigacion = false,
         string estadoEstudiante = "ACTIVO",
         string origenEstudiante = "INSTITUTO",
-        string? departamento = null);
+        string? departamento = null,
+        bool? soloElegibles = null);
     Task<List<RoleDto>> GetAvailableRolesAsync();
     Task<List<string>> GetDepartmentsAsync();
     Task<UserMetadataDto?> GetUserMetadataAsync(string userUuid);
     Task<bool> UpdateUserMetadataAsync(string userUuid, UserMetadataDto dto);
+    Task<bool> UpdateUserElegibleAsync(int idUsuario, bool elegible);
     Task<bool> AssignRoleAsync(string idUsuario, string roleCode, string userType = "DOCENTE");
     Task<bool> RevokeRoleAsync(string idUsuario, string roleCode, string userType = "DOCENTE");
     Task<List<AuditLogDto>> GetRecentAuditLogsAsync();

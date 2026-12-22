@@ -70,7 +70,7 @@ namespace Dosier.Infrastructure.Common.Documents
                 requiresTraceability: true,
                 requiresSignature: true,
                 signatureType: "DOSIER",
-                collaborativeFields: "[\"datos_informativos\", \"objetivo_general\", \"resultados_aprendizaje\"]",
+                collaborativeFields: "[\"CodigoCarrera\", \"NombreAsignatura\", \"Carrera\", \"PeriodoAcademico\", \"Modalidad\", \"Nivel\", \"Creditos\", \"ProfesorResponsable\", \"HorarioTutoria\", \"EmailDocente\", \"ObjetivoGeneral\", \"ResultadosAprendizaje\", \"HorasDocencia\", \"HorasPractico\", \"HorasAutonomo\", \"TotalHoras\", \"Unidades\", \"AdaptacionCurricular\", \"AdaptacionDetalle\", \"RecursosDidacticos\", \"MatrizEvaluacion\", \"FirmaElaboradoDocente\", \"FirmaRevisadoCoord\", \"FirmaAprobadoAcad\"]",
                 version: 1);
 
             // 3. FORMATO SEGUIMIENTO DE TUTORÍAS ACADÉMICAS 2026

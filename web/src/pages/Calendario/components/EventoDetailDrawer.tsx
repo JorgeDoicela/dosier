@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { ESTADO_LABELS, getContextDescription, resolveEventUrl } from '../../../services/calendarioService';
 import { useAuth } from '../../../api/AuthContext';
 import type { Evento } from '../types/calendarioTypes';
+import { EventoCumplimientoSection } from './EventoCumplimientoSection';
 import './EventoDrawers.css';
 
 interface EventoDetailDrawerProps {
@@ -13,7 +14,7 @@ interface EventoDetailDrawerProps {
     handleEditEventClick: (ev: Evento) => void;
     handleDeleteEvent: (uuid: string) => void;
     handleGoToEventAction: (ev: Evento) => void;
-    handleDevolverAInbox?: (uuid: string) => void;
+    handleOpenDesglose?: (ev: Evento) => void;
 }
 
 export const EventoDetailDrawer: React.FC<EventoDetailDrawerProps> = ({
@@ -23,32 +24,49 @@ export const EventoDetailDrawer: React.FC<EventoDetailDrawerProps> = ({
     handleEditEventClick,
     handleDeleteEvent,
     handleGoToEventAction,
-    handleDevolverAInbox,
+    handleOpenDesglose,
 }) => {
-    const { isAdmin, isVicerrector, isCoordAcad, user } = useAuth();
+    const { isAdmin, isVicerrector, isCoordAcad, isCoordCarrera, user } = useAuth();
     if (!selectedEvent) return null;
 
-    const hasAction = !!resolveEventUrl(selectedEvent, isAdmin);
+    const isSupervisor = isAdmin || isVicerrector || isCoordAcad || isCoordCarrera;
+    const hasAction = !!resolveEventUrl(selectedEvent, isSupervisor);
     const isNormativo = selectedEvent.tipo_entidad_origen === 'CALENDARIO_NORMATIVO';
     const isAutoridadSuperior = isAdmin || isVicerrector || isCoordAcad;
     const isOwner = Boolean(user?.id_usuario && selectedEvent.creado_por === user.id_usuario);
+    const alcanceUpper = (selectedEvent.alcance || '').toUpperCase();
+    const isDocenteScope = alcanceUpper === 'DOCENTE';
     const isCoordinacionPrivado = selectedEvent.es_privado;
-    const isCarreraEvent = !selectedEvent.es_privado && (selectedEvent.categoria_global === 'Carrera' || Boolean(selectedEvent.id_carrera));
+    const isCarreraEvent = !selectedEvent.es_privado && (alcanceUpper === 'CARRERA' || selectedEvent.categoria_global === 'Carrera' || Boolean(selectedEvent.id_carrera));
+
     const canManage = isNormativo && (
         isCoordinacionPrivado
             ? (selectedEvent.puede_gestionar ?? (isOwner || isAdmin))
             : (selectedEvent.puede_gestionar ?? (isOwner || isAutoridadSuperior))
     );
-    const canQuickComplete = canManage && (isCoordinacionPrivado || isCarreraEvent) && selectedEvent.estado !== 'Completado';
-    const canReturnToInbox = Boolean(handleDevolverAInbox && isCoordinacionPrivado && isOwner && selectedEvent.estado !== 'Inbox');
+    const canQuickComplete = canManage && (isCoordinacionPrivado || isCarreraEvent || isDocenteScope) && selectedEvent.estado !== 'Completado';
 
-    const alcanceMeta = selectedEvent.es_privado
-        ? { label: 'Gestión de coordinación', dotClass: 'bg-amber-500' }
-        : isCarreraEvent
-            ? { label: 'Toda la carrera', dotClass: 'bg-[#0070f3]' }
-            : isNormativo
-                ? { label: 'Todo el instituto', dotClass: 'bg-emerald-600' }
-                : { label: selectedEvent.categoria_global, dotClass: 'bg-slate-500' };
+    // Coordinador de carrera (o autoridad superior) puede desglosar un plazo macro hacia su carrera / docentes
+    const canDesglosar = Boolean(
+        handleOpenDesglose
+        && isNormativo
+        && !selectedEvent.es_privado
+        && !selectedEvent.id_evento_padre
+        && (isCoordCarrera || isAutoridadSuperior)
+        && (alcanceUpper === 'INSTITUTO' || alcanceUpper === 'COORDINACION')
+    );
+
+    const alcanceMeta = isDocenteScope
+        ? { label: 'Docentes específicos', dotClass: 'bg-violet-500' }
+        : selectedEvent.es_privado
+            ? { label: 'Gestión de coordinación', dotClass: 'bg-amber-500' }
+            : alcanceUpper === 'COORDINACION'
+                ? { label: 'Coordinadores de carrera', dotClass: 'bg-amber-500' }
+                : isCarreraEvent
+                    ? { label: 'Toda la carrera', dotClass: 'bg-[#0070f3]' }
+                    : isNormativo
+                        ? { label: 'Todo el instituto', dotClass: 'bg-emerald-600' }
+                        : { label: selectedEvent.categoria_global, dotClass: 'bg-slate-500' };
 
     const prioridadDotClass =
         selectedEvent.prioridad === 'Alta'
@@ -68,8 +86,10 @@ export const EventoDetailDrawer: React.FC<EventoDetailDrawerProps> = ({
 
     return createPortal(
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/70 animate-in fade-in duration-200">
-            <div
-                className="absolute inset-0 cursor-pointer"
+            <button
+                type="button"
+                aria-label="Cerrar detalle del evento"
+                className="absolute inset-0 cursor-pointer bg-transparent border-0"
                 onClick={onClose}
             />
 
@@ -80,16 +100,26 @@ export const EventoDetailDrawer: React.FC<EventoDetailDrawerProps> = ({
                             <span className={`w-2 h-2 rounded-full shrink-0 ${alcanceMeta.dotClass}`} />
                             <span>{alcanceMeta.label}</span>
                         </span>
-                        {selectedEvent.subcategoria && selectedEvent.subcategoria !== selectedEvent.categoria_global && (
+                        {selectedEvent.nombre_plantilla && (
                             <>
                                 <span aria-hidden="true" className="text-slate-400">·</span>
-                                <span>{selectedEvent.subcategoria}</span>
+                                <span className="font-medium text-[#0070f3] dark:text-blue-400">
+                                    {selectedEvent.nombre_plantilla}
+                                </span>
                             </>
                         )}
                         {selectedEvent.recurrencia_anual && (
                             <>
                                 <span aria-hidden="true" className="text-slate-400">·</span>
                                 <span className="text-[#0070f3] dark:text-blue-400 font-medium">Repetición anual</span>
+                            </>
+                        )}
+                        {(selectedEvent.cantidad_desgloses ?? 0) > 0 && (
+                            <>
+                                <span aria-hidden="true" className="text-slate-400">·</span>
+                                <span className="font-mono text-slate-600 dark:text-zinc-300">
+                                    {selectedEvent.cantidad_desgloses} {selectedEvent.cantidad_desgloses === 1 ? 'asignación' : 'asignaciones'}
+                                </span>
                             </>
                         )}
                     </div>
@@ -113,6 +143,18 @@ export const EventoDetailDrawer: React.FC<EventoDetailDrawerProps> = ({
                         </p>
                     </div>
 
+                    {selectedEvent.titulo_evento_padre && (
+                        <div className="p-3.5 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-zinc-900 space-y-0.5">
+                            <p className="text-[11px] font-mono uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                                Derivado de plazo superior
+                            </p>
+                            <p className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                                {selectedEvent.titulo_evento_padre}
+                                {selectedEvent.fecha_techo_padre ? ` · Techo: ${selectedEvent.fecha_techo_padre}` : ''}
+                            </p>
+                        </div>
+                    )}
+
                     <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100 dark:border-zinc-800">
                         <div className="p-4 rounded-lg border border-slate-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 space-y-1">
                             <dt className="text-[11px] font-mono uppercase tracking-wider text-slate-500 dark:text-zinc-400">
@@ -126,7 +168,7 @@ export const EventoDetailDrawer: React.FC<EventoDetailDrawerProps> = ({
                         {selectedEvent.fecha_fin && selectedEvent.fecha_fin !== selectedEvent.fecha_inicio ? (
                             <div className="p-4 rounded-lg border border-slate-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 space-y-1">
                                 <dt className="text-[11px] font-mono uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                                    Fecha de finalización
+                                    Fecha límite
                                 </dt>
                                 <dd className="text-sm font-semibold text-slate-900 dark:text-zinc-100 font-mono">
                                     {selectedEvent.fecha_fin}
@@ -188,6 +230,20 @@ export const EventoDetailDrawer: React.FC<EventoDetailDrawerProps> = ({
                             </div>
                         )}
 
+                        {selectedEvent.destinatarios && selectedEvent.destinatarios.length > 0 && (
+                            <div className="p-4 rounded-lg border border-slate-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 sm:col-span-2 space-y-1.5">
+                                <dt className="text-[11px] font-mono uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                                    Destinatarios asignados ({selectedEvent.destinatarios.length})
+                                </dt>
+                                <dd className="text-xs text-slate-700 dark:text-zinc-300 leading-relaxed">
+                                    {selectedEvent.destinatarios
+                                        .map(d => d.nombre_docente || d.nombre_carrera || d.id_docente_sigafi || '')
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                </dd>
+                            </div>
+                        )}
+
                         {selectedEvent.alerta_dias != null && (
                             <div className="p-4 rounded-lg border border-slate-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 sm:col-span-2 space-y-1">
                                 <dt className="text-[11px] font-mono uppercase tracking-wider text-slate-500 dark:text-zinc-400">
@@ -216,10 +272,38 @@ export const EventoDetailDrawer: React.FC<EventoDetailDrawerProps> = ({
                             );
                         })()}
                     </dl>
+
+                    {isNormativo && selectedEvent.codigo_plantilla && (
+                        <EventoCumplimientoSection
+                            uuidEvento={selectedEvent.uuid}
+                            codigoPlantilla={selectedEvent.codigo_plantilla}
+                        />
+                    )}
                 </div>
 
                 <div className="px-8 py-5 border-t border-slate-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 shrink-0 flex flex-col gap-2.5">
-                    {hasAction && (
+                    {canDesglosar && (
+                        <div className="flex flex-wrap gap-2.5 w-full">
+                            <button
+                                type="button"
+                                onClick={() => handleOpenDesglose!(selectedEvent)}
+                                className="flex-1 py-2.5 px-3.5 bg-[#0070f3] text-white hover:bg-[#005bb5] rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                                Asignar fecha a mis docentes
+                            </button>
+                            {hasAction && (
+                                <button
+                                    type="button"
+                                    onClick={() => handleGoToEventAction(selectedEvent)}
+                                    className="py-2.5 px-3.5 bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-200 border border-slate-200 dark:border-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-800 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                                >
+                                    Ir al documento
+                                </button>
+                            )}
+                        </div>
+                    )}
+
+                    {hasAction && !canDesglosar && (
                         <button
                             type="button"
                             onClick={() => handleGoToEventAction(selectedEvent)}
@@ -247,18 +331,6 @@ export const EventoDetailDrawer: React.FC<EventoDetailDrawerProps> = ({
                             >
                                 Editar evento
                             </button>
-                            {canReturnToInbox && (
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        handleDevolverAInbox?.(selectedEvent.uuid);
-                                        onClose();
-                                    }}
-                                    className="py-2.5 px-3.5 bg-white dark:bg-zinc-950 text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-800 rounded-lg text-xs font-medium transition-colors cursor-pointer"
-                                >
-                                    Devolver a notas
-                                </button>
-                            )}
                             <button
                                 type="button"
                                 onClick={() => handleDeleteEvent(selectedEvent.uuid)}
@@ -267,7 +339,7 @@ export const EventoDetailDrawer: React.FC<EventoDetailDrawerProps> = ({
                                 Eliminar
                             </button>
                         </div>
-                    ) : !hasAction && (
+                    ) : !hasAction && !canDesglosar && (
                         <button
                             type="button"
                             onClick={onClose}

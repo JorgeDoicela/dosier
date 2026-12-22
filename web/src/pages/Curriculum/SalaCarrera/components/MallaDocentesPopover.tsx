@@ -1,8 +1,9 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { X, Loader2 } from 'lucide-react';
 import { GeistSelect } from '../../../../components/Common/GeistSelect';
+import { PeriodoSelect } from '../../../../components/Common/PeriodoSelect';
 import { salaCarreraService, type SalaAsignaturaItemDto } from '../../../../services/salaCarreraService';
-import type { PeriodoAcademicoDto } from '../../../../services/docenteAsignaturasService';
+import type { PeriodoAcademicoDto } from '../../../../services/periodosService';
 
 interface MallaDocentesPopoverProps {
     idCarrera: number;
@@ -230,24 +231,6 @@ export const MallaDocentesPopover: React.FC<MallaDocentesPopoverProps> = ({
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [isOpen]);
 
-    // Opciones para el selector de período usando el nombre descriptivo (detalle) de la base de datos
-    const opcionesPeriodo = useMemo(() => {
-        if (!periodosDisponibles || periodosDisponibles.length === 0) {
-            return [
-                { value: 'OCT2026', label: 'OCT2026' },
-                { value: 'ABR2026', label: 'ABR2026' },
-            ];
-        }
-        return periodosDisponibles.map((p) => {
-            const detalle = p.detalle?.trim();
-            const nombre = detalle || p.nombre_periodo || p.nombrePeriodo || p.id_periodo;
-            return {
-                value: p.id_periodo,
-                label: nombre,
-            };
-        });
-    }, [periodosDisponibles]);
-
     return (
         <div className="relative" ref={containerRef}>
             {/* Botón Disparador en la Cabecera */}
@@ -309,20 +292,16 @@ export const MallaDocentesPopover: React.FC<MallaDocentesPopoverProps> = ({
 
                                 {/* Selectores de Período y Modalidad juntos en la misma línea */}
                                 <div className="flex items-center gap-2 pl-4 border-l border-slate-200 dark:border-zinc-800">
-                                    {opcionesPeriodo.length > 0 && (
-                                        <div className="w-52">
-                                            <GeistSelect
-                                                value={periodoFiltro}
-                                                options={opcionesPeriodo}
-                                                onChange={(val) => {
-                                                    const nuevoP = String(val);
-                                                    setPeriodoFiltro(nuevoP);
-                                                }}
-                                                size="sm"
-                                                className="w-full text-[11px]"
-                                            />
-                                        </div>
-                                    )}
+                                    <div className="w-52">
+                                        <PeriodoSelect
+                                            value={periodoFiltro}
+                                            periodos={periodosDisponibles && periodosDisponibles.length > 0 ? periodosDisponibles : undefined}
+                                            showActiveBadge={false}
+                                            onChange={(nuevoP) => setPeriodoFiltro(nuevoP)}
+                                            size="sm"
+                                            className="w-full text-[11px]"
+                                        />
+                                    </div>
 
                                     {opcionesModalidad.length > 1 && (
                                         <div className="w-32">

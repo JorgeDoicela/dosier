@@ -61,6 +61,7 @@ flowchart TD
   1. Valida la sesión activa y opcionalmente re-autentica las credenciales del docente contra el hash seguro en base de datos.
   2. Genera un token criptográfico HMAC-SHA256 utilizando la clave secreta del servidor (`DosierFirma:SigningSecret`).
   3. Genera un código de trazabilidad institucional único con formato `DFRM-{AÑO}-{UUID8}` (ej. `DFRM-2026-D9F7C872`).
+  4. **Evaluación Multi-Etapa de Firmas (`HasCompletedAllRequiredSignaturesAsync`):** tanto `DosierInternalSignerSubservice` como `P12SignatureSubservice` consultan `IDocumentWorkflowService` tras registrar la firma en `doc_documentos_firmas`. Solo invocan `instancia.Finalize(...)` (estado `DocumentState.Signed`) cuando se completan todos los slots obligatorios definidos en `doc_document_templates.signature_policy_json`; en firmas intermedias actualizan `FinalPdfPath` y mantienen `DocumentState.Review`.
 
 ---
 

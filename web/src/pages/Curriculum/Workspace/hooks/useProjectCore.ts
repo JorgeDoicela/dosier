@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { curriculumProjectService } from '../../../../services/curriculumProjectService';
 import { documentInstanceService } from '../../../../services/documentInstanceService';
+import { documentPortfolioService } from '../../../../services/documentPortfolioService';
+import { getCachedPeriodosAcademicos } from '../../../../services/periodosService';
 import { useAuth } from '../../../../api/AuthContext';
 import { useNotifications } from '../../../../api/NotificationsContext';
 import { useConfirm } from '../../../../api/ConfirmContext';
@@ -45,10 +47,9 @@ export function useProjectCore() {
     const isPeaTemplate = templateCode === 'PEA_OFICIAL';
 
     const editParam = queryParams.get('edit');
-    const sectionParam = queryParams.get('section');
     const activeDocument = editParam
         ? editParamToTemplateCode(editParam, templateCode)
-        : (sectionParam ? templateCode : (isPeaTemplate ? 'PEA_OFICIAL' : null));
+        : templateCode;
 
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
         return localStorage.getItem('sidebar_collapsed') === 'true';
@@ -106,6 +107,68 @@ export function useProjectCore() {
 
     const fetchProject = useCallback(async (onProjectFetched?: (data: any) => void) => {
         if (!resolvedProjectUuid) return;
+
+        // Flujo multi-documento por instanceUuid (Plan Analítico, Guías APE, Tutorías, Informes de Carrera, etc.)
+        if (!isPeaTemplate) {
+            try {
+                const [inst, caps] = await Promise.all([
+                    documentInstanceService.getById(resolvedProjectUuid),
+                    documentPortfolioService.getCapabilities(resolvedProjectUuid).catch(() => null),
+                ]);
+
+                if (inst && (inst.uuid || inst.Uuid)) {
+                    const instUuid = inst.uuid || inst.Uuid;
+                    const effectiveCode = inst.template_code || inst.templateCode || templateCode;
+                    const workflowState = caps?.workflow_state || inst.workflow_state || inst.workflowState || 'Borrador';
+                    const roleAccess = caps?.rol_acceso || 'Propietario';
+
+                    if (roleAccess === 'SinAcceso' && !isAdmin) {
+                        setIsUnauthorized(true);
+                        setIsLoading(false);
+                        return;
+                    }
+
+                    const cachedPeriodos = getCachedPeriodosAcademicos();
+                    const activePeriodId = cachedPeriodos?.find(p => p.es_activo)?.id_periodo;
+                    const instPeriodId = inst.id_periodo || inst.idPeriodo;
+                    const isPeriodLocked = Boolean(
+                        (caps && caps.rol_acceso === 'Lector') ||
+                        (activePeriodId && instPeriodId && String(instPeriodId).trim().toUpperCase() !== activePeriodId.trim().toUpperCase())
+                    );
+
+                    const multiDocProject = {
+                        id: instUuid.substring(0, 8).toUpperCase(),
+                        uuid: instUuid,
+                        entityUuid: inst.entity_uuid || inst.entityUuid || instUuid,
+                        title: inst.titulo_instancia || inst.title || effectiveCode,
+                        status: workflowState,
+                        esParticipante: roleAccess !== 'SinAcceso',
+                        puedeEditar: isPeriodLocked ? false : (caps ? caps.puede_editar : (inst.estado ?? inst.state ?? 1) < 3),
+                        puedeFirmar: isPeriodLocked ? false : (caps ? caps.puede_firmar : false),
+                        esPeriodoHistorico: isPeriodLocked,
+                        esColaborativo: true,
+                        instanceData: inst,
+                        capabilities: caps,
+                    };
+
+                    setCurrentProject(multiDocProject);
+                    setProjectDocuments([inst]);
+                    setSubDocumentUuids(prev => ({ ...prev, [effectiveCode]: instUuid, [templateCode]: instUuid }));
+                    setIsNotFound(false);
+                    setIsUnauthorized(false);
+                    if (onProjectFetched) onProjectFetched(inst);
+                    setIsLoading(false);
+                    return;
+                }
+            } catch (e: any) {
+                if (e?.response?.status === 403 || e?.response?.status === 401) {
+                    setIsUnauthorized(true);
+                    setIsLoading(false);
+                    return;
+                }
+                // Si no existe como instanceUuid directo, continuar con fallback legacy por entityUuid
+            }
+        }
 
         let retries = 3;
         let success = false;
@@ -173,6 +236,14 @@ export function useProjectCore() {
                 );
 
                 const peaState = pea.estado || rawData.estado || rawData.status || 'Borrador';
+                const cachedPeriodos = getCachedPeriodosAcademicos();
+                const activePeriodId = cachedPeriodos?.find(p => p.es_activo)?.id_periodo;
+                const peaPeriodId = pea.id_periodo || pea.idPeriodo;
+                const esPeriodoHistorico = Boolean(
+                    pea.es_periodo_historico ??
+                    pea.esPeriodoHistorico ??
+                    (activePeriodId && peaPeriodId && String(peaPeriodId).trim().toUpperCase() !== activePeriodId.trim().toUpperCase())
+                );
                 const userRolesList = user?.roles || [];
                 const isCoordCarrera = userRolesList.includes('dosier_coord_carrera') || user?.role === 'dosier_coord_carrera';
                 const isCoordAcad = userRolesList.includes('dosier_coord_acad') || user?.role === 'dosier_coord_acad';
@@ -191,24 +262,26 @@ export function useProjectCore() {
 
                 const isEstadoSubsanable = peaState === 'Borrador' || peaState === 'Observado' || peaState === 'Corregido' || peaState === 'En Corrección' || peaState === 'NoIniciado' || !pea.estado;
 
-                const canEditPea = Boolean(
-                    isAdmin ||
-                    isEditableForAuthority ||
-                    ((isDocenteTitular || isDocenteRole) && isEstadoSubsanable)
-                );
+                const canEditPea = esPeriodoHistorico
+                    ? false
+                    : Boolean(
+                        isAdmin ||
+                        isEditableForAuthority ||
+                        ((isDocenteTitular || isDocenteRole) && isEstadoSubsanable)
+                    );
 
                 // OBLIGATORIO: Solo el docente titular asignado a la materia puede firmar la etapa de elaboración del PEA
                 let canSignPea = false;
-                if (peaState === 'Borrador' || peaState === 'Observado' || peaState === 'Corregido' || peaState === 'En Corrección' || peaState === 'NoIniciado') {
-                    canSignPea = Boolean(isDocenteTitular || isDocenteRole || isAdmin);
-                } else if (peaState === 'EnRevision') {
-                    canSignPea = Boolean(isCoordCarrera || isAdmin);
-                } else if (peaState === 'RevisadoCoord') {
-                    canSignPea = Boolean(isCoordAcad || isAdmin);
-                } else if (peaState === 'RevisadoAcad') {
-                    canSignPea = Boolean(isVicerrector || isAdmin);
-                } else {
-                    canSignPea = false;
+                if (!esPeriodoHistorico) {
+                    if (peaState === 'Borrador' || peaState === 'Observado' || peaState === 'Corregido' || peaState === 'En Corrección' || peaState === 'NoIniciado') {
+                        canSignPea = Boolean(isDocenteTitular || isDocenteRole || isAdmin);
+                    } else if (peaState === 'EnRevision') {
+                        canSignPea = Boolean(isCoordCarrera || isAdmin);
+                    } else if (peaState === 'RevisadoCoord') {
+                        canSignPea = Boolean(isCoordAcad || isAdmin);
+                    } else if (peaState === 'RevisadoAcad') {
+                        canSignPea = Boolean(isVicerrector || isAdmin);
+                    }
                 }
 
                 projectData = {
@@ -223,6 +296,7 @@ export function useProjectCore() {
                     puedeEditar: canEditPea,
                     puedeSolicitarCambioEquipo: false,
                     puedeFirmar: canSignPea,
+                    esPeriodoHistorico,
                     isDocenteTitular: isDocenteTitular || isDocenteRole,
                     puntajeEvaluacion: null,
                     grupoInvestigacion: '',

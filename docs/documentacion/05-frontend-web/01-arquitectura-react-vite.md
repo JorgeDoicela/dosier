@@ -158,11 +158,13 @@ flowchart TD
 | `/salas-curriculares` | `RoleRoute` (`DOCENTE`, `COORD_CARRERA`, `ADMIN`) | `SalaCarreraPage` | Espacio colegiado de trabajo entre docentes y coordinadores. |
 | `/salas-curriculares/:idCarrera` | `RoleRoute` (`DOCENTE`, `COORD_CARRERA`, `ADMIN`) | `SalaCarreraPage` | Sala curricular contextualizada a una carrera específica. |
 | `/documentacion/carrera/:idCarrera/sala-curricular` | `RoleRoute` (`DOCENTE`, `COORD_CARRERA`, `ADMIN`) | `SalaCarreraPage` | Alias de navegación directa para la sala curricular de carrera. |
-| `/documentacion` | `RoleRoute` (`ADMIN`, `COORD_CARRERA`, `COORD_ACAD`, `VICERRECTOR`) | `SupervisionCurricularPage` | Consola de supervisión de expedientes curriculares. |
+| `/documentacion` | `RoleRoute` (`ADMIN`, `COORD_CARRERA`, `COORD_ACAD`, `VICERRECTOR`) | `SupervisionCurricularPage` | Consola unificada de revisión curricular por expedientes de asignatura (`SupervisionExpedientesTray`, agrupados por semestre con vista alternable Por asignatura / Por documento) y pestañas por ámbito (`Gestión de Carrera`, `Documentos Docentes`, `Institucional`). |
 | `/documentacion/monitoreo/:projectUuid` | `RoleRoute` (`ADMIN`, `COORD_CARRERA`, `COORD_ACAD`, `VICERRECTOR`) | `MonitoreoCurricularPage` | Seguimiento visual de avance y estados del flujo curricular. |
-| `/documentacion/revision-tecnica/:projectUuid` | `ProtectedRoute` | `RevisionCurricularPage` | Panel de revisión técnica colegiada y emisión de observaciones. |
-| `/documentacion/workspace/:templateCode/:projectUuid` | `ProtectedRoute` | `DocumentWorkspace` | Editor curricular concurrente para supervisores o directivos. |
-| `/documentacion/mis-proyectos` | `AuthorRoute` | `MisAsignaturasPage` | Asignaturas asignadas al docente autenticado en el periodo activo. |
+| `/documentacion/revision/:instanceUuid` | `ProtectedRoute` | `RevisionCurricularPage` | Consola agnóstica de revisión técnica multi-documento por instancia (`PEA_OFICIAL`, `PLAN_ANALITICO` y cualquier plantilla activa), con visor interactivo genérico (`GenericDocumentReviewSections`), PDF oficial, observaciones, validaciones y workflow declarativo. |
+| `/documentacion/revision-tecnica/:projectUuid` | `ProtectedRoute` | `RevisionCurricularPage` | Ruta retrocompatible de revisión técnica que resuelve automáticamente instancias documentales o UUIDs clásicos del PEA. |
+| `/documentacion/workspace/:templateCode/:projectUuid` | `ProtectedRoute` | `DocumentWorkspace` | Editor curricular concurrente para supervisores o directivos (hidratación SIGAFI agnóstica). |
+| `/documentacion/expediente/:idExpediente` | `ProtectedRoute` | `ExpedienteAsignaturaPage` | Portafolio documental unificado de una asignatura (instrumentos 1:1 y 1:N con herencia); soporta `?mode=revision` para revisión directa desde Supervisión Curricular. |
+| `/documentacion/mis-proyectos` | `AuthorRoute` | `MisAsignaturasPage` | Portafolio Docente: asignaturas del período activo, aprobados, Gestión Docente y PEAs de otros docentes. |
 | `/documentacion/mis-proyectos/workspace/:templateCode/:projectUuid` | `AuthorRoute` | `DocumentWorkspace` | Espacio de elaboración activa del PEA oficial por el docente autor. |
 | `/documentacion/mis-proyectos/monitoreo/:projectUuid` | `AuthorRoute` | `MonitoreoCurricularPage` | Seguimiento de avance curricular desde la perspectiva del docente. |
 | `/proyectos/:projectUuid` | `ProtectedRoute` | `NavigateToProjectDetail` | Redirige inteligentemente al monitoreo según el rol del usuario. |

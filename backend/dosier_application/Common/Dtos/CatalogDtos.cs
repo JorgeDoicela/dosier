@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace dosier_application.Common.Dtos
 {
@@ -29,6 +30,14 @@ namespace dosier_application.Common.Dtos
         public bool? Cerrado { get; set; }
         public int? EsInstituto { get; set; }
         public int? Periodoactivoinstituto { get; set; }
+        public bool HabilitadoEnSelectores { get; set; } = true;
+    }
+
+    public class PeriodosVisibilidadConfigDto
+    {
+        public int MaxPeriodosVisibles { get; set; } = 3;
+        public bool MostrarFuturos { get; set; } = false;
+        public List<string> PeriodosDeshabilitados { get; set; } = new();
     }
 
     public class PeriodoMutationDto

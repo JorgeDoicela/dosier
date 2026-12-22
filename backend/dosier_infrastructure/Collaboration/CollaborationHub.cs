@@ -13,9 +13,14 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using System.Buffers.Binary;
+using System.Security.Claims;
+using Dosier.Application.Common.Documents;
+using dosier_application.Academico;
 using dosier_application.Curriculum.Interfaces;
+using dosier_infrastructure.Academico;
 using dosier_infrastructure.data.models;
 using dosier_infrastructure.data.models.Cowork;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace dosier_infrastructure.Collaboration
 {
@@ -26,15 +31,53 @@ namespace dosier_infrastructure.Collaboration
         private readonly ILogger<CollaborationHub> _logger;
         private readonly DosierContext _db;
         private readonly IAutoridadCurricularResolver? _autoridadResolver;
+        private readonly IDocumentAccessPolicy? _accessPolicy;
+        private readonly IPeriodoInstitucionalResolver _periodoResolver;
 
         public CollaborationHub(
             ILogger<CollaborationHub> logger,
             DosierContext db,
-            IAutoridadCurricularResolver? autoridadResolver = null)
+            IAutoridadCurricularResolver? autoridadResolver = null,
+            IDocumentAccessPolicy? accessPolicy = null,
+            IPeriodoInstitucionalResolver? periodoResolver = null)
         {
             _logger = logger;
             _db = db;
             _autoridadResolver = autoridadResolver;
+            _accessPolicy = accessPolicy;
+            _periodoResolver = periodoResolver ?? new PeriodoInstitucionalResolver(
+                db,
+                NullLogger<PeriodoInstitucionalResolver>.Instance);
+        }
+
+        private async Task<bool> EsDocumentoPeriodoHistoricoAsync(string instanceUuid, Dosier.Domain.Common.Documents.DocumentInstance? instance = null)
+        {
+            var inst = instance ?? await _db.DocumentInstances.AsNoTracking()
+                .FirstOrDefaultAsync(i => i.Uuid == instanceUuid);
+
+            string? idPeriodo = inst?.IdPeriodo;
+            if (string.IsNullOrWhiteSpace(idPeriodo) && inst?.IdExpediente != null)
+            {
+                idPeriodo = await _db.DocExpedientesCurriculares.AsNoTracking()
+                    .Where(e => e.IdExpediente == inst.IdExpediente.Value)
+                    .Select(e => e.IdPeriodo)
+                    .FirstOrDefaultAsync();
+            }
+
+            if (string.IsNullOrWhiteSpace(idPeriodo))
+            {
+                var peaUuid = inst?.EntityUuid ?? instanceUuid;
+                idPeriodo = await _db.DocPeas.AsNoTracking()
+                    .Where(p => p.Uuid == peaUuid && p.Activo)
+                    .Select(p => p.IdPeriodo)
+                    .FirstOrDefaultAsync();
+            }
+
+            if (string.IsNullOrWhiteSpace(idPeriodo)) return false;
+            var periodoActivo = await _periodoResolver.GetIdPeriodoActivoAsync();
+            if (string.IsNullOrWhiteSpace(periodoActivo)) return false;
+
+            return !string.Equals(idPeriodo.Trim(), periodoActivo.Trim(), StringComparison.OrdinalIgnoreCase);
         }
 
         public async Task<HandshakeResponse> JoinDocument(string documentId, string userName, string userUuid, string userRole)
@@ -147,11 +190,35 @@ namespace dosier_infrastructure.Collaboration
                 .AsNoTracking()
                 .FirstOrDefaultAsync(i => i.Uuid == instanceUuid);
 
+            DocumentAccessRole? resolvedAccessRole = null;
+            if (instanceToCheck != null && _accessPolicy != null)
+            {
+                var claimRoles = Context.User?.FindAll(ClaimTypes.Role).Select(c => c.Value)
+                    .Union(Context.User?.FindAll("roles").Select(c => c.Value) ?? Enumerable.Empty<string>())
+                    .Distinct()
+                    .ToList() ?? new List<string>();
+
+                resolvedAccessRole = await _accessPolicy.ResolveAccessRoleAsync(
+                    instanceToCheck.Uuid,
+                    user.IdUsuario,
+                    user.IdSigafi,
+                    claimRoles);
+
+                if (resolvedAccessRole == DocumentAccessRole.SinAcceso)
+                {
+                    _logger.LogWarning("[HUB] Access Denied: User {User} no tiene autorización para la instancia {InstanceUuid} ({Template})",
+                        username, instanceToCheck.Uuid, instanceToCheck.TemplateCode);
+                    throw new HubException("No tienes permisos autorizados para ingresar a la sesión colaborativa de este documento.");
+                }
+            }
+
             string? peaUuid = instanceToCheck?.EntityUuid ?? instanceUuid;
 
-            var pea = await _db.Set<dosier_domain.Curriculum.Entities.DocPea>()
-                .AsNoTracking()
-                .FirstOrDefaultAsync(p => p.Uuid == peaUuid);
+            var pea = resolvedAccessRole == null
+                ? await _db.Set<dosier_domain.Curriculum.Entities.DocPea>()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(p => p.Uuid == peaUuid)
+                : null;
 
             if (pea != null)
             {
@@ -183,22 +250,31 @@ namespace dosier_infrastructure.Collaboration
                 }
             }
 
-            // 2. Seguridad: Verificar si el documento ya está finalizado/firmado o es Doble Ciego
-            var instance = await _db.DocumentInstances
-                .AsNoTracking()
-                .FirstOrDefaultAsync(i => i.Uuid == instanceUuid);
+            // 2. Seguridad: Verificar si el documento ya está finalizado/firmado, es de período histórico o es Doble Ciego
+            var instance = instanceToCheck;
+            bool esPeriodoHistorico = await EsDocumentoPeriodoHistoricoAsync(instanceUuid, instance);
 
             bool isBlindMode = false;
-            bool isReadOnly = instance != null && (int)instance.State >= 3;
+            bool isReadOnly = (instance != null && (int)instance.State >= 3)
+                              || esPeriodoHistorico
+                              || resolvedAccessRole == DocumentAccessRole.Lector;
             bool isOversightObserver = false;
 
-            if (isCurricularAuthority && pea != null && pea.IdDocenteElaborador != user.IdSigafi)
+            if (resolvedAccessRole == DocumentAccessRole.Lector || esPeriodoHistorico)
+            {
+                isOversightObserver = true;
+                userName = $"{userName} (Consulta)";
+                userRole = "Consulta Histórica";
+            }
+            else if (resolvedAccessRole == DocumentAccessRole.Revisor ||
+                (isCurricularAuthority && pea != null && pea.IdDocenteElaborador != user.IdSigafi))
             {
                 isOversightObserver = true;
                 userName = $"{userName} (Revisión)";
                 userRole = "Revisor";
             }
-            else if (pea != null && pea.IdDocenteElaborador != user.IdSigafi)
+            else if (resolvedAccessRole == DocumentAccessRole.Colaborador ||
+                     (pea != null && pea.IdDocenteElaborador != user.IdSigafi))
             {
                 userName = $"{userName} (Colaborador)";
                 userRole = "Docente Colaborador";
@@ -276,6 +352,7 @@ namespace dosier_infrastructure.Collaboration
                 .FirstOrDefaultAsync(i => i.Uuid == instanceUuid);
 
             if (instance != null && (int)instance.State >= 3) return;
+            if (await EsDocumentoPeriodoHistoricoAsync(instanceUuid, instance)) return;
 
             // 1. Difusión inmediata a otros colaboradores (envío binario directo)
             await Clients.OthersInGroup(documentId).SendAsync("ReceiveYjsUpdate", updateData);
@@ -309,6 +386,9 @@ namespace dosier_infrastructure.Collaboration
         /// </summary>
         public async Task SubmitFullSnapshot(string documentId, byte[] snapshotBytes)
         {
+            var instanceUuidCheck = documentId.ToLower().Trim().Split('_')[0];
+            if (await EsDocumentoPeriodoHistoricoAsync(instanceUuidCheck)) return;
+
             var compressedSnapshot = GZipHelper.Compress(snapshotBytes);
 
             // 1. Actualizar el estado canónico en el documento principal
@@ -345,6 +425,9 @@ namespace dosier_infrastructure.Collaboration
         /// </summary>
         public async Task SubmitFinalContent(string documentId, string html, string json)
         {
+            var instanceUuidCheck = documentId.ToLower().Trim().Split('_')[0];
+            if (await EsDocumentoPeriodoHistoricoAsync(instanceUuidCheck)) return;
+
             var doc = await _db.DocCoworkDocumentos
                 .FirstOrDefaultAsync(d => d.Uuid == documentId);
 

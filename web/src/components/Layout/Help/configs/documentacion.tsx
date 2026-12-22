@@ -78,13 +78,13 @@ export const DOCUMENTACION_CONFIG: HelpConfig = {
 
 export const MIS_PROYECTOS_CONFIG: HelpConfig = {
     icon: <BookOpen size={20} className="text-[#0070f3]" />,
-    title: 'Mis Instrumentos Curriculares - PEA',
-    summary: 'Espacio docente para consultar tu distributivo académico de SIGAFI y gestionar la elaboración de tus PEAs.',
-    description: 'Lista las asignaturas asignadas en el período lectivo actual y también permite consultar PEAs de otros docentes de la institución como referencia. Desde aquí inicias, continúas o corriges cada Programa de Estudio de la Asignatura.',
+    title: 'Portafolio Docente',
+    summary: 'Espacio docente para consultar tu distributivo académico de SIGAFI y gestionar todos los instrumentos de tus asignaturas.',
+    description: 'Lista las asignaturas asignadas en el período lectivo actual, el expediente completo de cada materia (PEA, Plan Analítico, Proyecto Documental, Tutorías, Acompañamiento) y los documentos de gestión docente o colaboración.',
     steps: [
         {
             title: 'Pestañas de vista y filtros de búsqueda',
-            description: 'Alterna entre Mis Asignaturas y PEAs de Otros Docentes en el riel superior, y filtra por carrera, estado del workflow (Borrador, En Revisión, Con Observaciones, Aprobado) o nombre de asignatura.',
+            description: 'Alterna entre Mis Asignaturas, Gestión Docente y Colaboración Docente en el riel superior, y filtra por carrera, estado o nombre de asignatura.',
             highlight: 'content-top'
         },
         {

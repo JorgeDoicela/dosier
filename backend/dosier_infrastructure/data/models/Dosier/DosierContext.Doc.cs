@@ -10,6 +10,11 @@ public partial class DosierContext
         // Motor de Documentos
         modelBuilder.ApplyConfiguration(new DocumentInstanceConfiguration());
         modelBuilder.ApplyConfiguration(new DocumentTemplateConfiguration());
+        modelBuilder.ApplyConfiguration(new DocDocumentTemplateVersionConfiguration());
+        modelBuilder.ApplyConfiguration(new DocDocumentoObservacionConfiguration());
+        modelBuilder.ApplyConfiguration(new DocDocumentoTrazabilidadConfiguration());
+        modelBuilder.ApplyConfiguration(new DocDocumentoRelacionConfiguration());
+        modelBuilder.ApplyConfiguration(new DocDocumentoColaboradorConfiguration());
         modelBuilder.ApplyConfiguration(new DocumentAuditEntryConfiguration());
         modelBuilder.ApplyConfiguration(new DocDocumentoSeccionMetadataConfiguration());
 
@@ -27,9 +32,6 @@ public partial class DosierContext
         modelBuilder.ApplyConfiguration(new DocFeedbackReporteConfiguration());
 
         // Gobernanza Curricular y Antecedentes Institucionales
-        modelBuilder.ApplyConfiguration(new DocNormativaConfiguration());
-        modelBuilder.ApplyConfiguration(new DocNormativaArticuloConfiguration());
-        modelBuilder.ApplyConfiguration(new DocModeloEducativoConfiguration());
         modelBuilder.ApplyConfiguration(new DocPerfilEgresoConfiguration());
         modelBuilder.ApplyConfiguration(new DocPerfilEgresoResultadoConfiguration());
         modelBuilder.ApplyConfiguration(new DocExpedienteCurricularConfiguration());

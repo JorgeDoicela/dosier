@@ -20,6 +20,7 @@ interface UsersTableProps {
     setLastActiveUserId: (id: string | null) => void;
     setSelectedUser: (user: ManagedUser | null) => void;
     openedAtRef: React.MutableRefObject<number>;
+    onToggleElegible?: (user: ManagedUser) => Promise<void>;
 }
 
 export const UsersTable: React.FC<UsersTableProps> = ({
@@ -38,7 +39,8 @@ export const UsersTable: React.FC<UsersTableProps> = ({
     lastActiveUserId,
     setLastActiveUserId,
     setSelectedUser,
-    openedAtRef
+    openedAtRef,
+    onToggleElegible
 }) => {
     return (
         <div className="overflow-x-auto custom-scrollbar border border-border-thin rounded-xl bg-surface">
@@ -50,19 +52,20 @@ export const UsersTable: React.FC<UsersTableProps> = ({
                             {userType === 'DOCENTE' ? 'Horas / Carrera' : userType === 'ADMINISTRATIVO' ? 'Departamento / Cargo' : 'Validación Perfil'}
                         </th>
                         <th className="p-4 font-semibold tracking-widest">Roles en el Sistema</th>
+                        <th className="p-4 font-semibold tracking-widest">Elegible</th>
                         <th className="p-4 font-semibold tracking-widest text-right">Acciones</th>
                     </tr>
                 </thead>
                 <tbody className="divide-y divide-border-thin text-xs">
                     {loading ? (
                         <tr>
-                            <td colSpan={4} className="p-8 text-center">
+                            <td colSpan={5} className="p-8 text-center">
                                 <p className="section-label text-text-dim justify-center">Cargando Personal...</p>
                             </td>
                         </tr>
                     ) : users.length === 0 ? (
                         <tr>
-                            <td colSpan={4}>
+                            <td colSpan={5}>
                                 <div className="empty-state py-20 text-center">
                                     <p className="text-text-dim font-bold uppercase tracking-widest">No se encontraron registros</p>
                                 </div>
@@ -188,6 +191,25 @@ export const UsersTable: React.FC<UsersTableProps> = ({
                                             </span>
                                         )}
                                     </div>
+                                </td>
+                                <td className="p-4" onClick={(e) => e.stopPropagation()}>
+                                    {(() => {
+                                        const isElig = u.elegible !== false;
+                                        return (
+                                            <button
+                                                type="button"
+                                                disabled={!u.id_usuario || !onToggleElegible}
+                                                onClick={() => onToggleElegible?.(u)}
+                                                className="inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer disabled:opacity-50 disabled:cursor-default hover:underline"
+                                                title={u.id_usuario ? 'Clic para alternar elegibilidad' : 'Usuario sin cuenta activa DOSIER'}
+                                            >
+                                                <span className={`w-1.5 h-1.5 rounded-full ${isElig ? 'bg-emerald-500' : 'bg-zinc-400'}`} />
+                                                <span className={isElig ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-500'}>
+                                                    {isElig ? 'Elegible' : 'No elegible'}
+                                                </span>
+                                            </button>
+                                        );
+                                    })()}
                                 </td>
                                 <td className="p-4 text-right">
                                     <button

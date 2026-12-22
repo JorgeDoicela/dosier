@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '../../components/Common/PageHeader';
+import { PageContainer } from '../../components/Common/PageContainer';
 import {
     Shield,
     ShieldCheck,
@@ -57,8 +58,8 @@ const AuditPage: React.FC = () => {
     };
 
     return (
-        <main className="flex-1 bg-[#f8fafc] dark:bg-[#0b0d11] p-6 md:p-8 overflow-y-auto">
-            <div className="max-w-[1600px] mx-auto">
+        <PageContainer>
+            <div>
                 <PageHeader
                     kicker="Seguridad Institucional"
                     icon={Shield}
@@ -84,7 +85,7 @@ const AuditPage: React.FC = () => {
                     </div>
                 </PageHeader>
 
-                <div className="bg-surface p-6 rounded-lg border border-slate-200/90 dark:border-zinc-800 mb-8 animate-fade-up [animation-delay:100ms]">
+                <div className="bg-white dark:bg-zinc-950 p-6 rounded-xl border border-slate-200 dark:border-zinc-800 mb-8 animate-fade-up [animation-delay:100ms]">
                     <form onSubmit={handleSearchSubmit} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4">
                         <div className="relative group">
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-dim group-focus-within:text-text-main transition-colors" />
@@ -177,11 +178,11 @@ const AuditPage: React.FC = () => {
                     </form>
                 </div>
 
-                <div className="bg-surface rounded-lg border border-slate-200/90 dark:border-zinc-800 overflow-hidden mb-8 animate-fade-up [animation-delay:200ms]">
+                <div className="bg-white dark:bg-zinc-950 rounded-xl border border-slate-200 dark:border-zinc-800 overflow-hidden mb-8 animate-fade-up [animation-delay:200ms]">
                     <div className="overflow-x-auto">
                         <table className="w-full text-left border-collapse">
                             <thead>
-                                <tr className="border-b border-slate-200/90 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/60 text-xs font-mono text-text-dim tracking-wider uppercase">
+                                <tr className="border-b border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/60 text-xs font-mono text-text-dim tracking-wider uppercase">
                                     <th className="py-3 px-6">Fecha / Hora</th>
                                     <th className="py-3 px-6">Usuario / Rol</th>
                                     <th className="py-3 px-6">Acción</th>
@@ -288,7 +289,7 @@ const AuditPage: React.FC = () => {
                 snapshotView={snapshotView}
                 setSnapshotView={setSnapshotView}
             />
-        </main>
+        </PageContainer>
     );
 };
 

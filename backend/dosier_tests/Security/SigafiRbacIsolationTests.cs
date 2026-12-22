@@ -322,4 +322,53 @@ public class SigafiRbacIsolationTests
         var ops = await context.Operations.Select(o => o.NombreOperacion).ToListAsync();
         Assert.All(ops, op => Assert.Equal(op.ToLowerInvariant(), op));
     }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    [Trait("Feature", "SigafiRBAC")]
+    public async Task SynchronizeUserRoles_ProfesorActivoConTablaSigafiAlumno_RecibeDosierDocenteSinMutarTablaSigafi()
+    {
+        using var context = CreateInMemoryContext(nameof(SynchronizeUserRoles_ProfesorActivoConTablaSigafiAlumno_RecibeDosierDocenteSinMutarTablaSigafi));
+
+        var dosierDocRole = new Role { IdRol = 47, Nombre = "Docente DOSIER", CodigoRol = "dosier_docente", EsActivo = true };
+        context.Roles.Add(dosierDocRole);
+
+        // Caso real SIGAFI: docente activo en tabla 'profesores' cuya cuenta histórica en 'usuarios' conserva tablaSigafi = 'alumno'
+        var user = new User
+        {
+            IdUsuario = 310,
+            IdSigafi = "1720477031",
+            TablaSigafi = "alumno",
+            Nombre = "VALENCIA LLERENA, CARLOS ENRIQUE",
+            Contrasenia = "hash",
+            Activo = true,
+            Administrador = false
+        };
+        context.Users.Add(user);
+        context.Profesores.Add(new Profesore
+        {
+            IdProfesor = "1720477031",
+            Nombres = "CARLOS ENRIQUE",
+            Apellidos = "VALENCIA LLERENA",
+            Activo = 1
+        });
+        await context.SaveChangesAsync();
+
+        var sut = new RbacService(context, CreateConfig());
+        await sut.SynchronizeUserRolesAsync(user);
+
+        var refreshed = await context.Users.FindAsync(310);
+        Assert.NotNull(refreshed);
+        Assert.Equal("alumno", refreshed!.TablaSigafi);
+        Assert.False(refreshed.Administrador);
+
+        var activeRoleCodes = await context.UserRoles
+            .Include(ur => ur.Role)
+            .Where(ur => ur.IdUsuario == 310 && (ur.EsActivo ?? true))
+            .Select(ur => ur.Role.CodigoRol)
+            .ToListAsync();
+
+        Assert.Contains("dosier_docente", activeRoleCodes);
+        Assert.DoesNotContain("dosier_admin", activeRoleCodes);
+    }
 }

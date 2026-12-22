@@ -240,13 +240,14 @@ namespace dosier_api.Controllers
             System.Threading.CancellationToken ct)
         {
             var (idSigafi, idUsuario, roles) = ExtractCallerIdentity();
-            if (string.IsNullOrWhiteSpace(idSigafi))
+            if (string.IsNullOrWhiteSpace(idSigafi) && !idUsuario.HasValue)
             {
                 return Unauthorized(new { error = "No se pudo identificar al usuario autenticado." });
             }
 
+            var effectiveIdentity = !string.IsNullOrWhiteSpace(idSigafi) ? idSigafi : $"USR-{idUsuario}";
             var items = await verificationService.BuscarDocentesConAlcanceAsync(
-                q, idPeriodo, idCarrera, idSigafi, idUsuario, roles, ct);
+                q, idPeriodo, idCarrera, effectiveIdentity, idUsuario, roles, ct);
             return Ok(items);
         }
 
@@ -262,18 +263,19 @@ namespace dosier_api.Controllers
             System.Threading.CancellationToken ct)
         {
             var (idSigafi, idUsuario, roles) = ExtractCallerIdentity();
-            if (string.IsNullOrWhiteSpace(idSigafi))
+            if (string.IsNullOrWhiteSpace(idSigafi) && !idUsuario.HasValue)
             {
                 return Unauthorized(new { error = "No se pudo identificar al usuario autenticado." });
             }
 
+            var effectiveIdentity = !string.IsNullOrWhiteSpace(idSigafi) ? idSigafi : $"USR-{idUsuario}";
             try
             {
                 var result = await verificationService.ObtenerRecorridoDocenteAsync(
-                    idProfesor, idPeriodo, idSigafi, idUsuario, roles, ct);
+                    idProfesor, idPeriodo, effectiveIdentity, idUsuario, roles, ct);
                 if (result == null)
                 {
-                    return NotFound(new { error = "No se encontró el docente solicitado." });
+                    return NotFound(new { error = "No se encontró el expediente solicitado." });
                 }
                 return Ok(result);
             }

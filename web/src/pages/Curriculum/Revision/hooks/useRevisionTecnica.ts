@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useNotifications } from '../../../../api/NotificationsContext';
 import { useConfirm } from '../../../../api/ConfirmContext';
@@ -6,31 +6,47 @@ import { recordRecentSubjectOpen } from '../../../../utils/recentSubjectStorage'
 import { useRevisionTecnicaLayout } from './useRevisionTecnicaLayout';
 import { useRevisionTecnicaComments } from './useRevisionTecnicaComments';
 import { useRevisionTecnicaData } from './useRevisionTecnicaData';
+import type { SectionComment } from '../types/revisionTecnicaTypes';
 
 export const useRevisionTecnica = () => {
-    const { projectUuid } = useParams<{ projectUuid: string }>();
+    const { projectUuid: routeProjectUuid, instanceUuid: routeInstanceUuid } = useParams<{
+        projectUuid?: string;
+        instanceUuid?: string;
+    }>();
+    const projectUuid = routeInstanceUuid || routeProjectUuid;
+    const isInstanceRoute = Boolean(routeInstanceUuid);
     const navigate = useNavigate();
     const { addToast } = useNotifications();
     const confirm = useConfirm();
 
     const layout = useRevisionTecnicaLayout();
-    const commentsState = useRevisionTecnicaComments({
-        projectUuid,
-        activeCommentField: layout.activeCommentField,
-        addToast
-    });
+    const [commentsBuffer, setCommentsBuffer] = useState<Record<string, SectionComment[]>>({});
+
     const data = useRevisionTecnicaData({
         projectUuid,
+        isInstanceRoute,
         navigate,
         addToast,
         confirm,
-        comments: commentsState.comments,
-        setComments: commentsState.setComments,
+        comments: commentsBuffer,
+        setComments: setCommentsBuffer,
         activeCommentField: layout.activeCommentField,
-        setContextualInput: commentsState.setContextualInput
+        setContextualInput: () => {}
     });
 
-    // Sincronizar activeSection si la sección por defecto (ej. identificacion) fue eliminada en el editor de plantillas
+    const commentsState = useRevisionTecnicaComments({
+        projectUuid: data.resolvedPeaUuid || (data.isPeaDocument ? projectUuid : undefined),
+        instanceUuid: data.resolvedInstanceUuid || projectUuid,
+        isPeaDocument: data.isPeaDocument,
+        activeCommentField: layout.activeCommentField,
+        addToast
+    });
+
+    useEffect(() => {
+        setCommentsBuffer(commentsState.comments);
+    }, [commentsState.comments]);
+
+    // Sincronizar activeSection si la sección por defecto fue eliminada en el editor de plantillas
     useEffect(() => {
         if (data.templateSections && data.templateSections.length > 0) {
             const hasCurrent = data.templateSections.some(s => s.id === layout.activeSection);
@@ -106,7 +122,11 @@ export const useRevisionTecnica = () => {
                 id_asignacion: (data.rawPea as any)?.id_asignacion || (data.rawPea as any)?.idAsignacion
             });
         }
-        navigate('/documentacion', { replace: true });
+        if (window.history.state?.idx > 0) {
+            navigate(-1);
+        } else {
+            navigate('/documentacion', { replace: true });
+        }
     };
 
     return {

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Text;
@@ -27,7 +28,7 @@ namespace dosier_infrastructure.Curriculum
         private readonly IDocumentDataOrchestrator _orchestrator;
         private readonly IDocumentEngine _documentEngine;
         private readonly IFileStorageService _storage;
-        private readonly IPeriodoInstitucionalResolver? _periodoResolver;
+        private readonly IPeriodoInstitucionalResolver _periodoResolver;
         private readonly ILogger<DossierExportService> _logger;
 
         public DossierExportService(
@@ -45,7 +46,9 @@ namespace dosier_infrastructure.Curriculum
             _documentEngine = documentEngine;
             _storage = storage;
             _logger = logger;
-            _periodoResolver = periodoResolver;
+            _periodoResolver = periodoResolver ?? new dosier_infrastructure.Academico.PeriodoInstitucionalResolver(
+                context,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<dosier_infrastructure.Academico.PeriodoInstitucionalResolver>.Instance);
         }
 
         public async Task<DossierPdfResult> CompilarDossierPeriodoAsync(
@@ -57,27 +60,14 @@ namespace dosier_infrastructure.Curriculum
             var targetPeriodo = idPeriodo?.Trim();
             if (string.IsNullOrWhiteSpace(targetPeriodo))
             {
-                targetPeriodo = _periodoResolver != null
-                    ? await _periodoResolver.GetIdPeriodoActivoAsync(cancellationToken)
-                    : await _context.Periodos
-                        .AsNoTracking()
-                        .Where(p => p.EsConduccion == 0 || p.EsConduccion == null)
-                        .OrderByDescending(p => p.Periodoactivoinstituto == 1)
-                        .ThenByDescending(p => p.FechaInicial)
-                        .Select(p => p.IdPeriodo)
-                        .FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
+                targetPeriodo = await _periodoResolver.GetIdPeriodoActivoAsync(cancellationToken);
             }
 
             if (string.IsNullOrWhiteSpace(targetPeriodo))
                 throw new ArgumentException("Debe especificar un período académico válido para compilar el dossier.");
 
-            var periodoDb = await _context.Periodos
-                .AsNoTracking()
-                .FirstOrDefaultAsync(p => p.IdPeriodo == targetPeriodo, cancellationToken);
-
-            var nombrePeriodo = !string.IsNullOrWhiteSpace(periodoDb?.Detalle)
-                ? periodoDb.Detalle.Trim()
-                : targetPeriodo;
+            var nombrePeriodo = await _periodoResolver.GetNombrePeriodoAsync(targetPeriodo, cancellationToken)
+                ?? targetPeriodo;
 
             var queryPeas = _context.DocPeas
                 .AsNoTracking()
@@ -240,6 +230,322 @@ namespace dosier_infrastructure.Curriculum
                 TotalDocumentos: peasAprobados.Count,
                 IdPeriodo: targetPeriodo,
                 NombrePeriodo: nombrePeriodo);
+        }
+
+        public async Task<BatchExportResult> ExportarLoteAsync(
+            DescargaLotePeaRequestDto request,
+            string usuarioEmisor,
+            IReadOnlyCollection<int>? allowedCarreraIds = null,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(request);
+
+            if (allowedCarreraIds != null && allowedCarreraIds.Count == 0)
+                throw new UnauthorizedAccessException("No posee carreras coordinadas asignadas para descargar documentos en lote.");
+
+            if (allowedCarreraIds != null && request.IdCarrera.HasValue && request.IdCarrera.Value > 0 &&
+                !allowedCarreraIds.Contains(request.IdCarrera.Value))
+            {
+                throw new UnauthorizedAccessException("La carrera solicitada está fuera de su coordinación asignada.");
+            }
+
+            string formato = string.Equals(request.Formato?.Trim(), "pdf_consolidado", StringComparison.OrdinalIgnoreCase)
+                ? "pdf_consolidado"
+                : "zip";
+
+            var uuidsFiltro = (request.Uuids ?? new List<string>())
+                .Where(u => !string.IsNullOrWhiteSpace(u))
+                .Select(u => u.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (!request.AllMatchingFilter && uuidsFiltro.Count == 0)
+                throw new ArgumentException("Debe seleccionar al menos un documento o activar la selección de todos los resultados del filtro.");
+
+            // Caso 1: Exportación de instancias multi-documento cuando se especifica un TemplateCode distinto de PEA_OFICIAL
+            bool esTemplateNoPea = !string.IsNullOrWhiteSpace(request.TemplateCode) &&
+                !string.Equals(request.TemplateCode.Trim(), "PEA_OFICIAL", StringComparison.OrdinalIgnoreCase);
+
+            var documentosPdf = new List<(string Carrera, string Codigo, string Asignatura, string Docente, string Estado, string Fecha, byte[] Bytes)>();
+            string targetPeriodoLabel = request.IdPeriodo?.Trim() ?? "LOTE";
+
+            if (esTemplateNoPea)
+            {
+                var instQuery = _context.DocumentInstances
+                    .AsNoTracking()
+                    .Where(i => i.State != Dosier.Domain.Common.Documents.DocumentState.Annulled &&
+                                i.TemplateCode == request.TemplateCode!.Trim());
+
+                if (!request.AllMatchingFilter && uuidsFiltro.Count > 0)
+                    instQuery = instQuery.Where(i => uuidsFiltro.Contains(i.Uuid) || uuidsFiltro.Contains(i.EntityUuid));
+
+                if (!string.IsNullOrWhiteSpace(request.IdPeriodo))
+                    instQuery = instQuery.Where(i => i.IdPeriodo == request.IdPeriodo.Trim());
+                if (request.IdCarrera.HasValue && request.IdCarrera.Value > 0)
+                    instQuery = instQuery.Where(i => i.IdCarrera == request.IdCarrera.Value);
+                if (allowedCarreraIds != null)
+                    instQuery = instQuery.Where(i => i.IdCarrera.HasValue && allowedCarreraIds.Contains(i.IdCarrera.Value));
+                if (!string.IsNullOrWhiteSpace(request.Estado))
+                    instQuery = instQuery.Where(i => i.WorkflowState == request.Estado.Trim());
+                if (!string.IsNullOrWhiteSpace(request.IdDocente))
+                    instQuery = instQuery.Where(i => i.IdDocentePropietario == request.IdDocente.Trim());
+
+                var instancias = await instQuery
+                    .OrderBy(i => i.IdCarrera)
+                    .ThenBy(i => i.IdAsignatura)
+                    .ToListAsync(cancellationToken);
+
+                var carreraIds = instancias.Where(i => i.IdCarrera.HasValue).Select(i => i.IdCarrera!.Value).Distinct().ToList();
+                var asigIds = instancias.Where(i => i.IdAsignatura.HasValue).Select(i => i.IdAsignatura!.Value).Distinct().ToList();
+                var carrerasMap = carreraIds.Count > 0
+                    ? await _context.Carreras.AsNoTracking().Where(c => carreraIds.Contains(c.IdCarrera))
+                        .ToDictionaryAsync(c => c.IdCarrera, c => c.Carrera1 ?? $"Carrera #{c.IdCarrera}", cancellationToken)
+                    : new Dictionary<int, string>();
+                var asigMap = asigIds.Count > 0
+                    ? await _context.Asignaturas.AsNoTracking().Where(a => asigIds.Contains(a.IdAsignatura))
+                        .ToDictionaryAsync(a => a.IdAsignatura, a => (Nombre: a.Asignatura1 ?? $"Asignatura #{a.IdAsignatura}", Codigo: a.Codigo ?? "DOC"), cancellationToken)
+                    : new Dictionary<int, (string Nombre, string Codigo)>();
+
+                if (!string.IsNullOrWhiteSpace(request.Search))
+                {
+                    var term = request.Search.Trim();
+                    instancias = instancias.Where(i =>
+                    {
+                        var cn = i.IdCarrera.HasValue && carrerasMap.TryGetValue(i.IdCarrera.Value, out var c) ? c : string.Empty;
+                        var ai = i.IdAsignatura.HasValue && asigMap.TryGetValue(i.IdAsignatura.Value, out var a) ? a : (Nombre: string.Empty, Codigo: string.Empty);
+                        return cn.Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || ai.Nombre.Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || ai.Codigo.Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || (i.Title ?? string.Empty).Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || (i.TemplateCode ?? string.Empty).Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || (i.IdDocentePropietario ?? string.Empty).Contains(term, StringComparison.OrdinalIgnoreCase);
+                    }).ToList();
+                }
+
+                instancias = instancias.Take(200).ToList();
+
+                foreach (var inst in instancias)
+                {
+                    var bytes = await ResolverPdfInstanciaDirectaAsync(inst, usuarioEmisor, cancellationToken);
+                    if (bytes == null || bytes.Length == 0) continue;
+                    var cn = inst.IdCarrera.HasValue && carrerasMap.TryGetValue(inst.IdCarrera.Value, out var cName) ? cName : "Institucional";
+                    var ai = inst.IdAsignatura.HasValue && asigMap.TryGetValue(inst.IdAsignatura.Value, out var aInfo)
+                        ? aInfo
+                        : (Nombre: inst.TemplateCode, Codigo: inst.TemplateCode);
+                    documentosPdf.Add((cn, ai.Codigo, ai.Nombre, inst.IdDocentePropietario ?? "Docente", inst.WorkflowState ?? "Borrador", inst.UpdatedAt.AddHours(-5).ToString("yyyy-MM-dd HH:mm"), bytes));
+                }
+            }
+            else
+            {
+                var queryPeas = _context.DocPeas.AsNoTracking().Where(p => p.Activo);
+
+                if (!request.AllMatchingFilter && uuidsFiltro.Count > 0)
+                {
+                    // Permitir seleccionar por UUID de PEA o por UUID de DocumentInstance asociada
+                    var entityUuidsFromInst = await _context.DocumentInstances
+                        .AsNoTracking()
+                        .Where(d => uuidsFiltro.Contains(d.Uuid) && !string.IsNullOrWhiteSpace(d.EntityUuid))
+                        .Select(d => d.EntityUuid!)
+                        .ToListAsync(cancellationToken);
+
+                    var allTargetUuids = uuidsFiltro
+                        .Concat(entityUuidsFromInst)
+                        .Where(u => !string.IsNullOrWhiteSpace(u))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                    queryPeas = queryPeas.Where(p => allTargetUuids.Contains(p.Uuid));
+                }
+                else
+                {
+                    if (!string.IsNullOrWhiteSpace(request.IdPeriodo))
+                        queryPeas = queryPeas.Where(p => p.IdPeriodo == request.IdPeriodo.Trim());
+                    if (request.IdCarrera.HasValue && request.IdCarrera.Value > 0)
+                        queryPeas = queryPeas.Where(p => p.IdCarrera == request.IdCarrera.Value);
+                    if (!string.IsNullOrWhiteSpace(request.Estado))
+                    {
+                        var est = request.Estado.Trim();
+                        queryPeas = queryPeas.Where(p => p.Estado == est);
+                    }
+                    if (!string.IsNullOrWhiteSpace(request.Modalidad))
+                    {
+                        var mod = request.Modalidad.Trim();
+                        queryPeas = queryPeas.Where(p => p.Modalidad != null && p.Modalidad.Contains(mod, StringComparison.OrdinalIgnoreCase));
+                    }
+                    if (!string.IsNullOrWhiteSpace(request.IdDocente))
+                    {
+                        var doc = request.IdDocente.Trim();
+                        queryPeas = queryPeas.Where(p => p.IdDocenteElaborador == doc);
+                    }
+                }
+
+                if (allowedCarreraIds != null)
+                {
+                    queryPeas = queryPeas.Where(p => allowedCarreraIds.Contains(p.IdCarrera));
+                }
+
+                var peas = await queryPeas
+                    .OrderBy(p => p.IdCarrera)
+                    .ThenBy(p => p.IdAsignatura)
+                    .ThenBy(p => p.IdPea)
+                    .ToListAsync(cancellationToken);
+
+                var idsCarreras = peas.Select(p => p.IdCarrera).Distinct().ToList();
+                var idsAsignaturas = peas.Select(p => p.IdAsignatura).Distinct().ToList();
+                var carrerasMap = idsCarreras.Count > 0
+                    ? await _context.Carreras.AsNoTracking().Where(c => idsCarreras.Contains(c.IdCarrera))
+                        .ToDictionaryAsync(c => c.IdCarrera, c => c.Carrera1 ?? $"Carrera #{c.IdCarrera}", cancellationToken)
+                    : new Dictionary<int, string>();
+                var asignaturasMap = idsAsignaturas.Count > 0
+                    ? await _context.Asignaturas.AsNoTracking().Where(a => idsAsignaturas.Contains(a.IdAsignatura))
+                        .ToDictionaryAsync(a => a.IdAsignatura, a => (Nombre: a.Asignatura1 ?? $"Asignatura #{a.IdAsignatura}", Codigo: a.Codigo ?? "PEA"), cancellationToken)
+                    : new Dictionary<int, (string Nombre, string Codigo)>();
+
+                if (!string.IsNullOrWhiteSpace(request.Search))
+                {
+                    var term = request.Search.Trim();
+                    peas = peas.Where(p =>
+                    {
+                        var cn = carrerasMap.TryGetValue(p.IdCarrera, out var c) ? c : string.Empty;
+                        var ai = asignaturasMap.TryGetValue(p.IdAsignatura, out var a) ? a : (Nombre: string.Empty, Codigo: string.Empty);
+                        return cn.Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || ai.Nombre.Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || ai.Codigo.Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || (p.IdDocenteElaborador ?? string.Empty).Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || (p.Estado ?? string.Empty).Contains(term, StringComparison.OrdinalIgnoreCase);
+                    }).ToList();
+                }
+
+                peas = peas.Take(200).ToList();
+
+                foreach (var pea in peas)
+                {
+                    var bytes = await ResolverPdfPeaAsync(pea.Uuid, usuarioEmisor, cancellationToken);
+                    if (bytes == null || bytes.Length == 0) continue;
+                    var cn = carrerasMap.TryGetValue(pea.IdCarrera, out var cName) ? cName : $"Carrera_{pea.IdCarrera}";
+                    var ai = asignaturasMap.TryGetValue(pea.IdAsignatura, out var aInfo)
+                        ? aInfo
+                        : (Nombre: $"Asignatura_{pea.IdAsignatura}", Codigo: "PEA");
+                    documentosPdf.Add((
+                        cn,
+                        ai.Codigo,
+                        ai.Nombre,
+                        pea.IdDocenteElaborador ?? "Docente",
+                        pea.Estado,
+                        pea.FechaModificacion.AddHours(-5).ToString("yyyy-MM-dd HH:mm"),
+                        bytes));
+                }
+            }
+
+            if (documentosPdf.Count == 0)
+            {
+                throw new KeyNotFoundException("No se encontraron documentos generables que coincidan con la selección o filtros aplicados.");
+            }
+
+            var safeTag = SanitizarSegmentoArchivo(targetPeriodoLabel);
+
+            if (formato == "pdf_consolidado")
+            {
+                var filas = documentosPdf.Select(d => new DossierIndexRow(
+                    Carrera: d.Carrera,
+                    Codigo: d.Codigo,
+                    Asignatura: d.Asignatura,
+                    Docente: d.Docente,
+                    Estado: d.Estado,
+                    FechaAprobacion: d.Fecha,
+                    IncluidoPdf: true)).ToList();
+
+                var portadaHtml = ConstruirPortadaIndiceHtml(targetPeriodoLabel, targetPeriodoLabel, null, usuarioEmisor, filas);
+                byte[] portadaBytes;
+                using (var cs = new MemoryStream())
+                {
+                    HtmlConverter.ConvertToPdf(portadaHtml, cs);
+                    portadaBytes = cs.ToArray();
+                }
+
+                byte[] mergedBytes;
+                using (var ms = new MemoryStream())
+                {
+                    using (var writer = new PdfWriter(ms))
+                    using (var mergedDoc = new PdfDocument(writer))
+                    {
+                        var merger = new PdfMerger(mergedDoc);
+                        MergePdfBytes(merger, portadaBytes);
+                        foreach (var doc in documentosPdf)
+                        {
+                            try { MergePdfBytes(merger, doc.Bytes); }
+                            catch (Exception ex)
+                            {
+                                _logger.LogWarning(ex, "Se omitió un PDF ilegible durante la exportación consolidada.");
+                            }
+                        }
+                    }
+                    mergedBytes = ms.ToArray();
+                }
+
+                return new BatchExportResult(
+                    FileBytes: mergedBytes,
+                    ContentType: "application/pdf",
+                    FileName: $"DOSIER_LOTE_{safeTag}_{DateTime.UtcNow:yyyyMMdd_HHmm}.pdf",
+                    TotalDocumentos: documentosPdf.Count);
+            }
+
+            // Formato ZIP con PDFs individuales ordenados por carpeta de carrera
+            byte[] zipBytes;
+            using (var zipStream = new MemoryStream())
+            {
+                using (var archive = new ZipArchive(zipStream, ZipArchiveMode.Create, leaveOpen: true))
+                {
+                    var usedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var doc in documentosPdf)
+                    {
+                        var folder = SanitizarSegmentoArchivo(doc.Carrera);
+                        var baseName = SanitizarSegmentoArchivo($"{doc.Codigo}_{doc.Asignatura}_{doc.Estado}");
+                        if (baseName.Length > 90) baseName = baseName.Substring(0, 90);
+                        var entryPath = $"{folder}/{baseName}.pdf";
+                        int dup = 2;
+                        while (!usedPaths.Add(entryPath))
+                        {
+                            entryPath = $"{folder}/{baseName}_{dup++}.pdf";
+                        }
+
+                        var entry = archive.CreateEntry(entryPath, CompressionLevel.Fastest);
+                        await using var entryStream = entry.Open();
+                        await entryStream.WriteAsync(doc.Bytes.AsMemory(), cancellationToken);
+                    }
+                }
+                zipBytes = zipStream.ToArray();
+            }
+
+            return new BatchExportResult(
+                FileBytes: zipBytes,
+                ContentType: "application/zip",
+                FileName: $"DOSIER_LOTE_{safeTag}_{DateTime.UtcNow:yyyyMMdd_HHmm}.zip",
+                TotalDocumentos: documentosPdf.Count);
+        }
+
+        private async Task<byte[]?> ResolverPdfInstanciaDirectaAsync(
+            Dosier.Domain.Common.Documents.DocumentInstance instancia,
+            string usuarioEmisor,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(instancia.FinalPdfPath) && _storage.FileExists(instancia.FinalPdfPath))
+                    return await _storage.GetFileAsync(instancia.FinalPdfPath);
+
+                var req = await _orchestrator.PrepareRequestAsync(
+                    instancia.Uuid,
+                    usuarioEmisor,
+                    forceDraftMode: false,
+                    ct: cancellationToken);
+                var generated = await _documentEngine.GenerateAsync(req, cancellationToken);
+                return generated.PdfBytes;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "No se pudo generar PDF para instancia {Uuid} en lote.", instancia.Uuid);
+                return null;
+            }
         }
 
         private async Task<byte[]?> ResolverPdfPeaAsync(

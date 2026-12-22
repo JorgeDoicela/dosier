@@ -7,6 +7,7 @@ import {
 } from '../../../services/carreraCurricularService';
 import { GeistSelect } from '../../../components/Common/GeistSelect';
 import { PageHeader } from '../../../components/Common/PageHeader';
+import { PageContainer } from '../../../components/Common/PageContainer';
 import { useNotifications } from '../../../api/NotificationsContext';
 import { useAuth } from '../../../api/AuthContext';
 import { PerfilYRdasTab } from './components/PerfilYRdasTab';
@@ -21,8 +22,9 @@ type TabKey = 'resultados' | 'materias' | 'resolucion' | 'autoridades';
 
 export const GestionCarreraPage: React.FC = () => {
     const { addToast } = useNotifications();
-    const { isAdmin, isVicerrector } = useAuth();
+    const { isAdmin, isVicerrector, isCoordAcad } = useAuth();
     const canManageStructure = isAdmin || isVicerrector;
+    const canManageAuthorities = isAdmin || isVicerrector || isCoordAcad;
     const [searchParams, setSearchParams] = useSearchParams();
 
     const [carreras, setCarreras] = useState<CarreraGestionableDto[]>([]);
@@ -34,7 +36,7 @@ export const GestionCarreraPage: React.FC = () => {
     const [loadingResumen, setLoadingResumen] = useState(false);
     const initialTabParam = searchParams.get('tab');
     const [activeTab, setActiveTab] = useState<TabKey>(
-        initialTabParam === 'autoridades' && canManageStructure ? 'autoridades' : 'resultados'
+        initialTabParam === 'autoridades' && canManageAuthorities ? 'autoridades' : 'resultados'
     );
     const [isCrearCarreraOpen, setIsCrearCarreraOpen] = useState(false);
     const [isCrearMallaOpen, setIsCrearMallaOpen] = useState(false);
@@ -43,10 +45,10 @@ export const GestionCarreraPage: React.FC = () => {
     const [activandoMalla, setActivandoMalla] = useState(false);
 
     useEffect(() => {
-        if (searchParams.get('tab') === 'autoridades' && canManageStructure) {
+        if (searchParams.get('tab') === 'autoridades' && canManageAuthorities) {
             setActiveTab('autoridades');
         }
-    }, [searchParams, canManageStructure]);
+    }, [searchParams, canManageAuthorities]);
 
     const handleSelectTab = (tab: TabKey) => {
         setActiveTab(tab);
@@ -247,7 +249,7 @@ export const GestionCarreraPage: React.FC = () => {
     const isAutoridadesView = activeTab === 'autoridades' && canManageStructure;
 
     return (
-        <div className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        <PageContainer>
             <PageHeader
                 title={isAutoridadesView ? 'Autoridades por Período' : 'Gestión de Carrera'}
                 description={
@@ -255,6 +257,7 @@ export const GestionCarreraPage: React.FC = () => {
                         ? 'Define el Vicerrector Académico, el Coordinador Académico y los Coordinadores de Carrera vigentes por período académico.'
                         : 'Define el perfil de egreso, los resultados de aprendizaje, sus materias y los datos de la carrera.'
                 }
+                className="mb-0"
             >
                 {!isAutoridadesView && (
                     <div className="flex flex-wrap items-center gap-3">
@@ -337,7 +340,7 @@ export const GestionCarreraPage: React.FC = () => {
                             { key: 'resultados', label: 'Resultados de la carrera', count: totalRdas },
                             { key: 'materias', label: 'Malla curricular', count: totalAsignaturas },
                             { key: 'resolucion', label: 'Datos de la carrera' },
-                            ...(canManageStructure
+                            ...(canManageAuthorities
                                 ? [{ key: 'autoridades' as TabKey, label: 'Autoridades por período' }]
                                 : [])
                         ] as Array<{ key: TabKey; label: string; count?: number }>
@@ -367,7 +370,7 @@ export const GestionCarreraPage: React.FC = () => {
             </div>
 
             {/* Contenido Activo */}
-            {activeTab === 'autoridades' && canManageStructure ? (
+            {activeTab === 'autoridades' && canManageAuthorities ? (
                 <AutoridadesPeriodoTab
                     onAutoridadesChanged={async () => {
                         await fetchCarreras(selectedCarreraId ?? undefined, selectedMallaId);
@@ -492,7 +495,7 @@ export const GestionCarreraPage: React.FC = () => {
                     )}
                 </>
             )}
-        </div>
+        </PageContainer>
     );
 };
 

@@ -29,8 +29,6 @@ const isCoordinacionTask = (ev?: any): boolean => {
     if (!ev) return false;
     return Boolean(
         (ev.es_privado && (ev.categoria_global === 'Coordinacion' || ev.categoria_global === 'Personal')) ||
-        ev.estado === 'Inbox' ||
-        ev.estado === 'inbox' ||
         (!ev.id_entidad_origen && !ev.tipo_entidad_origen)
     );
 };
@@ -122,9 +120,6 @@ interface CalendarViewProps {
     handleEventDrop: (data: any) => void;
     handleEventResize: (data: any) => void;
     isDraggable: (event: object) => boolean;
-    onDropFromOutside?: (args: any) => void;
-    dragFromOutsideItem?: () => any;
-    onCalendarEventDragStart?: (uuid: string) => void;
     selectedSlotRange?: { fechaInicio: string; fechaFin: string } | null;
 }
 
@@ -140,9 +135,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     handleEventDrop,
     handleEventResize,
     isDraggable,
-    onDropFromOutside,
-    dragFromOutsideItem,
-    onCalendarEventDragStart,
     selectedSlotRange,
 }) => {
     const dayPropGetter = React.useCallback((date: Date) => {
@@ -236,6 +228,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                                         <div className="agenda-event-badge-content">
                                             <span className="agenda-event-dot" style={{ backgroundColor: color }} />
                                             <span className="agenda-event-title">{ev.titulo}</span>
+                                            {ev.nombre_plantilla && (
+                                                <span className="agenda-event-desc">· {ev.nombre_plantilla}</span>
+                                            )}
                                             {ev.nombre_carrera && (
                                                 <span className="agenda-event-desc">· {ev.nombre_carrera}</span>
                                             )}
@@ -276,13 +271,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             resizable
             resizableAccessor={isResizable}
             draggableAccessor={isDraggable}
-            onDragStart={({ event, action }: any) => {
-                if (action === 'move' && event?.resource && isCoordinacionTask(event.resource) && event.resource.puede_gestionar) {
-                    onCalendarEventDragStart?.(event.resource.uuid);
-                }
-            }}
-            onDropFromOutside={onDropFromOutside}
-            dragFromOutsideItem={dragFromOutsideItem}
             components={{
                 event: EventComponent as any,
                 agenda: {
@@ -291,14 +279,20 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             }}
             tooltipAccessor={(event: CalendarEventExtended) => {
                 const ev = event.resource;
-                const scopeTag = ev.es_privado
-                    ? (ev.nombre_carrera ? `Coordinación · ${ev.nombre_carrera}` : 'Gestión de coordinación')
-                    : ev.nombre_carrera
-                        ? `Carrera: ${ev.nombre_carrera}`
-                        : ev.tipo_entidad_origen === 'CALENDARIO_NORMATIVO'
-                            ? 'Institucional'
-                            : ev.categoria_global;
-                return `[${scopeTag}] ${event.title}${ev.descripcion ? '\n' + ev.descripcion : ''}`;
+                const alcance = (ev.alcance || '').toUpperCase();
+                const scopeTag = alcance === 'DOCENTE'
+                    ? (ev.nombre_carrera ? `Docentes · ${ev.nombre_carrera}` : 'Docentes específicos')
+                    : ev.es_privado
+                        ? (ev.nombre_carrera ? `Gestión de coordinación · ${ev.nombre_carrera}` : 'Gestión de coordinación')
+                        : alcance === 'COORDINACION'
+                            ? 'Coordinadores de carrera'
+                            : ev.nombre_carrera
+                                ? `Carrera: ${ev.nombre_carrera}`
+                                : ev.tipo_entidad_origen === 'CALENDARIO_NORMATIVO'
+                                    ? 'Todo el instituto'
+                                    : ev.categoria_global;
+                const docSuffix = ev.nombre_plantilla ? ` · ${ev.nombre_plantilla}` : '';
+                return `[${scopeTag}${docSuffix}] ${event.title}${ev.descripcion ? '\n' + ev.descripcion : ''}`;
             }}
             messages={{
                 next: "Sig. >",

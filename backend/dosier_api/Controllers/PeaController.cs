@@ -684,6 +684,67 @@ namespace dosier_api.Controllers
                 return StatusCode(500, new { error = "No se pudo compilar el dossier institucional PDF." });
             }
         }
+
+        [HttpPost("descarga-lote")]
+        [Authorize(Roles = "dosier_admin,dosier_vicerrector,dosier_coord_acad,dosier_coord_carrera")]
+        public async Task<IActionResult> DescargarLote(
+            [FromBody] DescargaLotePeaRequestDto request,
+            System.Threading.CancellationToken ct = default)
+        {
+            if (_dossierExportService == null)
+                return StatusCode(503, new { error = "El servicio de exportación en lote no está disponible." });
+
+            try
+            {
+                var usuarioEmisor = User.FindFirstValue("nombre")
+                    ?? User.FindFirstValue(ClaimTypes.Name)
+                    ?? User.Identity?.Name
+                    ?? "Autoridad DOSIER";
+
+                IReadOnlyCollection<int>? allowedCarreras = null;
+                bool isTransversal = User.IsInRole("dosier_admin")
+                    || User.IsInRole("dosier_vicerrector")
+                    || User.IsInRole("dosier_coord_acad");
+
+                if (!isTransversal && User.IsInRole("dosier_coord_carrera"))
+                {
+                    var idSigafi = User.FindFirstValue("id_sigafi")
+                        ?? User.FindFirstValue(ClaimTypes.NameIdentifier)
+                        ?? User.FindFirstValue("sub");
+
+                    var autoridadResolver = HttpContext.RequestServices.GetService<IAutoridadCurricularResolver>();
+                    if (autoridadResolver != null && !string.IsNullOrWhiteSpace(idSigafi))
+                    {
+                        allowedCarreras = await autoridadResolver.GetCarrerasCoordinadasAsync(idSigafi, request.IdPeriodo, ct);
+                    }
+                    else
+                    {
+                        allowedCarreras = Array.Empty<int>();
+                    }
+                }
+
+                var result = await _dossierExportService.ExportarLoteAsync(request, usuarioEmisor, allowedCarreras, ct);
+                Response.Headers["X-Batch-Total-Documents"] = result.TotalDocumentos.ToString();
+                return File(result.FileBytes, result.ContentType, result.FileName);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { error = ex.Message });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { error = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { error = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al exportar documentos en lote.");
+                return StatusCode(500, new { error = "No se pudo generar la descarga en lote." });
+            }
+        }
     }
 
     public class CambiarEstadoRequest

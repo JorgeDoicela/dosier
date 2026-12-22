@@ -243,6 +243,7 @@ namespace dosier_tests.Curriculum
             {
                 IdUsuario = 201,
                 Nombre = "Coordinador de Carrera",
+                IdSigafi = "1700000201",
                 Contrasenia = BCrypt.Net.BCrypt.HashPassword("Coord123!", 11),
                 Activo = true
             };
@@ -250,6 +251,7 @@ namespace dosier_tests.Curriculum
             {
                 IdUsuario = 202,
                 Nombre = "Coordinador Académico",
+                IdSigafi = "1700000202",
                 Contrasenia = BCrypt.Net.BCrypt.HashPassword("Acad123!", 11),
                 Activo = true
             };
@@ -257,6 +259,7 @@ namespace dosier_tests.Curriculum
             {
                 IdUsuario = 301,
                 Nombre = "Vicerrector Académico",
+                IdSigafi = "1700000301",
                 Contrasenia = BCrypt.Net.BCrypt.HashPassword("Vice123!", 11),
                 Activo = true
             };
@@ -264,11 +267,20 @@ namespace dosier_tests.Curriculum
             AssignRole(context, 201, "dosier_coord_carrera");
             AssignRole(context, 202, "dosier_coord_acad");
             AssignRole(context, 301, "dosier_vicerrector");
+            context.DocAutoridadesCurriculares.Add(new DocAutoridadCurricular
+            {
+                CargoCurricular = "COORD_CARRERA",
+                IdCarrera = 10,
+                IdSigafi = "1700000201",
+                NombreCompleto = "Coordinador de Carrera",
+                EsActivo = true
+            });
 
             var pea = new DocPea
             {
                 IdPea = 3,
                 Uuid = Guid.NewGuid().ToString(),
+                IdCarrera = 10,
                 IdDocenteElaborador = "1712345678",
                 TotalHorasAsignatura = 160,
                 HorasContactoDocente = 64,
@@ -429,6 +441,10 @@ namespace dosier_tests.Curriculum
                     {
                         IdUnidad = 1,
                         NombreUnidad = "Unidad 1 Original",
+                        HorasDocencia = 64,
+                        HorasPracticoExp = 32,
+                        HorasAutonomo = 64,
+                        TotalHorasUnidad = 160,
                         Orden = 1,
                         Temas = new List<DocPeaTema>
                         {
@@ -470,6 +486,10 @@ namespace dosier_tests.Curriculum
                     {
                         IdUnidad = 2,
                         NombreUnidad = "Unidad 1 Modificada",
+                        HorasDocencia = 64,
+                        HorasPracticoExp = 32,
+                        HorasAutonomo = 64,
+                        TotalHorasUnidad = 160,
                         Orden = 1,
                         Temas = new List<DocPeaTema>
                         {
@@ -525,6 +545,23 @@ namespace dosier_tests.Curriculum
             };
             pea.EstablecerContenidoEstructurado(new PeaContenidoEstructurado
             {
+                Unidades = new List<DocPeaUnidad>
+                {
+                    new DocPeaUnidad
+                    {
+                        IdUnidad = 1,
+                        NombreUnidad = "Unidad 1",
+                        HorasDocencia = 64,
+                        HorasPracticoExp = 32,
+                        HorasAutonomo = 64,
+                        TotalHorasUnidad = 160,
+                        Orden = 1,
+                        Temas = new List<DocPeaTema>
+                        {
+                            new DocPeaTema { IdTema = 1, TituloTema = "Tema 1", Orden = 1 }
+                        }
+                    }
+                },
                 Prerrequisitos = new List<DocPeaPrerequisito>
                 {
                     new DocPeaPrerequisito
@@ -1044,6 +1081,90 @@ namespace dosier_tests.Curriculum
                 FirmaImagenB64 = png1x1B64
             });
             Assert.Equal("sello_y_firma", okCoord.TipoSello);
+        }
+
+        [Fact]
+        [Trait("Category", "Unit")]
+        [Trait("Feature", "FirmaCurricular")]
+        public async Task CoordinadorCarrera_NoPuedeFirmarCambiarEstadoNiObservarPeaDeOtraCarrera()
+        {
+            var dbName = nameof(CoordinadorCarrera_NoPuedeFirmarCambiarEstadoNiObservarPeaDeOtraCarrera);
+            await using var context = CreateInMemoryContext(dbName);
+            var config = CreateMockConfiguration();
+
+            var coordCarrera5 = new User
+            {
+                IdUsuario = 601,
+                Nombre = "Coord Carrera 5",
+                IdSigafi = "1700000601",
+                Contrasenia = BCrypt.Net.BCrypt.HashPassword("Coord601!", 11),
+                Activo = true
+            };
+            context.Users.Add(coordCarrera5);
+            AssignRole(context, 601, "dosier_coord_carrera");
+
+            context.DocAutoridadesCurriculares.Add(new DocAutoridadCurricular
+            {
+                CargoCurricular = "COORD_CARRERA",
+                IdCarrera = 5,
+                IdSigafi = "1700000601",
+                NombreCompleto = "Coord Carrera 5",
+                EsActivo = true
+            });
+
+            var peaCarrera9 = new DocPea
+            {
+                IdPea = 609,
+                Uuid = Guid.NewGuid().ToString(),
+                IdCarrera = 9,
+                IdDocenteElaborador = "1712345678",
+                TotalHorasAsignatura = 144,
+                HorasContactoDocente = 48,
+                HorasPracticoExperimental = 48,
+                HorasAutonomo = 48,
+                Estado = "EnRevision",
+                FirmaElaboradoDocente = "DFRM-2026-DOC609",
+                Activo = true
+            };
+            context.DocPeas.Add(peaCarrera9);
+
+            var obsAjena = new DocPeaObservacion
+            {
+                IdObservacion = 701,
+                Uuid = Guid.NewGuid().ToString(),
+                IdPea = 609,
+                IdUsuarioObservador = 999,
+                RolObservador = "CoordinadorCarrera",
+                SeccionAfectada = "General",
+                TextoObservacion = "Observación previa",
+                Estado = "Pendiente",
+                FechaObservacion = DateTime.UtcNow
+            };
+            context.DocPeaObservaciones.Add(obsAjena);
+            await context.SaveChangesAsync();
+
+            var service = CreatePeaService(context, config);
+
+            // 1. No puede firmar aval de carrera en otra carrera
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                service.FirmarPeaAsync(609, 601, new FirmarPeaDto
+                {
+                    Password = "Coord601!",
+                    RolFirmante = "CoordinadorCarrera",
+                    TipoFirma = "DOSIER"
+                }, "127.0.0.1", "TestAgent"));
+
+            // 2. No puede cambiar estado a RevisadoCoord ni Observado en otra carrera
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                service.CambiarEstadoAsync(609, "RevisadoCoord", null, "601", null));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                service.CambiarEstadoAsync(609, "Observado", null, "601", "Motivo ajeno"));
+
+            // 3. No puede agregar ni eliminar observaciones en otra carrera
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                service.AgregarObservacionAsync(609, "CoordinadorCarrera", "General", "Texto no autorizado", 601));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                service.EliminarObservacionAsync(701, 601));
         }
     }
 }

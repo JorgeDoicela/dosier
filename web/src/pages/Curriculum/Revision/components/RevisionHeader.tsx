@@ -26,6 +26,8 @@ interface RevisionHeaderProps {
     projectTitle: string;
     projectUuid?: string;
     projectStatus?: string;
+    templateCode?: string;
+    isPeaDocument?: boolean;
     viewMode: 'interactive' | 'pdf' | 'history';
     setViewMode: (mode: 'interactive' | 'pdf' | 'history') => void;
     onNavigateBack: () => void;
@@ -43,6 +45,8 @@ export const RevisionHeader: React.FC<RevisionHeaderProps> = ({
     projectTitle,
     projectUuid,
     projectStatus,
+    templateCode = 'PEA_OFICIAL',
+    isPeaDocument = true,
     viewMode,
     setViewMode,
     onNavigateBack,
@@ -61,6 +65,7 @@ export const RevisionHeader: React.FC<RevisionHeaderProps> = ({
     const isReviewState = isPeaEnRevision(projectStatus) || isPeaAvalado(projectStatus);
     const statusKey = normalizePeaStatus(projectStatus);
     const isAuditActive = isAuthority && !isReadonly && (
+        !isPeaDocument ||
         isAdmin ||
         (isCoordCarrera && (statusKey === 'EnRevision' || statusKey === 'Corregido')) ||
         (isCoordAcad && (statusKey === 'RevisadoCoord' || (isCoordCarrera && (statusKey === 'EnRevision' || statusKey === 'Corregido')))) ||
@@ -85,7 +90,8 @@ export const RevisionHeader: React.FC<RevisionHeaderProps> = ({
         const safeName = projectTitle
             ? projectTitle.replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 50)
             : 'Instrumento_Curricular';
-        link.download = `PEA_${safeName}.pdf`;
+        const safePrefix = (templateCode || 'DOCUMENTO').replace(/[^a-zA-Z0-9_-]/g, '_');
+        link.download = `${safePrefix}_${safeName}.pdf`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -141,7 +147,7 @@ export const RevisionHeader: React.FC<RevisionHeaderProps> = ({
                             }`}
                         >
                             <Eye size={13} />
-                            <span>Revisión del PEA</span>
+                            <span>{isPeaDocument ? 'Revisión del PEA' : 'Revisión del documento'}</span>
                         </button>
 
                         <button
