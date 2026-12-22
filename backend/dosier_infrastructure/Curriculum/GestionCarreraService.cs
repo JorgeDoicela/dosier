@@ -2469,8 +2469,8 @@ namespace dosier_infrastructure.Curriculum
                                 (ur.EsActivo ?? true) &&
                                 ur.Role != null &&
                                 (ur.Role.EsActivo ?? true) &&
-                                (ur.Role.CodigoRol.ToLower() == DosierRoles.Admin.ToLower() ||
-                                 ur.Role.CodigoRol.ToLower() == DosierRoles.Vicerrector.ToLower()));
+                                (string.Equals(ur.Role.CodigoRol, DosierRoles.Admin, StringComparison.OrdinalIgnoreCase) ||
+                                 string.Equals(ur.Role.CodigoRol, DosierRoles.Vicerrector, StringComparison.OrdinalIgnoreCase)));
 
             if (esAdminOVice)
                 return;

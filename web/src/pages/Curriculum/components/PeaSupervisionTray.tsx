@@ -159,7 +159,7 @@ export const PeaSupervisionTray: React.FC = () => {
             const mod = formatModalidad(p.modalidad);
             if (mod) unique.add(mod);
         });
-        return Array.from(unique).sort();
+        return Array.from(unique).sort((a, b) => a.localeCompare(b));
     }, [peas]);
 
     useEffect(() => {

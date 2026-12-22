@@ -47,10 +47,9 @@ export function useProjectCore() {
     const isPeaTemplate = templateCode === 'PEA_OFICIAL';
 
     const editParam = queryParams.get('edit');
-    const sectionParam = queryParams.get('section');
     const activeDocument = editParam
         ? editParamToTemplateCode(editParam, templateCode)
-        : (sectionParam ? templateCode : templateCode);
+        : templateCode;
 
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
         return localStorage.getItem('sidebar_collapsed') === 'true';

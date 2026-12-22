@@ -28,8 +28,9 @@ export const PlanAnaliticoProperties: React.FC<PlanAnaliticoPropertiesProps> = (
         return (
             <div className="space-y-4">
                 <div>
-                    <label className={labelCls}>Encabezado superior del documento</label>
+                    <label htmlFor={`${block.id}-doc-title`} className={labelCls}>Encabezado superior del documento</label>
                     <input
+                        id={`${block.id}-doc-title`}
                         type="text"
                         className={inputCls}
                         value={config.documentTitle || 'PLAN ANALÍTICO DE LA ASIGNATURA: {{NombreAsignatura}}'}
@@ -37,8 +38,9 @@ export const PlanAnaliticoProperties: React.FC<PlanAnaliticoPropertiesProps> = (
                     />
                 </div>
                 <div>
-                    <label className={labelCls}>Título de sección</label>
+                    <label htmlFor={`${block.id}-sec-title`} className={labelCls}>Título de sección</label>
                     <input
+                        id={`${block.id}-sec-title`}
                         type="text"
                         className={inputCls}
                         value={config.sectionTitle || block.title || '1.  DATOS INFORMATIVOS'}
@@ -46,8 +48,9 @@ export const PlanAnaliticoProperties: React.FC<PlanAnaliticoPropertiesProps> = (
                     />
                 </div>
                 <div>
-                    <label className={labelCls}>Cabecera de tabla</label>
+                    <label htmlFor={`${block.id}-header-text`} className={labelCls}>Cabecera de tabla</label>
                     <input
+                        id={`${block.id}-header-text`}
                         type="text"
                         className={inputCls}
                         value={config.headerText || 'Información General'}
@@ -67,8 +70,9 @@ export const PlanAnaliticoProperties: React.FC<PlanAnaliticoPropertiesProps> = (
         return (
             <div className="space-y-4">
                 <div>
-                    <label className={labelCls}>Título de sección</label>
+                    <label htmlFor={`${block.id}-obj-title`} className={labelCls}>Título de sección</label>
                     <input
+                        id={`${block.id}-obj-title`}
                         type="text"
                         className={inputCls}
                         value={config.title || block.title || '2.  OBJETIVO GENERAL'}
@@ -76,8 +80,9 @@ export const PlanAnaliticoProperties: React.FC<PlanAnaliticoPropertiesProps> = (
                     />
                 </div>
                 <div>
-                    <label className={labelCls}>Texto de guía (placeholder para el docente)</label>
+                    <label htmlFor={`${block.id}-obj-placeholder`} className={labelCls}>Texto de guía (placeholder para el docente)</label>
                     <textarea
+                        id={`${block.id}-obj-placeholder`}
                         rows={3}
                         className={inputCls}
                         value={config.placeholder || ''}
@@ -93,8 +98,9 @@ export const PlanAnaliticoProperties: React.FC<PlanAnaliticoPropertiesProps> = (
         return (
             <div className="space-y-4">
                 <div>
-                    <label className={labelCls}>Título de sección</label>
+                    <label htmlFor={`${block.id}-out-title`} className={labelCls}>Título de sección</label>
                     <input
+                        id={`${block.id}-out-title`}
                         type="text"
                         className={inputCls}
                         value={config.title || block.title || '3.  RESULTADOS DE APRENDIZAJE DE LA ASIGNATURA'}
@@ -120,8 +126,9 @@ export const PlanAnaliticoProperties: React.FC<PlanAnaliticoPropertiesProps> = (
         return (
             <div className="space-y-4">
                 <div>
-                    <label className={labelCls}>Título de sección</label>
+                    <label htmlFor={`${block.id}-mat-title`} className={labelCls}>Título de sección</label>
                     <input
+                        id={`${block.id}-mat-title`}
                         type="text"
                         className={inputCls}
                         value={config.title || block.title || '4.  METODOLOGÍA, CONTENIDOS, RESULTADOS DE APRENDIZAJE'}
@@ -129,8 +136,9 @@ export const PlanAnaliticoProperties: React.FC<PlanAnaliticoPropertiesProps> = (
                     />
                 </div>
                 <div>
-                    <label className={labelCls}>Etiqueta vertical de semanas</label>
+                    <label htmlFor={`${block.id}-weeks-label`} className={labelCls}>Etiqueta vertical de semanas</label>
                     <input
+                        id={`${block.id}-weeks-label`}
                         type="text"
                         className={inputCls}
                         value={config.weeksLabel || '19 SEMANAS'}
@@ -144,8 +152,9 @@ export const PlanAnaliticoProperties: React.FC<PlanAnaliticoPropertiesProps> = (
                 />
                 <div className="grid grid-cols-2 gap-2">
                     <div>
-                        <label className={labelCls}>Horas Docencia (ref.)</label>
+                        <label htmlFor={`${block.id}-horas-doc`} className={labelCls}>Horas Docencia (ref.)</label>
                         <input
+                            id={`${block.id}-horas-doc`}
                             type="text"
                             className={inputCls}
                             value={hours.docenciaHoras ?? ''}
@@ -155,8 +164,9 @@ export const PlanAnaliticoProperties: React.FC<PlanAnaliticoPropertiesProps> = (
                         />
                     </div>
                     <div>
-                        <label className={labelCls}>Horas Práctico (ref.)</label>
+                        <label htmlFor={`${block.id}-horas-prac`} className={labelCls}>Horas Práctico (ref.)</label>
                         <input
+                            id={`${block.id}-horas-prac`}
                             type="text"
                             className={inputCls}
                             value={hours.practicoHoras ?? ''}
@@ -166,8 +176,9 @@ export const PlanAnaliticoProperties: React.FC<PlanAnaliticoPropertiesProps> = (
                         />
                     </div>
                     <div>
-                        <label className={labelCls}>Horas Autónomo (ref.)</label>
+                        <label htmlFor={`${block.id}-horas-aut`} className={labelCls}>Horas Autónomo (ref.)</label>
                         <input
+                            id={`${block.id}-horas-aut`}
                             type="text"
                             className={inputCls}
                             value={hours.autonomoHoras ?? ''}
@@ -177,8 +188,9 @@ export const PlanAnaliticoProperties: React.FC<PlanAnaliticoPropertiesProps> = (
                         />
                     </div>
                     <div>
-                        <label className={labelCls}>Total Horas (ref.)</label>
+                        <label htmlFor={`${block.id}-horas-tot`} className={labelCls}>Total Horas (ref.)</label>
                         <input
+                            id={`${block.id}-horas-tot`}
                             type="text"
                             className={inputCls}
                             value={hours.totalHoras ?? ''}
@@ -196,8 +208,9 @@ export const PlanAnaliticoProperties: React.FC<PlanAnaliticoPropertiesProps> = (
         return (
             <div className="space-y-4">
                 <div>
-                    <label className={labelCls}>Título de sección</label>
+                    <label htmlFor={`${block.id}-res-title`} className={labelCls}>Título de sección</label>
                     <input
+                        id={`${block.id}-res-title`}
                         type="text"
                         className={inputCls}
                         value={config.title || block.title || '5.  RECURSOS DIDÁCTICOS / INFORMATIZACIÓN DEL APRENDIZAJE'}
@@ -205,8 +218,9 @@ export const PlanAnaliticoProperties: React.FC<PlanAnaliticoPropertiesProps> = (
                     />
                 </div>
                 <div>
-                    <label className={labelCls}>Adaptación Curricular por defecto</label>
+                    <label htmlFor={`${block.id}-adaptacion`} className={labelCls}>Adaptación Curricular por defecto</label>
                     <select
+                        id={`${block.id}-adaptacion`}
                         className={inputCls}
                         value={config.adaptacionCurricular || 'no_aplica'}
                         onChange={(e) => onUpdateConfig(block.id, 'adaptacionCurricular', e.target.value)}
@@ -223,8 +237,9 @@ export const PlanAnaliticoProperties: React.FC<PlanAnaliticoPropertiesProps> = (
         return (
             <div className="space-y-4">
                 <div>
-                    <label className={labelCls}>Título de sección</label>
+                    <label htmlFor={`${block.id}-eval-title`} className={labelCls}>Título de sección</label>
                     <input
+                        id={`${block.id}-eval-title`}
                         type="text"
                         className={inputCls}
                         value={config.title || block.title || '6.  EVALUACIÓN'}
@@ -253,8 +268,9 @@ export const PlanAnaliticoProperties: React.FC<PlanAnaliticoPropertiesProps> = (
         return (
             <div className="space-y-4">
                 <div>
-                    <label className={labelCls}>Título de sección</label>
+                    <label htmlFor={`${block.id}-sig-title`} className={labelCls}>Título de sección</label>
                     <input
+                        id={`${block.id}-sig-title`}
                         type="text"
                         className={inputCls}
                         value={config.title || block.title || '7.  FIRMAS DE RESPONSABILIDAD'}
@@ -262,8 +278,9 @@ export const PlanAnaliticoProperties: React.FC<PlanAnaliticoPropertiesProps> = (
                     />
                 </div>
                 <div>
-                    <label className={labelCls}>Alto de recuadro de firma (px)</label>
+                    <label htmlFor={`${block.id}-sig-height`} className={labelCls}>Alto de recuadro de firma (px)</label>
                     <input
+                        id={`${block.id}-sig-height`}
                         type="number"
                         min={50}
                         max={160}
@@ -285,8 +302,9 @@ export const PlanAnaliticoProperties: React.FC<PlanAnaliticoPropertiesProps> = (
                     </span>
                     {signatories.map((sig: any, idx: number) => (
                         <div key={sig.key || idx}>
-                            <label className={labelCls}>{sig.header}</label>
+                            <label htmlFor={`${block.id}-sig-${sig.key || idx}`} className={labelCls}>{sig.header}</label>
                             <input
+                                id={`${block.id}-sig-${sig.key || idx}`}
                                 type="text"
                                 className={inputCls}
                                 value={sig.cargo || ''}

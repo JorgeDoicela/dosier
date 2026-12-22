@@ -293,8 +293,9 @@ export const GruposPersonasTab: React.FC = () => {
                             <div className="p-6 space-y-4 overflow-y-auto bg-white dark:bg-zinc-950">
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div className="space-y-1">
-                                        <label className="text-[11px] font-mono uppercase tracking-wider text-slate-500">Nombre *</label>
+                                        <label htmlFor="grupo-personas-nombre" className="text-[11px] font-mono uppercase tracking-wider text-slate-500">Nombre *</label>
                                         <input
+                                            id="grupo-personas-nombre"
                                             required
                                             type="text"
                                             value={nombre}
@@ -304,7 +305,7 @@ export const GruposPersonasTab: React.FC = () => {
                                         />
                                     </div>
                                     <div className="space-y-1">
-                                        <label className="text-[11px] font-mono uppercase tracking-wider text-slate-500">Carrera (opcional)</label>
+                                        <span className="block text-[11px] font-mono uppercase tracking-wider text-slate-500">Carrera (opcional)</span>
                                         <GeistSelect
                                             value={idCarrera}
                                             onChange={setIdCarrera}
@@ -318,8 +319,9 @@ export const GruposPersonasTab: React.FC = () => {
                                 </div>
 
                                 <div className="space-y-1">
-                                    <label className="text-[11px] font-mono uppercase tracking-wider text-slate-500">Descripción</label>
+                                    <label htmlFor="grupo-personas-descripcion" className="text-[11px] font-mono uppercase tracking-wider text-slate-500">Descripción</label>
                                     <input
+                                        id="grupo-personas-descripcion"
                                         type="text"
                                         value={descripcion}
                                         onChange={e => setDescripcion(e.target.value)}

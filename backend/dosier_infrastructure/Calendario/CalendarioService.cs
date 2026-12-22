@@ -537,7 +537,7 @@ public partial class CalendarioService : ICalendarioService
             })
             .ToListAsync();
 
-        if (rawDocs.Any())
+        if (rawDocs.Count > 0)
         {
             var docTemplateCodes = rawDocs.Select(d => d.TemplateCode).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var docTemplateNames = (await _context.DocumentTemplates.AsNoTracking()
@@ -548,7 +548,7 @@ public partial class CalendarioService : ICalendarioService
                 .ToDictionary(g => g.Key, g => g.First().Name, StringComparer.OrdinalIgnoreCase);
 
             var docCarreraIds = rawDocs.Where(d => d.IdCarrera.HasValue).Select(d => d.IdCarrera!.Value).Distinct().ToList();
-            var docCarrerasMap = docCarreraIds.Any()
+            var docCarrerasMap = docCarreraIds.Count > 0
                 ? (await GetCarrerasInstitucionalesAsync(incluirInactivas: true))
                     .Where(c => docCarreraIds.Contains(c.IdCarrera))
                     .ToDictionary(c => c.IdCarrera, c => c.Nombre)
@@ -558,7 +558,7 @@ public partial class CalendarioService : ICalendarioService
                 .Select(d => d.IdDocentePropietario!)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            var docProfMap = docProfIds.Any()
+            var docProfMap = docProfIds.Count > 0
                 ? (await _context.Profesores.AsNoTracking()
                     .Where(pr => docProfIds.Contains(pr.IdProfesor))
                     .Select(pr => new { pr.IdProfesor, pr.Nombres, pr.Apellidos })
@@ -716,7 +716,7 @@ public partial class CalendarioService : ICalendarioService
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var normDocentesMap = normDocenteIds.Any()
+        var normDocentesMap = normDocenteIds.Count > 0
             ? (await _context.Profesores.AsNoTracking()
                 .Where(pr => normDocenteIds.Contains(pr.IdProfesor))
                 .Select(pr => new { pr.IdProfesor, pr.Nombres, pr.Apellidos })
@@ -731,7 +731,7 @@ public partial class CalendarioService : ICalendarioService
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var normPlantillasMap = normPlantillaCodes.Any()
+        var normPlantillasMap = normPlantillaCodes.Count > 0
             ? (await _context.DocumentTemplates.AsNoTracking()
                 .Where(t => normPlantillaCodes.Contains(t.Code))
                 .Select(t => new { t.Code, t.Name })

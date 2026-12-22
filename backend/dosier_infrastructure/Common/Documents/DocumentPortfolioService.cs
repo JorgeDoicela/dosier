@@ -405,7 +405,7 @@ public class DocumentPortfolioService : IDocumentPortfolioService
 
         await _db.SaveChangesAsync(cancellationToken);
 
-        var summary = (await BuildSummariesAsync(new[] { newInstance }, cancellationToken)).First();
+        var summary = (await BuildSummariesAsync(new[] { newInstance }, cancellationToken))[0];
         return new CreatePortfolioInstanceResult(true, null, summary, inherited, parentInstance?.Uuid);
     }
 

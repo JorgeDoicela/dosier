@@ -160,11 +160,15 @@ export const DocumentoColaboradoresModal: React.FC<DocumentoColaboradoresModalPr
             role="dialog"
             aria-modal="true"
             aria-labelledby="modal-colaboradores-title"
-            onClick={onClose}
         >
+            <button
+                type="button"
+                aria-label="Cerrar modal"
+                className="absolute inset-0 cursor-pointer bg-transparent border-0"
+                onClick={onClose}
+            />
             <div
-                className="w-full max-w-xl max-h-[90vh] flex flex-col bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl shadow-2xl overflow-hidden"
-                onClick={(e) => e.stopPropagation()}
+                className="relative z-10 w-full max-w-xl max-h-[90vh] flex flex-col bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl shadow-2xl overflow-hidden"
             >
                 {/* Cabecera sólida */}
                 <div className="px-6 py-4 bg-zinc-50 dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 flex items-start justify-between gap-4 shrink-0">

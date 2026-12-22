@@ -10,6 +10,8 @@ namespace dosier_tests.Documents;
 
 public class DocumentPortfolioServiceTests
 {
+    private static readonly int[] Carrera5 = [5];
+
     private static DosierContext CreateContext(string dbName)
     {
         var options = new DbContextOptionsBuilder<DosierContext>()
@@ -178,11 +180,11 @@ public class DocumentPortfolioServiceTests
 
         var sut = new DocumentPortfolioService(db);
 
-        var trayCoord5 = await sut.GetPortfolioTrayAsync(allowedCarreraIds: new[] { 5 });
+        var trayCoord5 = await sut.GetPortfolioTrayAsync(allowedCarreraIds: Carrera5);
         Assert.Single(trayCoord5);
         Assert.Equal(5, trayCoord5[0].IdCarrera);
 
-        var analyticsCoord5 = await sut.GetPortfolioAnalyticsAsync(allowedCarreraIds: new[] { 5 });
+        var analyticsCoord5 = await sut.GetPortfolioAnalyticsAsync(allowedCarreraIds: Carrera5);
         var row = Assert.Single(analyticsCoord5);
         Assert.Equal(1, row.Total);
     }
@@ -232,7 +234,7 @@ public class DocumentPortfolioServiceTests
 
         var sut = new DocumentPortfolioService(db);
 
-        var res = await sut.GetSupervisionExpedientesAsync(idPeriodo: "2026A", allowedCarreraIds: new[] { 5 });
+        var res = await sut.GetSupervisionExpedientesAsync(idPeriodo: "2026A", allowedCarreraIds: Carrera5);
         var exp = Assert.Single(res);
         Assert.Equal(301, exp.IdExpediente);
         Assert.Equal(2, exp.TotalDocumentos);
@@ -264,11 +266,11 @@ public class DocumentPortfolioServiceTests
 
         var sut = new DocumentPortfolioService(db);
 
-        var soloCarrera5 = await sut.GetScopeDocumentsAsync("CARRERA", idPeriodo: "2026A", allowedCarreraIds: new[] { 5 });
+        var soloCarrera5 = await sut.GetScopeDocumentsAsync("CARRERA", idPeriodo: "2026A", allowedCarreraIds: Carrera5);
         var item = Assert.Single(soloCarrera5);
         Assert.Equal("INFORME_CARRERA", item.TemplateCode);
 
-        var carreraNoPermitida = await sut.GetScopeDocumentsAsync("CARRERA", idPeriodo: "2026A", idCarrera: 9, allowedCarreraIds: new[] { 5 });
+        var carreraNoPermitida = await sut.GetScopeDocumentsAsync("CARRERA", idPeriodo: "2026A", idCarrera: 9, allowedCarreraIds: Carrera5);
         Assert.Empty(carreraNoPermitida);
     }
 }
