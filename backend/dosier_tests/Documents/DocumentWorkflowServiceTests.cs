@@ -12,6 +12,10 @@ namespace dosier_tests.Documents;
 
 public class DocumentWorkflowServiceTests
 {
+    private static readonly string[] RoleDocente = ["dosier_docente"];
+    private static readonly string[] RoleCoordCarrera = ["dosier_coord_carrera"];
+    private static readonly string[] RoleAdmin = ["dosier_admin"];
+
     private static DosierContext CreateContext(string dbName)
     {
         var options = new DbContextOptionsBuilder<DosierContext>()
@@ -75,7 +79,7 @@ public class DocumentWorkflowServiceTests
         var step1 = await sut.TransitionStateAsync(
             inst.Uuid,
             new TransitionWorkflowRequest("EnRevision", "Tutorías completas"),
-            idUsuario: 10, idSigafi: "PROF-10", roles: new[] { "dosier_docente" });
+            idUsuario: 10, idSigafi: "PROF-10", roles: RoleDocente);
         Assert.True(step1.Success);
         Assert.Equal("EnRevision", step1.EstadoNuevo);
         Assert.False(step1.EsAprobado);
@@ -84,7 +88,7 @@ public class DocumentWorkflowServiceTests
         var step2 = await sut.TransitionStateAsync(
             inst.Uuid,
             new TransitionWorkflowRequest("Aprobado", "Validado"),
-            idUsuario: 20, idSigafi: "COORD-20", roles: new[] { "dosier_coord_carrera" });
+            idUsuario: 20, idSigafi: "COORD-20", roles: RoleCoordCarrera);
         Assert.True(step2.Success);
         Assert.Equal("Aprobado", step2.EstadoNuevo);
         Assert.True(step2.EsAprobado);
@@ -123,7 +127,7 @@ public class DocumentWorkflowServiceTests
         var res = await sut.TransitionStateAsync(
             inst.Uuid,
             new TransitionWorkflowRequest("EnRevision"),
-            idUsuario: 10, idSigafi: "PROF-10", roles: new[] { "dosier_docente" });
+            idUsuario: 10, idSigafi: "PROF-10", roles: RoleDocente);
 
         Assert.False(res.Success);
         Assert.NotNull(res.ValidationErrors);
@@ -152,18 +156,18 @@ public class DocumentWorkflowServiceTests
         var policy = new DocumentAccessPolicy(db);
 
         // Docente ajeno sin invitación -> SinAcceso
-        var ajeno = await policy.ResolveAccessRoleAsync(inst.Uuid, 99, "PROF-99", new[] { "dosier_docente" });
+        var ajeno = await policy.ResolveAccessRoleAsync(inst.Uuid, 99, "PROF-99", RoleDocente);
         Assert.Equal(DocumentAccessRole.SinAcceso, ajeno);
 
         // Propietario invita a PROF-99 y PROF-99 acepta
         var inv = await sut.InviteColaboradorAsync(
-            inst.Uuid, new InviteColaboradorRequest("PROF-99"), 10, "PROF-10", new[] { "dosier_docente" });
+            inst.Uuid, new InviteColaboradorRequest("PROF-99"), 10, "PROF-10", RoleDocente);
         Assert.NotNull(inv);
 
         var accepted = await sut.RespondColaboracionAsync(inst.Uuid, new RespondColaboracionRequest(true), "PROF-99");
         Assert.True(accepted);
 
-        var colabRole = await policy.ResolveAccessRoleAsync(inst.Uuid, 99, "PROF-99", new[] { "dosier_docente" });
+        var colabRole = await policy.ResolveAccessRoleAsync(inst.Uuid, 99, "PROF-99", RoleDocente);
         Assert.Equal(DocumentAccessRole.Colaborador, colabRole);
     }
 
@@ -248,7 +252,7 @@ public class DocumentWorkflowServiceTests
             new InviteColaboradorRequest("PROF-77", "COAUTOR"),
             idUsuario: 10,
             idSigafi: "PROF-10",
-            roles: new[] { "dosier_docente" });
+            roles: RoleDocente);
         Assert.NotNull(invited);
 
         var pendientes = await sut.GetMisInvitacionesColaboracionAsync("PROF-77");
@@ -258,12 +262,12 @@ public class DocumentWorkflowServiceTests
 
         // Un tercero no puede retirar al colaborador
         var removedByThird = await sut.RemoveColaboradorAsync(
-            inst.Uuid, invited!.IdColaborador, idUsuario: 88, idSigafi: "PROF-88", roles: new[] { "dosier_docente" });
+            inst.Uuid, invited!.IdColaborador, idUsuario: 88, idSigafi: "PROF-88", roles: RoleDocente);
         Assert.False(removedByThird);
 
         // El propietario sí puede retirarlo
         var removedByOwner = await sut.RemoveColaboradorAsync(
-            inst.Uuid, invited.IdColaborador, idUsuario: 10, idSigafi: "PROF-10", roles: new[] { "dosier_docente" });
+            inst.Uuid, invited.IdColaborador, idUsuario: 10, idSigafi: "PROF-10", roles: RoleDocente);
         Assert.True(removedByOwner);
 
         var pendientesDespues = await sut.GetMisInvitacionesColaboracionAsync("PROF-77");
@@ -323,7 +327,7 @@ public class DocumentWorkflowServiceTests
             new InviteColaboradorRequest("PROF-77", "COAUTOR"),
             idUsuario: 10,
             idSigafi: "PROF-10",
-            roles: new[] { "dosier_docente" });
+            roles: RoleDocente);
         Assert.Null(blocked);
 
         // Plantilla colaborativa permite invitar y aceptar -> pasa a colaboraciones activas
@@ -332,7 +336,7 @@ public class DocumentWorkflowServiceTests
             new InviteColaboradorRequest("PROF-77", "COAUTOR"),
             idUsuario: 10,
             idSigafi: "PROF-10",
-            roles: new[] { "dosier_docente" });
+            roles: RoleDocente);
         Assert.NotNull(invited);
 
         var accepted = await sut.RespondColaboracionAsync(
@@ -375,7 +379,7 @@ public class DocumentWorkflowServiceTests
             new CreateObservacionRequest("matriz_unidades", "Ajustar horas de la unidad 1"),
             idUsuario: 99,
             idSigafi: "COORD-1",
-            roles: new[] { "dosier_admin" });
+            roles: RoleAdmin);
         Assert.NotNull(created);
 
         var listBefore = await sut.GetObservacionesAsync(inst.Uuid);
@@ -386,7 +390,7 @@ public class DocumentWorkflowServiceTests
             created!.IdObservacion,
             idUsuario: 99,
             idSigafi: "COORD-1",
-            roles: new[] { "dosier_admin" });
+            roles: RoleAdmin);
         Assert.True(deleted);
 
         var listAfter = await sut.GetObservacionesAsync(inst.Uuid);

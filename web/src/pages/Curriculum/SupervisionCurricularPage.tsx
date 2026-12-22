@@ -25,7 +25,7 @@ export const SupervisionCurricularPage: React.FC = () => {
 
     useEffect(() => {
         let mounted = true;
-        Promise.all([
+        void Promise.all([
             documentPortfolioService.getTemplateCatalog('CARRERA').catch(() => []),
             documentPortfolioService.getTemplateCatalog('DOCENTE').catch(() => []),
             documentPortfolioService.getTemplateCatalog('INSTITUCIONAL').catch(() => []),

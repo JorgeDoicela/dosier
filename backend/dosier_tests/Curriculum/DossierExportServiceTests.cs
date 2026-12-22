@@ -23,6 +23,8 @@ namespace dosier_tests.Curriculum
 {
     public class DossierExportServiceTests
     {
+        private static readonly int[] Carrera9 = [9];
+
         private static DosierContext CrearContextoEnMemoria(string dbName)
         {
             var options = new DbContextOptionsBuilder<DosierContext>()
@@ -195,7 +197,7 @@ namespace dosier_tests.Curriculum
                     IdPeriodo = "OCT2026"
                 },
                 "Coord Software",
-                allowedCarreraIds: new[] { 9 });
+                allowedCarreraIds: Carrera9);
 
             Assert.Equal("application/zip", zipCoord.ContentType);
             Assert.Equal(1, zipCoord.TotalDocumentos);
@@ -218,7 +220,7 @@ namespace dosier_tests.Curriculum
                         IdCarrera = 19
                     },
                     "Coord Software",
-                    allowedCarreraIds: new[] { 9 }));
+                    allowedCarreraIds: Carrera9));
 
             // 3. Autoridad transversal recibe ambos PEAs sin restringir solo a Aprobados
             var zipGlobal = await service.ExportarLoteAsync(

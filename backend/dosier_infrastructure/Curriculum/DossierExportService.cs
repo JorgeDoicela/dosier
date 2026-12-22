@@ -238,8 +238,7 @@ namespace dosier_infrastructure.Curriculum
             IReadOnlyCollection<int>? allowedCarreraIds = null,
             CancellationToken cancellationToken = default)
         {
-            if (request == null)
-                throw new ArgumentNullException(nameof(request));
+            ArgumentNullException.ThrowIfNull(request);
 
             if (allowedCarreraIds != null && allowedCarreraIds.Count == 0)
                 throw new UnauthorizedAccessException("No posee carreras coordinadas asignadas para descargar documentos en lote.");
@@ -309,17 +308,17 @@ namespace dosier_infrastructure.Curriculum
 
                 if (!string.IsNullOrWhiteSpace(request.Search))
                 {
-                    var term = request.Search.Trim().ToLowerInvariant();
+                    var term = request.Search.Trim();
                     instancias = instancias.Where(i =>
                     {
                         var cn = i.IdCarrera.HasValue && carrerasMap.TryGetValue(i.IdCarrera.Value, out var c) ? c : string.Empty;
                         var ai = i.IdAsignatura.HasValue && asigMap.TryGetValue(i.IdAsignatura.Value, out var a) ? a : (Nombre: string.Empty, Codigo: string.Empty);
-                        return cn.ToLowerInvariant().Contains(term)
-                            || ai.Nombre.ToLowerInvariant().Contains(term)
-                            || ai.Codigo.ToLowerInvariant().Contains(term)
-                            || (i.Title ?? string.Empty).ToLowerInvariant().Contains(term)
-                            || (i.TemplateCode ?? string.Empty).ToLowerInvariant().Contains(term)
-                            || (i.IdDocentePropietario ?? string.Empty).ToLowerInvariant().Contains(term);
+                        return cn.Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || ai.Nombre.Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || ai.Codigo.Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || (i.Title ?? string.Empty).Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || (i.TemplateCode ?? string.Empty).Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || (i.IdDocentePropietario ?? string.Empty).Contains(term, StringComparison.OrdinalIgnoreCase);
                     }).ToList();
                 }
 
@@ -369,8 +368,8 @@ namespace dosier_infrastructure.Curriculum
                     }
                     if (!string.IsNullOrWhiteSpace(request.Modalidad))
                     {
-                        var mod = request.Modalidad.Trim().ToLower();
-                        queryPeas = queryPeas.Where(p => p.Modalidad != null && p.Modalidad.ToLower().Contains(mod));
+                        var mod = request.Modalidad.Trim();
+                        queryPeas = queryPeas.Where(p => p.Modalidad != null && p.Modalidad.Contains(mod, StringComparison.OrdinalIgnoreCase));
                     }
                     if (!string.IsNullOrWhiteSpace(request.IdDocente))
                     {
@@ -403,16 +402,16 @@ namespace dosier_infrastructure.Curriculum
 
                 if (!string.IsNullOrWhiteSpace(request.Search))
                 {
-                    var term = request.Search.Trim().ToLowerInvariant();
+                    var term = request.Search.Trim();
                     peas = peas.Where(p =>
                     {
                         var cn = carrerasMap.TryGetValue(p.IdCarrera, out var c) ? c : string.Empty;
                         var ai = asignaturasMap.TryGetValue(p.IdAsignatura, out var a) ? a : (Nombre: string.Empty, Codigo: string.Empty);
-                        return cn.ToLowerInvariant().Contains(term)
-                            || ai.Nombre.ToLowerInvariant().Contains(term)
-                            || ai.Codigo.ToLowerInvariant().Contains(term)
-                            || (p.IdDocenteElaborador ?? string.Empty).ToLowerInvariant().Contains(term)
-                            || (p.Estado ?? string.Empty).ToLowerInvariant().Contains(term);
+                        return cn.Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || ai.Nombre.Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || ai.Codigo.Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || (p.IdDocenteElaborador ?? string.Empty).Contains(term, StringComparison.OrdinalIgnoreCase)
+                            || (p.Estado ?? string.Empty).Contains(term, StringComparison.OrdinalIgnoreCase);
                     }).ToList();
                 }
 
@@ -511,7 +510,7 @@ namespace dosier_infrastructure.Curriculum
 
                         var entry = archive.CreateEntry(entryPath, CompressionLevel.Fastest);
                         await using var entryStream = entry.Open();
-                        await entryStream.WriteAsync(doc.Bytes, 0, doc.Bytes.Length, cancellationToken);
+                        await entryStream.WriteAsync(doc.Bytes.AsMemory(), cancellationToken);
                     }
                 }
                 zipBytes = zipStream.ToArray();

@@ -15,6 +15,8 @@ namespace dosier_tests.Help;
 
 public sealed class HelpVideosServiceTests : IDisposable
 {
+    private static readonly string[] RoleDocente = ["docente"];
+    private static readonly string[] RoleCoordCarrera = ["coord_carrera"];
     private readonly string _tempUploadsRoot;
     private readonly DosierContext _context;
     private readonly HelpVideosService _service;
@@ -60,11 +62,11 @@ public sealed class HelpVideosServiceTests : IDisposable
             Roles = new List<string> { "coord_carrera" }
         });
 
-        var forDocente = await _service.GetVideosByRouteAsync("/dashboard", new[] { "docente" });
+        var forDocente = await _service.GetVideosByRouteAsync("/dashboard", RoleDocente);
         Assert.Single(forDocente);
         Assert.Equal("Video General", forDocente[0].Title);
 
-        var forCoord = await _service.GetVideosByRouteAsync("/dashboard", new[] { "coord_carrera" });
+        var forCoord = await _service.GetVideosByRouteAsync("/dashboard", RoleCoordCarrera);
         Assert.Equal(2, forCoord.Count);
 
         var configRow = await _context.DocConfigsGenerales

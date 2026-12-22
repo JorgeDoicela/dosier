@@ -11,14 +11,15 @@ namespace Dosier.Infrastructure.Common.Documents.Validators;
 /// Objetivo General, Resultados de Aprendizaje con nivel (Inicial/Medio/Alto),
 /// Matriz de 19 Semanas con unidades/temas, Adaptación Curricular y Recursos Didácticos.
 /// </summary>
-public class PlanAnaliticoValidator : IDocumentValidator
+public partial class PlanAnaliticoValidator : IDocumentValidator
 {
     private static readonly HashSet<string> ValidLevels = new(StringComparer.OrdinalIgnoreCase)
     {
         "Inicial", "Medio", "Alto"
     };
 
-    private static readonly Regex HtmlTagRegex = new("<[^>]+>", RegexOptions.Compiled);
+    [GeneratedRegex("<[^>]+>", RegexOptions.None, matchTimeoutMilliseconds: 2000)]
+    private static partial Regex HtmlTagRegex();
 
     public string TemplateCode => "PLAN_ANALITICO";
 
@@ -184,6 +185,6 @@ public class PlanAnaliticoValidator : IDocumentValidator
     private static string StripHtml(string raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
-        return HtmlTagRegex.Replace(raw, " ").Replace("&nbsp;", " ").Trim();
+        return HtmlTagRegex().Replace(raw, " ").Replace("&nbsp;", " ").Trim();
     }
 }

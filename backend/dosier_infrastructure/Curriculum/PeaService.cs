@@ -22,6 +22,8 @@ namespace dosier_infrastructure.Curriculum
 {
     public class PeaService : IPeaService
     {
+        private static readonly string[] RdasRelacionadosKeys = ["rdas_relacionados", "RdasRelacionados", "rdasRelacionados"];
+
         private readonly DosierContext _context;
         private readonly IAcademicContextResolver _academicContextResolver;
         private readonly IExpedienteCurricularService _expedienteService;
@@ -2668,7 +2670,7 @@ namespace dosier_infrastructure.Curriculum
                         }
 
                         var rdasRelacionados = new List<string>();
-                        if (SafeTryGetProperty(uEl, new[] { "rdas_relacionados", "RdasRelacionados", "rdasRelacionados" }, out var unitRdaProp) &&
+                        if (SafeTryGetProperty(uEl, RdasRelacionadosKeys, out var unitRdaProp) &&
                             unitRdaProp.ValueKind == System.Text.Json.JsonValueKind.Array)
                         {
                             foreach (var rEl in unitRdaProp.EnumerateArray())
@@ -3395,7 +3397,7 @@ namespace dosier_infrastructure.Curriculum
                     .Distinct()
                     .ToListAsync(cancellationToken);
 
-                if (!misNivelesDocente.Any() && await EsPeriodoHistoricoAsync(targetPeriodo, cancellationToken))
+                if (misNivelesDocente.Count == 0 && await EsPeriodoHistoricoAsync(targetPeriodo, cancellationToken))
                 {
                     var periodoActivo = await ResolverIdPeriodoActivoAsync(cancellationToken);
                     if (!string.IsNullOrWhiteSpace(periodoActivo))
@@ -3408,7 +3410,7 @@ namespace dosier_infrastructure.Curriculum
                     }
                 }
 
-                if (misNivelesDocente.Any())
+                if (misNivelesDocente.Count > 0)
                 {
                     misCarreraIds = await _context.Cursos.AsNoTracking()
                         .Where(c => misNivelesDocente.Contains(c.IdNivel))

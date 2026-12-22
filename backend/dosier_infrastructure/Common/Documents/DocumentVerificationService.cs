@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Dosier.Application.Common.Documents;
@@ -14,7 +15,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Dosier.Infrastructure.Common.Documents
 {
-    public class DocumentVerificationService : IDocumentVerificationService
+    public partial class DocumentVerificationService : IDocumentVerificationService
     {
         private readonly DosierContext _context;
         private readonly IDocumentAuditRepository _auditRepository;
@@ -393,11 +394,10 @@ namespace Dosier.Infrastructure.Common.Documents
 
                     if (!string.IsNullOrWhiteSpace(cleanQuery))
                     {
-                        var qLower = cleanQuery.ToLower();
                         bool matches =
-                            keyId.ToLower().Contains(qLower) ||
-                            (!string.IsNullOrWhiteSpace(u.Nombre) && u.Nombre.ToLower().Contains(qLower)) ||
-                            (!string.IsNullOrWhiteSpace(u.EmailInstitucional) && u.EmailInstitucional.ToLower().Contains(qLower));
+                            keyId.Contains(cleanQuery, StringComparison.OrdinalIgnoreCase) ||
+                            (!string.IsNullOrWhiteSpace(u.Nombre) && u.Nombre.Contains(cleanQuery, StringComparison.OrdinalIgnoreCase)) ||
+                            (!string.IsNullOrWhiteSpace(u.EmailInstitucional) && u.EmailInstitucional.Contains(cleanQuery, StringComparison.OrdinalIgnoreCase));
                         if (!matches) continue;
                     }
 
@@ -453,7 +453,7 @@ namespace Dosier.Infrastructure.Common.Documents
             // Soportar tanto ID de SIGAFI como USR-{idUsuario} para autoridades/administradores sin registro en Profesores
             int? parsedUserId = null;
             if (targetIdProfesor.StartsWith("USR-", StringComparison.OrdinalIgnoreCase) &&
-                int.TryParse(targetIdProfesor.Substring(4), out int uidParsed))
+                int.TryParse(targetIdProfesor.AsSpan(4), out int uidParsed))
             {
                 parsedUserId = uidParsed;
             }
@@ -681,9 +681,12 @@ namespace Dosier.Infrastructure.Common.Documents
                     .ToListAsync(ct)
                 : new List<DocumentAuditEntry>();
 
-            var templatesDict = await _context.DocumentTemplates.AsNoTracking()
-                .GroupBy(t => t.Code)
-                .ToDictionaryAsync(g => g.Key, g => g.First().Name, ct);
+            var templatesRaw = await _context.DocumentTemplates.AsNoTracking()
+                .Select(t => new { t.Code, t.Name })
+                .ToListAsync(ct);
+            var templatesDict = templatesRaw
+                .GroupBy(t => t.Code, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First().Name, StringComparer.OrdinalIgnoreCase);
 
             var documentos = new List<DocenteDocumentoResumenDto>();
             var timeline = new List<DocenteTimelineEventoDto>();
@@ -1015,7 +1018,7 @@ namespace Dosier.Infrastructure.Common.Documents
 
             bool isRawCode = string.IsNullOrWhiteSpace(cleaned) ||
                 string.Equals(cleaned, templateCode, StringComparison.OrdinalIgnoreCase) ||
-                System.Text.RegularExpressions.Regex.IsMatch(cleaned, @"^[A-Z0-9]+_[A-Z0-9_]+$");
+                RawTemplateCodeRegex().IsMatch(cleaned);
 
             if (isRawCode)
             {
@@ -1036,15 +1039,16 @@ namespace Dosier.Infrastructure.Common.Documents
                 }
             }
 
-            cleaned = System.Text.RegularExpressions.Regex.Replace(
-                cleaned,
-                @"^\d+\.\s*(Formato\s+)?",
-                string.Empty,
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase
-            ).Trim();
+            cleaned = LeadingNumberFormatPrefixRegex().Replace(cleaned, string.Empty).Trim();
 
             return string.IsNullOrWhiteSpace(cleaned) ? "Documento Institucional" : cleaned;
         }
+
+        [GeneratedRegex(@"^[A-Z0-9]+_[A-Z0-9_]+$", RegexOptions.None, matchTimeoutMilliseconds: 2000)]
+        private static partial Regex RawTemplateCodeRegex();
+
+        [GeneratedRegex(@"^\d+\.\s*(Formato\s+)?", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 2000)]
+        private static partial Regex LeadingNumberFormatPrefixRegex();
 
         private static string NormalizeDocumentState(string? rawState)
         {

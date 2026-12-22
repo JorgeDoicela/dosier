@@ -67,10 +67,14 @@ export const PlanAnaliticoResourcesSection: React.FC<PlanAnaliticoSectionProps> 
 
                 {adaptacion === 'aplica' && (
                     <div className="pt-2">
-                        <label className="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">
+                        <label
+                            htmlFor="plan-analitico-adaptacion-detalle"
+                            className="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5"
+                        >
                             Detalle de la adaptación curricular aplicada
                         </label>
                         <textarea
+                            id="plan-analitico-adaptacion-detalle"
                             rows={3}
                             disabled={isDisabled}
                             value={formData?.AdaptacionDetalle || ''}

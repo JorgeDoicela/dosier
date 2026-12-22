@@ -1381,7 +1381,7 @@ namespace Dosier.Infrastructure.Common.Documents
 
                 if (!string.IsNullOrWhiteSpace(rawVal))
                 {
-                    var base64Data = rawVal.Contains(",") ? rawVal.Split(',')[1] : rawVal;
+                    var base64Data = rawVal.Contains(',') ? rawVal.Split(',')[1] : rawVal;
                     var bytes = Convert.FromBase64String(base64Data);
                     return (ImageDataFactory.Create(bytes), isConfigured);
                 }
